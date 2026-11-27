@@ -32,6 +32,16 @@ Spoken intent → Gemini Live → gateway tools → hybrid graph retrieval → s
 ### Commercial viability (indicative)
 Target **&lt; 1 s** to first audio, **₹1–3 / resolved query** vs ~₹60 labor saved on a 10→1 minute lookup (before downtime). Per-seat or per-plant pricing.
 
+## Auth & product shell
+
+1. Start Postgres: `docker compose up -d postgres`
+2. `./dev.sh` then open http://127.0.0.1:5173/register
+3. Bootstrap invite: `RIPPLE-DEMO` (from `.env`)
+4. After **admin** registration the API returns `invite_code_to_share` — give that code to teammates
+5. Signed-in home is the voice-first assistant; Admin is at `/admin`
+
+Ingest pipeline: **data → LLM → ontology → semantics → graph** (Temporal worker when `TEMPORAL_HOST` is set).
+
 ## Quick start
 
 ```bash

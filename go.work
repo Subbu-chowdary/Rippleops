@@ -6,4 +6,5 @@ use (
 	./services/gateway
 	./services/actions
 	./services/voice
+	./services/auth
 )

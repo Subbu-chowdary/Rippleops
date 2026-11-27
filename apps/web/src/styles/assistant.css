@@ -1,0 +1,381 @@
+/* Voice-first Google-simple shell */
+
+.auth-screen {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(1200px 600px at 50% -10%, rgba(23, 54, 239, 0.12), transparent 60%),
+    #f7f8fa;
+}
+
+.auth-card {
+  width: min(420px, 100%);
+  background: #fff;
+  border: 1px solid #e6e8ee;
+  border-radius: 16px;
+  padding: 28px 24px;
+  display: grid;
+  gap: 12px;
+}
+
+.auth-brand {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #5a6573;
+}
+
+.auth-card h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 28px;
+}
+
+.auth-sub,
+.muted {
+  color: #5a6573;
+  margin: 0;
+}
+
+.auth-card label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: #2a3340;
+}
+
+.auth-card input {
+  border: 1px solid #d7dde6;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font: inherit;
+}
+
+.auth-card button,
+.admin-actions button,
+.ask-bar button,
+.suggestions button,
+.ghost {
+  font: inherit;
+  cursor: pointer;
+}
+
+.auth-card button,
+.admin-actions button {
+  border: 0;
+  border-radius: 999px;
+  padding: 12px 16px;
+  background: #1736ef;
+  color: #fff;
+  font-weight: 600;
+}
+
+.auth-error {
+  color: #b42318;
+  font-size: 13px;
+  margin: 0;
+}
+
+.auth-foot {
+  font-size: 13px;
+  margin: 4px 0 0;
+}
+
+.invite-share {
+  border: 1px dashed #1736ef;
+  border-radius: 12px;
+  padding: 14px;
+  background: #f3f5ff;
+}
+
+.invite-share code {
+  display: block;
+  margin-top: 8px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.assistant {
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 420px at 50% 0%, rgba(23, 54, 239, 0.08), transparent 55%),
+    #f7f8fa;
+  color: #111820;
+}
+
+.assistant-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+}
+
+.assistant-logo {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 18px;
+}
+
+.assistant-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.ghost {
+  border: 0;
+  background: transparent;
+  color: #4a5568;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+
+.ghost:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.assistant-main {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 24px 20px 64px;
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  text-align: center;
+}
+
+.assistant-main h1 {
+  margin: 24px 0 0;
+  font-family: var(--font-display);
+  font-size: clamp(28px, 5vw, 42px);
+  font-weight: 600;
+}
+
+.lead {
+  margin: 0;
+  color: #5a6573;
+  max-width: 34rem;
+}
+
+.orb {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  margin-top: 12px;
+  background: radial-gradient(circle at 35% 30%, #8ea2ff, #1736ef 55%, #0e1a7a);
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.orb-listening {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 10px rgba(23, 54, 239, 0.12);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.orb-processing {
+  animation: spin 2.4s linear infinite;
+}
+
+.orb-speaking {
+  box-shadow: 0 0 0 14px rgba(23, 54, 239, 0.1);
+}
+
+@keyframes pulse {
+  50% {
+    transform: scale(1.14);
+  }
+}
+
+@keyframes spin {
+  to {
+    filter: hue-rotate(25deg);
+  }
+}
+
+.voice-state {
+  margin: 0;
+  color: #667384;
+  font-size: 14px;
+}
+
+.ask-bar {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  gap: 8px;
+  align-items: center;
+  background: #fff;
+  border: 1px solid #e1e5ee;
+  border-radius: 999px;
+  padding: 8px;
+  box-shadow: 0 8px 30px rgba(17, 24, 32, 0.04);
+}
+
+.ask-bar input {
+  border: 0;
+  outline: none;
+  font: inherit;
+  padding: 10px 6px;
+  background: transparent;
+}
+
+.ask-bar select,
+.ask-bar button {
+  border: 0;
+  background: #f1f3f8;
+  border-radius: 999px;
+  padding: 10px 14px;
+}
+
+.ask-bar .mic {
+  background: #1736ef;
+  color: #fff;
+}
+
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.suggestions button {
+  border: 1px solid #e1e5ee;
+  background: #fff;
+  border-radius: 999px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: #2a3340;
+}
+
+.answer {
+  width: 100%;
+  text-align: left;
+  background: #fff;
+  border: 1px solid #e6e8ee;
+  border-radius: 16px;
+  padding: 16px 18px;
+}
+
+.answer-meta {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+  color: #667384;
+  margin-top: 8px;
+}
+
+.citations {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: #3a4a55;
+}
+
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(17, 24, 32, 0.28);
+  z-index: 30;
+}
+
+.drawer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  width: min(320px, 88vw);
+  background: #fff;
+  z-index: 40;
+  padding: 20px;
+  transform: translateX(-105%);
+  transition: transform 0.22s ease;
+  border-right: 1px solid #e6e8ee;
+}
+
+.drawer.right {
+  right: 0;
+  left: auto;
+  transform: translateX(105%);
+  border-right: 0;
+  border-left: 1px solid #e6e8ee;
+}
+
+.drawer.open {
+  transform: translateX(0);
+}
+
+.drawer nav {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.drawer a {
+  color: #1736ef;
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.history-list {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0 0;
+  display: grid;
+  gap: 12px;
+}
+
+.history-list li {
+  border: 1px solid #eef0f4;
+  border-radius: 12px;
+  padding: 10px;
+  text-align: left;
+}
+
+.admin-page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px 20px 64px;
+}
+
+.admin-top h1 {
+  font-family: var(--font-display);
+  margin: 8px 0;
+}
+
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.admin-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+.admin-grid pre {
+  background: #111820;
+  color: #d5dde7;
+  border-radius: 12px;
+  padding: 12px;
+  overflow: auto;
+  max-height: 360px;
+  font-size: 12px;
+}
+
+@media (max-width: 640px) {
+  .ask-bar {
+    grid-template-columns: auto 1fr;
+  }
+  .ask-bar select {
+    display: none;
+  }
+}
