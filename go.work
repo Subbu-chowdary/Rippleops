@@ -1,0 +1,9 @@
+go 1.22
+
+use (
+	./packages/go
+	./services/graph
+	./services/gateway
+	./services/actions
+	./services/voice
+)

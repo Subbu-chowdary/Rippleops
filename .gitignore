@@ -1,6 +1,9 @@
 # Env and secrets
 .env
 .env.local
+.env.*.local
+!.env.example
+
 *.pem
 *.key
 credentials.json
@@ -27,9 +30,10 @@ dist/
 build/
 
 # Node / web
-web/node_modules/
+**/node_modules/
 web/dist/
-web/.vite/
+apps/web/dist/
+**/.vite/
 *.tsbuildinfo
 
 # IDE / OS
@@ -44,16 +48,33 @@ logs/
 *.log
 tmp/
 .cache/
+.run/
 
 # Local metadata DB
 *.db
 *.sqlite
 *.sqlite3
+data/metadata.db
 
 # OTel / coverage
 coverage/
 coverage.out
 otel-data/
 
-# Keep store directory; ignore rebuild scratch if needed
-data/rippleops-store/.tmp/
+# Graph store contents (keep directory placeholders only)
+data/rippleops-store*/
+!data/rippleops-store/
+data/rippleops-store/**
+!data/rippleops-store/.gitkeep
+data/rippleops-store-*/
+
+# Service venvs
+services/ingest/.venv/
+
+# Relate native FFI (fetch via scripts/fetch-relate-ffi.sh)
+third_party/relate-ffi/
+*.dylib
+*.a
+
+# Go workspace local
+go.work.sum

@@ -1,0 +1,17 @@
+package graph
+
+import "context"
+
+// Store is the single-writer graph API used by the voice tool gateway.
+type Store interface {
+	Backend() string
+	Path() string
+	Close(ctx context.Context) error
+	Schema(ctx context.Context) (SchemaSummary, error)
+	SeedDemo(ctx context.Context) error
+	UpsertBatch(ctx context.Context, batch IngestBatch) error
+	HybridSearch(ctx context.Context, query string, embedding []float32, topK int) (EvidenceBundle, error)
+	CheckInventory(ctx context.Context, partCode string) (StockHit, error)
+	CreateWorkOrder(ctx context.Context, wo WorkOrder) (WorkOrder, error)
+	CaptureFix(ctx context.Context, machineCode, faultName, description, technician string) (Node, error)
+}

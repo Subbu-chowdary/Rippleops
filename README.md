@@ -1,112 +1,92 @@
 # RippleOps
 
-Voice-first knowledge & action agent for the shop floor.
+**Voice-Powered Enterprise Knowledge & Decision Agent**
 
-**Two pillars:**
+Real-time, voice-to-voice agent for field / plant / site teams in India: ask in the language you speak (including Hinglish / Telugu-English), get an answer grounded in company records (even when those records are in English), and trigger a real follow-up action — hands-free.
 
-1. **Graph DB — Relate** (embedded): persistent directory store with vector + full-text indexes and multi-hop traversal (machine → fault → fix → part → stock → owner).
-2. **Voice agent — Gemini Live**: native audio in/out, barge-in, Indic / code-switched speech, function calling into a Go tool gateway.
+Built as a **microservices monorepo** with Gemini Live as the voice layer and a knowledge graph as the memory / reasoning layer.
 
-Submitted to **Relate by Neo4j** and **Build with Google Gemini — PS 01**. One codebase, one demo corpus, one README, one demo video.
+## Product fit (challenge brief)
 
-> Planning docs: [RippleOps_Unified_Hackathon_Plan.md](./RippleOps_Unified_Hackathon_Plan.md) · [RippleOps_Project_Description.md](./RippleOps_Project_Description.md) · [docs/PRD_ALIGNMENT.md](./docs/PRD_ALIGNMENT.md)
-
----
-
-## How we use Relate and why
-
-Relate is the single memory layer: entities, relationships, evidence chunks, embeddings, and action events live in one embedded store. There is **no separate vector database**. Hybrid retrieval does vector `SEARCH` over `Chunk.embedding`, then graph expansion for actionable context.
-
-- **Storage mode:** directory store at `data/rippleops-store/`
-- **Single writer:** the Go service (`server/`) is the only process that opens the store for writes (ADR-001)
-- **Python workers** call Go APIs for enrichment batches — they never open the writable store
-
-## What the graph models
-
-Plant demo instance of the universal ontology (ADR-004):
-
-`Plant → Line → Machine → Component` · `Ticket → Fault / Fix / Part / Bin` · `Chunk → Document` · `WorkOrder / ActionEvent`
-
-See [RippleOps_Unified_Hackathon_Plan.md](./RippleOps_Unified_Hackathon_Plan.md) §2 and [scripts/demo-queries.cypher](./scripts/demo-queries.cypher).
-
-## How Gemini Live is used (voice agent)
-
-- Bidirectional native audio, VAD, interruption / barge-in
-- Tools (MVP freeze): `search_knowledge`, `check_inventory`, `propose_action`, `confirm_and_execute` (+ optional `get_relationships`)
-- Writes require spoken read-back + explicit confirmation
-- Every turn carries a `trace_id` through voice → tools → Relate → action
-
-## Observability (production-grade, e2e)
-
-| Layer | What |
+| Requirement | How RippleOps addresses it |
 |---|---|
-| Structured logs | Go `slog` JSON · Python `structlog` JSON |
-| Traces | OpenTelemetry OTLP → collector → Jaeger (`localhost:16686`) |
-| Correlation | `trace_id` / `span_id` on every voice turn, tool call, graph query, action |
-| Eval | `eval/` latency, retrieval, citation, action correctness tables |
+| Native real-time voice | Gemini Live API (audio↔audio); local `text_turn` mode for offline/dev |
+| Interruptions / barge-in | Live session VAD + tool re-entry |
+| Vernacular / code-switch | EN / HI / TE (+ Tanglish stretch); mixed queries in demo |
+| Cross-language retrieval | Multilingual embeddings + graph expansion over English corpus |
+| Multi-source knowledge | SOPs, tickets, inventory, people/ownership in one graph |
+| Grounded action | `propose` → spoken read-back → `confirm` → mock CMMS + graph write |
+| Trust & safety | Citations, confirm-before-write, idempotency keys |
+| Visible latency | Per-turn `latency_ms` in API + UI meter |
+| Bonus knowledge capture | Spoken fix → new `Fix` node in the graph |
+
+### Target user & setting
+Maintenance technicians and shift supervisors on a **noisy plant floor** (headset / rugged tablet), hands busy, PPE on.
+
+### Operational friction
+English-only SOPs/tickets across systems; no time to type; after finding the answer they still walk to a terminal to check stock or raise a work order.
+
+### Action path
+Spoken intent → Gemini Live → gateway tools → hybrid graph retrieval → spoken grounded answer → `propose_action` → read-back → confirm → work order / inventory adapter → `ActionEvent` in graph.
+
+### Commercial viability (indicative)
+Target **&lt; 1 s** to first audio, **₹1–3 / resolved query** vs ~₹60 labor saved on a 10→1 minute lookup (before downtime). Per-seat or per-plant pricing.
+
+## Quick start
 
 ```bash
-docker compose up otel-collector jaeger   # local trace sink
+cp .env.example .env          # edit GEMINI_API_KEY for live voice
+./scripts/build.sh --all
+./dev.sh                      # local microservices + web
+./scripts/status.sh
+open http://127.0.0.1:5173
 ```
 
-## Setup
+Production-style:
 
 ```bash
-cp .env.example .env   # add GEMINI_API_KEY
-docker compose up --build
-# or: make run  (local Go + workers + web)
-./scripts/ingest.sh    # rebuild store from data/corpus
+./prod.sh up
+./prod.sh status
+./prod.sh down
 ```
 
-## Where the data lives
+## Env
 
-| Path | Contents |
+| File | Purpose |
 |---|---|
-| `data/corpus/` | Synthetic SOPs, tickets, inventory |
-| `data/rippleops-store/` | Persistent Relate directory store |
-| Metadata DB | SQLite/Postgres via `RIPPLEOPS_METADATA_DSN` |
+| [`.env.example`](./.env.example) | Committed template (no secrets) |
+| `.env` | Local secrets — **gitignored** |
 
-## Example Cypher
+Set `RIPPLEOPS_VOICE_MODE=live_audio` and `GEMINI_API_KEY` for Gemini Live. Default `text_turn` works without a key.
 
-See [scripts/demo-queries.cypher](./scripts/demo-queries.cypher). Run against the committed store with the `relate` CLI once the store is built.
+## Monorepo
 
-## Measured results
-
-| Metric | Target | Measured |
-|---|---|---|
-| Voice first response p50 / p95 | < 1 s / ≤ 3 s | _TBD_ |
-| Recall@10 | ≥ 0.85 | _TBD_ |
-| Citation correctness | ≥ 95% | _TBD_ |
-| Writes without confirmation | 0 | _TBD_ |
-| Duplicate actions on retry | 0 | _TBD_ |
-
-## Known limitations
-
-- Single-node Relate; one writable process per store
-- Synthetic plant corpus for the hackathon demo
-- Workflow discovery is **out of hackathon DoD** (stretch / post-MVP) — see [docs/PRD_ALIGNMENT.md](./docs/PRD_ALIGNMENT.md)
-- Mock CMMS for work-order creation
-
-## Repo layout
-
-```
-server/     Go — Relate owner, voice session/tool gateway, action adapters, slog + OTel
-workers/    Python — extraction, embeddings, evaluation, structlog + OTel
-web/        React — voice console, evidence, graph path, latency meter
-data/       corpus + rippleops-store
-scripts/    ingest + demo Cypher
-eval/       measured results
-docs/       PRD, alignment, OTel collector config
+```text
+apps/web                 Operator console (:5173)
+services/gateway         API gateway (:8080)
+services/graph           Knowledge graph (:8081)
+services/actions         Propose / confirm WO (:8082)
+services/voice           Voice agent turns (:8083)
+services/ingest          Corpus workers (:8084)
+packages/go              Shared logging / OTel
+data/corpus              Enterprise sample sources
+dev.sh / prod.sh         Root start scripts
+scripts/                 build, stop, restart, status, workers
 ```
 
-## Branches
+## Demo script (plant floor)
 
-| Branch | Purpose |
+1. Ask (Telugu-English): *“Line 3 compressor lo pressure drop vastundi, last time em chesaru?”*
+2. Agent answers with ticket/SOP citations + graph path; latency shown.
+3. Interrupt: *“Wait — seal stock unda?”* → inventory from graph.
+4. *“Work order create cheyyi, Ravi ki assign cheyyi”* → spoken read-back → *“Haan”* → WO created.
+5. Bonus: dictate the fix → new knowledge node.
+
+## Scripts
+
+| Command | Purpose |
 |---|---|
-| `main` | Stable submission line |
-| `planning/docs` | PRD / plan / description alignment |
-| `feature/graph-store` | Relate store, schema, hybrid retrieval |
-| `feature/voice-agent` | Gemini Live session, tools, interruption |
-| `feature/ingestion` | Corpus parse → embed → graph write |
-| `feature/actions` | Inventory check, WO propose/confirm |
-| `feature/observability` | Logging, traces, eval harness |
+| `./dev.sh` | Local multi-process stack |
+| `./prod.sh up\|down\|restart\|logs\|status\|worker` | Docker Compose |
+| `./scripts/build.sh --all` | Compile Go + ingest venv + web |
+| `./scripts/stop.sh` / `restart.sh` / `status.sh` | Ops helpers |

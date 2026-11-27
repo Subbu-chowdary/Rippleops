@@ -1,23 +1,48 @@
-.PHONY: run server workers web ingest otel tidy
+.PHONY: help build dev stop restart status prod-up prod-down workers tidy test test-relate
 
-run: ## local reminder — prefer docker compose up for full stack
-	@echo "Use: docker compose up --build"
-	@echo "Pillars: Relate graph DB + Gemini Live voice agent"
+help:
+	@echo "RippleOps make targets:"
+	@echo "  make build        - compile services (Relate when FFI present)"
+	@echo "  make test         - unit tests (memory + API)"
+	@echo "  make test-relate  - + Relate integration tests"
+	@echo "  make dev          - start local microservices + web"
+	@echo "  make stop|restart|status"
+	@echo "  make prod-up|prod-down"
+	@echo "  make workers      - one-shot ingest"
 
-server:
-	cd server && go run ./cmd/rippleops
+build:
+	./scripts/build.sh --all
+
+test:
+	./scripts/test.sh
+
+test-relate:
+	./scripts/test.sh --relate
+
+dev:
+	./dev.sh
+
+stop:
+	./scripts/stop.sh
+
+restart:
+	./scripts/restart.sh
+
+status:
+	./scripts/status.sh
+
+prod-up:
+	./prod.sh up
+
+prod-down:
+	./prod.sh down
 
 workers:
-	cd workers && PYTHONPATH=. python -m rippleops_workers.ingest.pipeline
-
-web:
-	cd web && npm run dev
-
-ingest:
-	./scripts/ingest.sh
-
-otel:
-	docker compose up otel-collector jaeger
+	./scripts/workers.sh run
 
 tidy:
-	cd server && go mod tidy
+	cd packages/go && go mod tidy
+	cd services/graph && go mod tidy
+	cd services/gateway && go mod tidy
+	cd services/actions && go mod tidy
+	cd services/voice && go mod tidy
