@@ -180,6 +180,19 @@ func main() {
 		})
 	})
 
+	mux.HandleFunc("POST /v1/prefetch", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Text string `json:"text"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		org := r.Header.Get(authz.HeaderOrgID)
+		go runner.Prefetch(org, body.Text)
+		writeJSON(w, map[string]any{"status": "accepted", "org_id": org})
+	})
+
 	mux.HandleFunc("GET /v1/live/status", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{
 			"live_ready": live.Configured(),
@@ -242,7 +255,14 @@ func main() {
 			return
 		}
 		if body.TextHint != "" {
-			out, err := runner.Handle(agent.TurnRequest{Text: body.TextHint, Interrupted: false, Language: env("RIPPLEOPS_DEFAULT_VOICE_LANG", "te-IN")})
+			org := r.Header.Get(authz.HeaderOrgID)
+			// Warm org cache from Live partial / hint before the grounded turn.
+			go runner.Prefetch(org, body.TextHint)
+			out, err := runner.Handle(agent.TurnRequest{
+				Text: body.TextHint, Interrupted: false,
+				Language: env("RIPPLEOPS_DEFAULT_VOICE_LANG", "te-IN"),
+				OrgID:    org,
+			})
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusBadGateway)
 				return

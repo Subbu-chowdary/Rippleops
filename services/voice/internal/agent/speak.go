@@ -11,6 +11,7 @@ func speakFromEvidence(lang string, evidence map[string]any) string {
 	path := asStringSlice(evidence["graph_path"])
 	tickets := asStringSlice(evidence["ticket_ids"])
 	parts := asStringSlice(evidence["part_codes"])
+	owners := asStringSlice(evidence["owners"])
 
 	if len(chunks) == 0 && len(path) == 0 {
 		return localized(lang, "no_hit", nil)
@@ -28,15 +29,46 @@ func speakFromEvidence(lang string, evidence map[string]any) string {
 		}
 	}
 
+	machine := machineFromPath(path)
+	part := first(parts)
+	if part == "" {
+		part = partFromPath(path)
+	}
+
 	args := map[string]string{
 		"snippet": snippet,
 		"doc":     docID,
 		"page":    page,
 		"path":    strings.Join(path, " → "),
 		"ticket":  first(tickets),
-		"part":    first(parts),
+		"part":    part,
+		"machine": machine,
+		"owner":   first(owners),
 	}
 	return localized(lang, "search", args)
+}
+
+func machineFromPath(path []string) string {
+	for _, p := range path {
+		if strings.Contains(strings.ToLower(p), "machine") || strings.Contains(p, "LINE") || strings.Contains(p, "COMP") {
+			if i := strings.LastIndex(p, ":"); i >= 0 && i+1 < len(p) {
+				return p[i+1:]
+			}
+			return p
+		}
+	}
+	return ""
+}
+
+func partFromPath(path []string) string {
+	for _, p := range path {
+		if strings.Contains(strings.ToLower(p), "part") || strings.Contains(p, "SEAL") {
+			if i := strings.LastIndex(p, ":"); i >= 0 && i+1 < len(p) {
+				return p[i+1:]
+			}
+		}
+	}
+	return ""
 }
 
 func speakInventory(lang string, stock map[string]any) string {
@@ -83,22 +115,40 @@ func localized(lang, kind string, args map[string]string) string {
 			cite = fmt.Sprintf(" [%s p.%s]", args["doc"], args["page"])
 		}
 		extra := ""
+		if args["machine"] != "" {
+			extra += " Machine " + args["machine"] + "."
+		}
 		if args["ticket"] != "" {
 			extra += " Ticket " + args["ticket"] + "."
 		}
 		if args["part"] != "" {
 			extra += " Part " + args["part"] + "."
 		}
-		if args["path"] != "" {
+		if args["owner"] != "" {
+			extra += " Owner " + args["owner"] + "."
+		}
+		if args["path"] != "" && args["machine"] == "" {
 			extra += " Path: " + args["path"] + "."
 		}
 		if te {
-			return "Evidence: " + base + cite + "." + extra
+			lead := "Plant evidence: "
+			if args["machine"] != "" {
+				lead = args["machine"] + " gurinchi: "
+			}
+			return lead + base + cite + "." + extra
 		}
 		if hi {
-			return "Evidence: " + base + cite + "." + extra
+			lead := "Plant evidence: "
+			if args["machine"] != "" {
+				lead = args["machine"] + " ke baare mein: "
+			}
+			return lead + base + cite + "." + extra
 		}
-		return "From the graph: " + base + cite + "." + extra
+		lead := "From the plant graph: "
+		if args["machine"] != "" {
+			lead = "On " + args["machine"] + ": "
+		}
+		return lead + base + cite + "." + extra
 	case "inventory":
 		if te {
 			return fmt.Sprintf("Stores lo %s %s unnayi, bin %s.", args["qty"], args["part"], args["bin"])

@@ -421,19 +421,28 @@ func keywordScore(q, text string) float64 {
 
 func bilingualSynonyms(tok string) []string {
 	m := map[string][]string{
-		"pressure": {"pressure", "drop"},
-		"drop":     {"pressure"},
-		"vastundi": {"pressure", "drop"},
-		"seal":     {"seal", "discharge"},
-		"stock":    {"seal", "inventory", "bin"},
-		"unda":     {"seal", "stock"},
-		"compressor": {"compressor", "line 3"},
-		"line":     {"line 3", "compressor"},
-		"3":        {"line 3"},
-		"last":     {"ticket", "resolved", "seal"},
-		"chesaru":  {"replaced", "seal"},
+		"pressure":   {"pressure", "drop", "pressure drop"},
+		"drop":       {"pressure", "pressure drop"},
+		"vastundi":   {"pressure", "drop", "pressure drop"},
+		"dabav":      {"pressure", "drop"},
+		"seal":       {"seal", "discharge", "gasket"},
+		"seel":       {"seal", "discharge"},
+		"stock":      {"seal", "inventory", "bin", "qty"},
+		"unda":       {"seal", "stock", "inventory"},
+		"hai":        {"stock", "inventory"},
+		"compressor": {"compressor", "line 3", "line3"},
+		"kompressor": {"compressor", "line 3"},
+		"line":       {"line 3", "compressor", "line3"},
+		"3":          {"line 3"},
+		"last":       {"ticket", "resolved", "seal", "fix"},
+		"chesaru":    {"replaced", "seal", "fix"},
+		"kiya":       {"replaced", "fix"},
+		"bearing":    {"bearing", "vibration"},
+		"vibration":  {"bearing", "vibration", "alarm"},
+		"leak":       {"leak", "seal", "valve"},
+		"valve":      {"valve", "discharge", "seal"},
 	}
-	return m[tok]
+	return m[strings.ToLower(tok)]
 }
 
 func cosine(a, b []float32) float64 {

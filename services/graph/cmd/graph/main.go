@@ -13,6 +13,7 @@ import (
 	"github.com/rippleops/rippleops/packages/go/logging"
 	"github.com/rippleops/rippleops/packages/go/otelx"
 	"github.com/rippleops/rippleops/services/graph/internal/api"
+	"github.com/rippleops/rippleops/services/graph/internal/fast"
 	"github.com/rippleops/rippleops/services/graph/internal/graph"
 )
 
@@ -44,8 +45,19 @@ func main() {
 	tenants := graph.NewTenantStores(storeRoot, maxOpen, log)
 	defer func() { _ = tenants.Close(context.Background()) }()
 
+	cacheTTL, _ := strconv.Atoi(env("RIPPLEOPS_CACHE_TTL_SEC", "60"))
+	cache := graph.NewTenantCaches(time.Duration(cacheTTL)*time.Second, 128)
+	dims, _ := strconv.Atoi(env("RIPPLEOPS_EMBEDDING_DIMS", "768"))
+	var fastClient *fast.Client
+	if u := env("RIPPLEOPS_FAST_URL", ""); u != "" {
+		fastClient = fast.New(u, dims)
+		log.Info("graph fast path enabled", "url", u)
+	}
+
 	srv := &api.Server{
 		Tenants:      tenants,
+		Cache:        cache,
+		Fast:         fastClient,
 		DefaultOrg:   defaultOrg,
 		Log:          log,
 		ServiceToken: env("RIPPLEOPS_SERVICE_TOKEN", ""),

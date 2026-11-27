@@ -1,16 +1,22 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { postTurn, type Turn } from "../lib/api";
-import { listenOnce, speak } from "../freeVoice";
+import { listenOnce, speak, stopSpeaking } from "../freeVoice";
 import { useAuth } from "../lib/auth";
 
 const SUGGESTIONS = [
-  "Line 3 compressor pressure drop — last fix?",
-  "Seal stock unda?",
-  "Create work order for Ravi today",
+  "Line 3 compressor lo pressure drop vastundi, last time em chesaru?",
+  "Wait — seal stock unda?",
+  "Work order create cheyyi, Ravi ki assign cheyyi",
 ];
 
-type VoiceState = "idle" | "listening" | "processing" | "speaking";
+type VoiceState = "idle" | "listening" | "processing" | "speaking" | "awaiting_confirm";
+
+function roiLine(ms: number | undefined) {
+  const labor = 60;
+  const cost = ms != null && ms < 500 ? 1 : ms != null && ms < 1500 ? 2 : 3;
+  return `~₹${cost}/query · ~₹${labor} labor saved vs 10‑min lookup`;
+}
 
 export function Assistant() {
   const { user, org, logout, isAdmin } = useAuth();
@@ -23,6 +29,7 @@ export function Assistant() {
   const [lang, setLang] = useState("te-IN");
   const [panel, setPanel] = useState<"none" | "history" | "menu">("none");
   const deepLinkDone = useRef(false);
+  const speakingRef = useRef(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -44,6 +51,10 @@ export function Assistant() {
   async function ask(text: string, opts?: { interrupted?: boolean; confirm?: boolean }) {
     const q = text.trim();
     if (!q) return;
+    if (opts?.interrupted) {
+      stopSpeaking();
+      speakingRef.current = false;
+    }
     setVoice("processing");
     setError(null);
     try {
@@ -55,10 +66,23 @@ export function Assistant() {
         proposal_id: proposalId || undefined,
       });
       setTurns((t) => [...t, turn]);
-      const action = turn.action as { proposal?: { id?: string } } | undefined;
+      const action = turn.action as { proposal?: { id?: string }; id?: string } | undefined;
       if (action?.proposal?.id) setProposalId(action.proposal.id);
+      if (turn.intent === "confirm_action" && action?.id) setProposalId("");
+
+      if (turn.needs_confirm) {
+        setVoice("awaiting_confirm");
+        speakingRef.current = true;
+        await speak(turn.spoken_text, lang).catch(() => undefined);
+        speakingRef.current = false;
+        setVoice("awaiting_confirm");
+        return;
+      }
+
       setVoice("speaking");
+      speakingRef.current = true;
       await speak(turn.spoken_text, lang).catch(() => undefined);
+      speakingRef.current = false;
       setVoice("idle");
     } catch (e) {
       setError(String(e));
@@ -68,12 +92,17 @@ export function Assistant() {
 
   async function onMic() {
     setError(null);
+    if (speakingRef.current || voice === "speaking" || voice === "awaiting_confirm") {
+      stopSpeaking();
+      speakingRef.current = false;
+    }
     setVoice("listening");
     try {
       const heard = await listenOnce(lang);
       setQuery(heard);
       const confirm = /^(haan|haa|yes|confirm)/i.test(heard.trim());
-      await ask(heard, { confirm });
+      const interrupted = voice === "speaking" || voice === "awaiting_confirm";
+      await ask(heard, { confirm, interrupted });
     } catch (e) {
       setError(String(e));
       setVoice("idle");
@@ -85,7 +114,28 @@ export function Assistant() {
     void ask(query);
   }
 
+  function onInterrupt() {
+    stopSpeaking();
+    speakingRef.current = false;
+    setVoice("listening");
+    void ask(query.trim() || "Wait — seal stock unda?", { interrupted: true });
+  }
+
+  function onConfirm() {
+    void ask("Haan", { confirm: true });
+  }
+
   const latest = turns[turns.length - 1];
+  const stateLabel =
+    voice === "idle"
+      ? "Tap to speak or start typing"
+      : voice === "listening"
+        ? "Listening…"
+        : voice === "processing"
+          ? "Retrieving plant evidence…"
+          : voice === "speaking"
+            ? "Speaking — interrupt anytime"
+            : "Awaiting confirmation — say Haan or tap Confirm";
 
   return (
     <div className="assistant">
@@ -98,7 +148,9 @@ export function Assistant() {
           <button type="button" className="ghost" onClick={() => setPanel(panel === "history" ? "none" : "history")}>
             History
           </button>
-          <span className="muted">{user?.name}</span>
+          <span className="muted">
+            {org?.name || "Org"} · {user?.name}
+          </span>
           <button type="button" className="ghost" onClick={logout}>
             Sign out
           </button>
@@ -109,28 +161,30 @@ export function Assistant() {
         {!latest && (
           <>
             <h1>What would you like to know?</h1>
-            <p className="lead">
-              {org?.name || "Your enterprise knowledge"}, connected and ready.
-            </p>
+            <p className="lead">Plant knowledge, grounded evidence, confirm-gated actions.</p>
           </>
         )}
 
-        <div className={`orb orb-${voice}`} aria-hidden />
-        <p className="voice-state">
-          {voice === "idle" && "Tap to speak or start typing"}
-          {voice === "listening" && "Listening…"}
-          {voice === "processing" && "Thinking with the plant graph…"}
-          {voice === "speaking" && "Speaking…"}
-        </p>
+        <div className={`orb orb-${voice === "awaiting_confirm" ? "speaking" : voice}`} aria-hidden />
+        <p className="voice-state">{stateLabel}</p>
 
         {latest && (
           <article className="answer">
+            {latest.interrupted && <p className="turn-banner">Interrupted mid-turn — new intent handled.</p>}
+            {latest.needs_confirm && <p className="turn-banner confirm">Action proposed — confirm to write.</p>}
             <p>{latest.spoken_text}</p>
             <div className="answer-meta">
               <span>{latest.intent}</span>
-              <span>{latest.latency_ms} ms</span>
-              {latest.needs_confirm && <span>needs confirm</span>}
+              <span title="total">{latest.latency_ms} ms</span>
+              {latest.intent_ms != null && <span>{latest.intent_ms} ms intent</span>}
+              {latest.retrieve_ms != null && latest.retrieve_ms > 0 && (
+                <span>
+                  {latest.retrieve_ms} ms retrieve{latest.cache_hit ? " · cache" : ""}
+                </span>
+              )}
+              {latest.speak_ms != null && latest.speak_ms > 0 && <span>{latest.speak_ms} ms speak</span>}
             </div>
+            <p className="roi-strip">{roiLine(latest.latency_ms)}</p>
             {!!latest.citations?.length && (
               <ul className="citations">
                 {latest.citations.slice(0, 3).map((c) => (
@@ -144,6 +198,21 @@ export function Assistant() {
                 ))}
               </ul>
             )}
+            {!!latest.graph_path?.length && (
+              <p className="graph-path muted">Path: {latest.graph_path.join(" → ")}</p>
+            )}
+            <div className="answer-actions">
+              {(voice === "speaking" || voice === "awaiting_confirm" || latest.needs_confirm) && (
+                <button type="button" className="ghost" onClick={onInterrupt}>
+                  Interrupt
+                </button>
+              )}
+              {(latest.needs_confirm || voice === "awaiting_confirm") && proposalId && (
+                <button type="button" className="confirm-btn" onClick={onConfirm}>
+                  Confirm work order
+                </button>
+              )}
+            </div>
           </article>
         )}
 
@@ -154,7 +223,7 @@ export function Assistant() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Ask anything about your organization…"
+            placeholder="Ask in Telugu, Hindi, or English…"
             aria-label="Ask"
           />
           <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Language">
@@ -194,11 +263,8 @@ export function Assistant() {
           <Link to="/app/knowledge/docs" onClick={() => setPanel("none")}>
             Documents
           </Link>
-          <Link to="/app/knowledge/semantics" onClick={() => setPanel("none")}>
-            Semantics
-          </Link>
-          <Link to="/app/knowledge/workflows" onClick={() => setPanel("none")}>
-            Ingest pipeline
+          <Link to="/app/connectors" onClick={() => setPanel("none")}>
+            Connectors
           </Link>
           <Link to="/app/actions" onClick={() => setPanel("none")}>
             Actions
@@ -217,7 +283,9 @@ export function Assistant() {
         <ul className="history-list">
           {turns.map((t, i) => (
             <li key={i}>
-              <strong>{t.intent}</strong>
+              <strong>
+                {t.intent} · {t.latency_ms} ms
+              </strong>
               <p>{t.spoken_text}</p>
             </li>
           ))}

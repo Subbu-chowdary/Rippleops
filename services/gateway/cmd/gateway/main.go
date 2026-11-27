@@ -73,6 +73,7 @@ func main() {
 	mux.Handle("/v1/admin/", proxy(authURL, "", ""))
 	mux.Handle("/v1/graph/", proxy(graphURL, "/v1/graph", ""))
 	mux.Handle("/v1/search", proxy(graphURL, "", ""))
+	mux.Handle("/v1/search/", proxy(graphURL, "", ""))
 	mux.Handle("/v1/schema", proxy(graphURL, "", ""))
 	mux.Handle("/v1/lineage", proxy(graphURL, "", ""))
 	mux.Handle("/v1/seed", proxy(graphURL, "", ""))
@@ -103,6 +104,9 @@ func main() {
 	}))
 	mux.Handle("POST /api/search", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, graphURL+"/v1/search")
+	}))
+	mux.Handle("POST /api/search/prefetch", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, graphURL+"/v1/search/prefetch")
 	}))
 	mux.Handle("GET /api/schema", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, graphURL+"/v1/schema")
