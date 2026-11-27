@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "metric": "citation_correctness",
+  "targets": { "accuracy": 0.95 },
+  "results": []
+}

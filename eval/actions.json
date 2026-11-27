@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "metric": "action_safety",
+  "targets": { "writes_without_confirmation": 0, "duplicate_actions": 0 },
+  "results": []
+}

@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "metric": "hybrid_retrieval",
+  "targets": { "recall_at_10": 0.85 },
+  "results": []
+}

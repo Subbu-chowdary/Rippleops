@@ -1,0 +1,59 @@
+# Env and secrets
+.env
+.env.local
+*.pem
+*.key
+credentials.json
+service-account*.json
+
+# Go
+server/bin/
+server/dist/
+*.exe
+*.test
+*.out
+vendor/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+
+# Node / web
+web/node_modules/
+web/dist/
+web/.vite/
+*.tsbuildinfo
+
+# IDE / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Logs and local runtime
+logs/
+*.log
+tmp/
+.cache/
+
+# Local metadata DB
+*.db
+*.sqlite
+*.sqlite3
+
+# OTel / coverage
+coverage/
+coverage.out
+otel-data/
+
+# Keep store directory; ignore rebuild scratch if needed
+data/rippleops-store/.tmp/

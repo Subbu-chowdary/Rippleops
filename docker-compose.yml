@@ -1,0 +1,65 @@
+services:
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    env_file: .env
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data/rippleops-store:/data/rippleops-store
+      - ./data/corpus:/data/corpus:ro
+      - ./logs/server:/var/log/rippleops
+    environment:
+      RIPPLEOPS_STORE_PATH: /data/rippleops-store
+      RIPPLEOPS_LOG_FORMAT: json
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+    depends_on:
+      - otel-collector
+    restart: unless-stopped
+
+  workers:
+    build:
+      context: ./workers
+      dockerfile: Dockerfile
+    env_file: .env
+    volumes:
+      - ./data/corpus:/data/corpus:ro
+      - ./logs/workers:/var/log/rippleops
+    environment:
+      RIPPLEOPS_API_BASE: http://server:8080
+      RIPPLEOPS_LOG_FORMAT: json
+      OTEL_SERVICE_NAME: rippleops-workers
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+    depends_on:
+      - server
+      - otel-collector
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_BASE: http://localhost:8080
+    depends_on:
+      - server
+
+  # Production-grade local observability stack
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.114.0
+    command: ["--config=/etc/otel-collector-config.yaml"]
+    volumes:
+      - ./docs/otel-collector-config.yaml:/etc/otel-collector-config.yaml:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62
+    ports:
+      - "16686:16686"
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
