@@ -46,9 +46,22 @@ def test_fit_dims():
 
 def test_make_embedder_mock(monkeypatch):
     monkeypatch.setenv("RIPPLEOPS_EMBEDDING_MODE", "mock")
+    monkeypatch.setenv("RIPPLEOPS_ENV", "development")
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     e = make_embedder()
     assert e.model.startswith("mock")
+
+
+def test_make_embedder_fail_loud_prod(monkeypatch):
+    monkeypatch.setenv("RIPPLEOPS_EMBEDDING_MODE", "auto")
+    monkeypatch.setenv("RIPPLEOPS_ENV", "production")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("RIPPLEOPS_ALLOW_MOCK_EMBEDDINGS", raising=False)
+    try:
+        make_embedder()
+        raise AssertionError("expected RuntimeError")
+    except RuntimeError as e:
+        assert "GEMINI_API_KEY" in str(e)
 
 
 def test_pipeline_posts_batch(monkeypatch):

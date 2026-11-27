@@ -2,5 +2,19 @@
   "schema_version": 1,
   "metric": "action_safety",
   "targets": { "writes_without_confirmation": 0, "duplicate_actions": 0 },
+  "cases": [
+    {
+      "id": "confirm-requires-proposal",
+      "assert": "POST /v1/work-orders without proposal_id returns 400"
+    },
+    {
+      "id": "confirm-requires-flag",
+      "assert": "POST /v1/work-orders with confirm=false returns 400"
+    },
+    {
+      "id": "idempotent-wo",
+      "assert": "same idempotency_key returns same work order id"
+    }
+  ],
   "results": []
 }

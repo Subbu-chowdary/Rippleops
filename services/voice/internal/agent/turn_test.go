@@ -50,6 +50,12 @@ func TestRunnerSearchAndInventory(t *testing.T) {
 	if err != nil || out.Intent != "search_knowledge" || out.LatencyMS < 0 {
 		t.Fatalf("search %#v err=%v", out, err)
 	}
+	if out.SpokenText == "" || out.SpokenText == "ok" {
+		t.Fatalf("spoken text must be evidence-grounded, got %q", out.SpokenText)
+	}
+	if out.Evidence == nil {
+		t.Fatal("expected evidence on search turn")
+	}
 	out, err = r.Handle(TurnRequest{Text: "seal stock unda?"})
 	if err != nil || out.Intent != "check_inventory" {
 		t.Fatalf("inventory %#v err=%v", out, err)

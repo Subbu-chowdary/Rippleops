@@ -1,27 +1,33 @@
 import { Link } from "react-router-dom";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import LightRays from "../bits/LightRays";
 import { SplitText } from "../bits/SplitText";
 import { FadeContent } from "../bits/FadeContent";
+import { EggHintFooter, EggSpectacle, EggToast, useLandingEggs } from "./landingEggs";
 
 /** Hero: free React Bits Light Rays — https://reactbits.dev/tools/background-studio?bg=light-rays&raysColor=1736ef */
 export function Landing() {
+  const { reveal, toastReady, dismiss, onLogoClick, onHeroTripleClick, rayBoost, fx } =
+    useLandingEggs();
+
   return (
     <div className="bg-bg-deep text-white">
+      {/* HTML-comment style hide for source hunters */}
+      {/* egg:↑↑↓↓←→←→BA · mark×7 · type haan · type relate */}
       <section className="relative isolate min-h-[100svh] overflow-hidden">
         <div className="absolute inset-0 bg-[#070b12]" />
         <div className="absolute inset-0">
           <LightRays
             raysOrigin="top-center"
-            raysColor="#1736EF"
-            raysSpeed={1}
-            lightSpread={0.55}
-            rayLength={2.8}
-            rayDensity={1.1}
-            glow={0.75}
+            raysColor={rayBoost ? "#4d6ef0" : "#1736EF"}
+            raysSpeed={rayBoost ? 1.55 : 1}
+            lightSpread={rayBoost ? 0.85 : 0.55}
+            rayLength={rayBoost ? 3.4 : 2.8}
+            rayDensity={rayBoost ? 1.45 : 1.1}
+            glow={rayBoost ? 1 : 0.75}
             haze={0.3}
             atmosphere={0.85}
-            intensity={1.05}
+            intensity={rayBoost ? 1.25 : 1.05}
             followMouse
             mouseInfluence={0.14}
             cursorShadow
@@ -30,16 +36,37 @@ export function Landing() {
             className="h-full w-full"
           />
         </div>
+        <EggSpectacle fx={fx} />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent via-[#070b12]/20 to-[#070b12]" />
 
         <nav className="relative z-20 mx-auto flex max-w-6xl items-center justify-between px-5 pt-6 md:px-8">
-          <span className="font-display text-[17px] font-semibold tracking-tight text-white">RippleOps</span>
-          <Link to="/app" className="pressable curve-sm material px-4 py-2 text-[13px] font-semibold text-white">
-            Enter console
-          </Link>
+          <button
+            type="button"
+            onClick={onLogoClick}
+            className="font-display text-[17px] font-semibold tracking-tight text-white"
+            aria-label="RippleOps"
+          >
+            RippleOps
+          </button>
+          <div className="flex items-center gap-2">
+            <Link to="/login" className="pressable curve-sm material px-4 py-2 text-[13px] font-semibold text-white">
+              Sign in
+            </Link>
+            <Link
+              to="/register"
+              className="pressable curve-sm bg-blue px-4 py-2 text-[13px] font-semibold text-white"
+            >
+              Register
+            </Link>
+          </div>
         </nav>
 
-        <div className="relative z-10 mx-auto flex min-h-[calc(100svh-72px)] max-w-6xl flex-col justify-end px-5 pb-16 pt-20 md:justify-center md:px-8 md:pb-28">
+        <div
+          className="relative z-10 mx-auto flex min-h-[calc(100svh-72px)] max-w-6xl flex-col justify-end px-5 pb-16 pt-20 md:justify-center md:px-8 md:pb-28"
+          onClick={(e) => {
+            if (e.detail === 3) onHeroTripleClick();
+          }}
+        >
           <motion.p
             initial={{ opacity: 0, filter: "blur(8px)" }}
             animate={{ opacity: 1, filter: "blur(0px)" }}
@@ -72,13 +99,13 @@ export function Landing() {
             className="mt-9 flex flex-wrap gap-3"
           >
             <Link
-              to="/app"
+              to="/register"
               className="pressable curve-md bg-blue px-6 py-3.5 text-[15px] font-semibold text-white shadow-[0_12px_40px_rgba(23,54,239,0.45)]"
             >
-              Start with Overview
+              Get started
             </Link>
-            <Link to="/app/ask?demo=1" className="pressable curve-md material px-6 py-3.5 text-[15px] font-semibold text-white/90">
-              Jump to plant demo
+            <Link to="/login" className="pressable curve-md material px-6 py-3.5 text-[15px] font-semibold text-white/90">
+              I have an account
             </Link>
           </motion.div>
         </div>
@@ -88,7 +115,9 @@ export function Landing() {
         <div className="mx-auto max-w-6xl">
           <FadeContent>
             <p className="caption uppercase tracking-[0.22em] text-blue-soft/90">How operators move</p>
-            <h2 className="font-display title-large mt-4 max-w-2xl text-3xl text-white md:text-5xl">Overview → Ask → Confirm.</h2>
+            <h2 className="font-display title-large mt-4 max-w-2xl text-3xl text-white md:text-5xl">
+              Overview → Ask → Confirm.
+            </h2>
             <p className="mt-5 max-w-lg text-[15px] leading-relaxed text-white/60 md:text-[17px]">
               Ground knowledge once. Ask on the floor. Write only after a spoken yes.
             </p>
@@ -96,18 +125,14 @@ export function Landing() {
 
           <FadeContent delay={0.08} className="mt-10 grid gap-3 md:grid-cols-3">
             {[
-              { to: "/app/knowledge/workflows", title: "1 · Ground", body: "Ingest docs into the Relate graph" },
-              { to: "/app/ask", title: "2 · Ask", body: "Voice or text with citations and barge-in" },
-              { to: "/app/actions", title: "3 · Confirm", body: "Stock check and safe work orders" },
+              { title: "1 · Ground", body: "Ingest docs into the Relate graph" },
+              { title: "2 · Ask", body: "Voice or text with citations and barge-in" },
+              { title: "3 · Confirm", body: "Stock check and safe work orders" },
             ].map((card) => (
-              <Link
-                key={card.to}
-                to={card.to}
-                className="pressable curve-xl material-elevated block px-5 py-6 transition hover:-translate-y-0.5"
-              >
+              <div key={card.title} className="curve-xl material-elevated block px-5 py-6">
                 <h3 className="font-display text-[17px] font-semibold text-white">{card.title}</h3>
                 <p className="mt-1.5 text-[14px] leading-snug text-white/55">{card.body}</p>
-              </Link>
+              </div>
             ))}
           </FadeContent>
         </div>
@@ -125,7 +150,12 @@ export function Landing() {
         </a>
         {" · "}
         free · raysColor #1736EF
+        <EggHintFooter />
       </footer>
+
+      <AnimatePresence>
+        {reveal && toastReady && <EggToast key={reveal.id} reveal={reveal} onDismiss={dismiss} />}
+      </AnimatePresence>
     </div>
   );
 }

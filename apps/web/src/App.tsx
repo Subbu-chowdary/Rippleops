@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { AppShell } from "./components/AppShell";
+import { Landing } from "./pages/Landing";
 import { Assistant } from "./pages/Assistant";
 import { Login } from "./pages/Login";
 import { Register } from "./pages/Register";
@@ -27,10 +28,11 @@ export function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
+          <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route
-            path="/"
+            path="/home"
             element={
               <RequireAuth>
                 <Assistant />

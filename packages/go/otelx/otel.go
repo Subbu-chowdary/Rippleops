@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel"
@@ -16,6 +17,10 @@ import (
 )
 
 func Setup(ctx context.Context, serviceName string) (func(context.Context) error, error) {
+	if disabled() {
+		otel.SetTracerProvider(sdktrace.NewTracerProvider())
+		return func(context.Context) error { return nil }, nil
+	}
 	endpoint := os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
 	if endpoint == "" {
 		endpoint = "localhost:4317"
@@ -46,3 +51,12 @@ func Setup(ctx context.Context, serviceName string) (func(context.Context) error
 }
 
 func Tracer(name string) trace.Tracer { return otel.Tracer(name) }
+
+func disabled() bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv("OTEL_SDK_DISABLED")))
+	if v == "true" || v == "1" {
+		return true
+	}
+	v = strings.ToLower(strings.TrimSpace(os.Getenv("RIPPLEOPS_OTEL")))
+	return v == "off" || v == "0" || v == "false"
+}

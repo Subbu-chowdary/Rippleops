@@ -293,6 +293,99 @@ func (s *MemoryStore) CaptureFix(ctx context.Context, machineCode, faultName, de
 	return n, nil
 }
 
+func (s *MemoryStore) Lineage(ctx context.Context, seed, direction string, hops int) (LineageBundle, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if hops <= 0 {
+		hops = 2
+	}
+	if hops > 4 {
+		hops = 4
+	}
+	dir := strings.ToLower(direction)
+	if dir == "" {
+		dir = "both"
+	}
+	bundle := LineageBundle{Seed: seed, Direction: dir, Hops: hops}
+
+	resolve := func(key string) string {
+		if _, ok := s.nodes[key]; ok {
+			return key
+		}
+		for id, n := range s.nodes {
+			if c, _ := n.Properties["code"].(string); c == key {
+				return id
+			}
+			if name, _ := n.Properties["name"].(string); strings.EqualFold(name, key) {
+				return id
+			}
+		}
+		return key
+	}
+	start := resolve(seed)
+	seenN := map[string]bool{}
+	seenE := map[string]bool{}
+	frontier := []string{start}
+	for depth := 0; depth < hops; depth++ {
+		next := []string{}
+		for _, id := range frontier {
+			if n, ok := s.nodes[id]; ok && !seenN[id] {
+				seenN[id] = true
+				bundle.Nodes = append(bundle.Nodes, n)
+			} else if !seenN[id] {
+				seenN[id] = true
+				bundle.Nodes = append(bundle.Nodes, Node{ID: id, Labels: []string{"Entity"}, Properties: map[string]any{"id": id}})
+			}
+			for _, e := range s.edges {
+				if (dir == "down" || dir == "both") && e.From == id {
+					ek := e.ID
+					if ek == "" {
+						ek = e.From + "-" + e.Type + "-" + e.To
+					}
+					if !seenE[ek] {
+						seenE[ek] = true
+						bundle.Edges = append(bundle.Edges, e)
+					}
+					if !seenN[e.To] {
+						next = append(next, e.To)
+					}
+				}
+				if (dir == "up" || dir == "both") && e.To == id {
+					ek := e.ID
+					if ek == "" {
+						ek = e.From + "-" + e.Type + "-" + e.To
+					}
+					if !seenE[ek] {
+						seenE[ek] = true
+						bundle.Edges = append(bundle.Edges, e)
+					}
+					if !seenN[e.From] {
+						next = append(next, e.From)
+					}
+				}
+			}
+		}
+		frontier = next
+		if len(frontier) == 0 {
+			break
+		}
+	}
+	for _, id := range frontier {
+		if n, ok := s.nodes[id]; ok && !seenN[id] {
+			seenN[id] = true
+			bundle.Nodes = append(bundle.Nodes, n)
+		}
+	}
+	if len(bundle.Nodes) == 0 {
+		if n, ok := s.nodes[start]; ok {
+			bundle.Nodes = append(bundle.Nodes, n)
+		} else {
+			bundle.Nodes = append(bundle.Nodes, Node{ID: seed, Labels: []string{"Entity"}, Properties: map[string]any{"id": seed}})
+		}
+	}
+	return bundle, nil
+}
+
 func hasLabel(n Node, label string) bool {
 	for _, l := range n.Labels {
 		if l == label {

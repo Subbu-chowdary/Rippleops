@@ -64,7 +64,7 @@ export function Admin() {
   return (
     <div className="admin-page">
       <header className="admin-top">
-        <Link to="/">← Assistant</Link>
+        <Link to="/home">← Assistant</Link>
         <h1>Administration</h1>
         <p>
           {org?.name} · {user?.email} · role {user?.role}

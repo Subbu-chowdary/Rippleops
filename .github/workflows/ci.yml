@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  go-and-python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.22"
+
+      - name: Go packages
+        run: |
+          cd packages/go && go test ./... -count=1
+
+      - name: Graph (memory)
+        env:
+          OTEL_SDK_DISABLED: "true"
+        run: |
+          cd services/graph && go test ./... -count=1
+
+      - name: Gateway / actions / voice
+        env:
+          OTEL_SDK_DISABLED: "true"
+        run: |
+          cd services/gateway && go test ./... -count=1
+          cd ../actions && go test ./... -count=1
+          cd ../voice && go test ./... -count=1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Ingest pytest
+        working-directory: services/ingest
+        env:
+          RIPPLEOPS_EMBEDDING_MODE: mock
+          RIPPLEOPS_ENV: development
+        run: |
+          python -m pip install -q -r requirements.txt
+          pytest -q
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Build web
+        working-directory: apps/web
+        run: |
+          npm ci || npm install
+          npm run build

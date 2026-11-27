@@ -56,4 +56,11 @@ func TestAPISearchAndInventory(t *testing.T) {
 	if rr.Code != http.StatusCreated && rr.Code != http.StatusOK {
 		t.Fatalf("wo status %d: %s", rr.Code, rr.Body.String())
 	}
+
+	req = httptest.NewRequest(http.MethodGet, "/v1/lineage?seed=LINE3-COMP&dir=both&hops=2", nil)
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("lineage status %d: %s", rr.Code, rr.Body.String())
+	}
 }

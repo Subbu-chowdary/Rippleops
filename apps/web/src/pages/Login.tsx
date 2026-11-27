@@ -10,7 +10,7 @@ export function Login() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (!loading && token) return <Navigate to="/" replace />;
+  if (!loading && token) return <Navigate to="/home" replace />;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -18,7 +18,7 @@ export function Login() {
     setError(null);
     try {
       await login(email, password);
-      nav("/");
+      nav("/home");
     } catch (err) {
       setError(String(err));
     } finally {

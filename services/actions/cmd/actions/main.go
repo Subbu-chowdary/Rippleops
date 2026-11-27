@@ -15,6 +15,7 @@ import (
 
 	"github.com/rippleops/rippleops/packages/go/authz"
 	"github.com/rippleops/rippleops/packages/go/logging"
+	"github.com/rippleops/rippleops/packages/go/otelx"
 )
 
 type proposal struct {
@@ -45,6 +46,18 @@ func main() {
 		Format: env("RIPPLEOPS_LOG_FORMAT", "json"),
 	})
 	slog.SetDefault(log)
+
+	otelCtx, otelStop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer otelStop()
+	if shutdown, err := otelx.Setup(otelCtx, env("OTEL_SERVICE_NAME", "actions")); err != nil {
+		log.Warn("otel setup failed", "error", err)
+	} else {
+		defer func() {
+			c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = shutdown(c)
+		}()
+	}
 
 	var mu sync.Mutex
 	proposals := map[string]proposal{}
