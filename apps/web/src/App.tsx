@@ -12,6 +12,7 @@ import { GraphView } from "./pages/GraphView";
 import { LineageView } from "./pages/LineageView";
 import { SemanticsView } from "./pages/SemanticsView";
 import { DocsUpload } from "./pages/DocsUpload";
+import { Connectors } from "./pages/Connectors";
 import { Workflows } from "./pages/Workflows";
 import { Actions } from "./pages/Actions";
 import type { ReactNode } from "react";
@@ -64,6 +65,7 @@ export function App() {
               <Route path="lineage" element={<LineageView />} />
               <Route path="semantics" element={<SemanticsView />} />
               <Route path="docs" element={<DocsUpload />} />
+              <Route path="connectors" element={<Connectors />} />
               <Route path="workflows" element={<Workflows />} />
               <Route path="workloads" element={<Navigate to="/app/knowledge/workflows" replace />} />
             </Route>

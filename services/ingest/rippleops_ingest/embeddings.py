@@ -81,11 +81,15 @@ def make_embedder() -> Embedder:
 
 
 class MockEmbedder:
-    """Stable hash embedding so hybrid search works offline/tests."""
+    """Stable hash embedding so hybrid search works offline/tests.
+
+    Prefers the Rust fast-path (`RIPPLEOPS_FAST_URL`) when reachable; falls back to pure Python.
+    """
 
     def __init__(self, dimensions: int = 768) -> None:
         self._dims = dimensions
         self._model = "mock-hash-v1"
+        self._fast_url = os.getenv("RIPPLEOPS_FAST_URL", "").rstrip("/")
 
     @property
     def model(self) -> str:
@@ -96,6 +100,21 @@ class MockEmbedder:
         return self._dims
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        if self._fast_url and texts:
+            try:
+                r = httpx.post(
+                    f"{self._fast_url}/v1/embed/hash",
+                    json={"texts": texts, "dims": self._dims},
+                    timeout=30.0,
+                )
+                if r.status_code < 400:
+                    data = r.json()
+                    vectors = data.get("embeddings") or []
+                    if len(vectors) == len(texts):
+                        self._model = str(data.get("model") or "rust-hash-v1")
+                        return [[float(x) for x in v] for v in vectors]
+            except Exception as e:  # noqa: BLE001
+                log.warning("rust_fast_embed_fallback", error=str(e))
         return [_hash_embed(t, self._dims) for t in texts]
 
 

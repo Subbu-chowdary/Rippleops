@@ -23,9 +23,9 @@ func OpenStore(ctx context.Context, storePath string, log *slog.Logger) (Store, 
 			log.Error("Relate backend failed", "error", err)
 			return nil, err
 		}
-		// Seed if empty
+		// Seed only when explicitly enabled (avoid polluting every tenant dir).
 		sum, _ := s.Schema(ctx)
-		if sum.ChunkCount == 0 {
+		if sum.ChunkCount == 0 && autoSeed(true) {
 			log.Info("seeding demo plant graph into Relate")
 			if err := s.SeedDemo(ctx); err != nil {
 				log.Warn("seed failed", "error", err)
@@ -34,10 +34,26 @@ func OpenStore(ctx context.Context, storePath string, log *slog.Logger) (Store, 
 		return s, nil
 	default:
 		ms := NewMemoryStore(storePath)
-		if err := ms.SeedDemo(ctx); err != nil {
-			return nil, err
+		if autoSeed(false) {
+			if err := ms.SeedDemo(ctx); err != nil {
+				return nil, err
+			}
+			log.Info("memory graph seeded with demo plant data")
 		}
-		log.Info("memory graph seeded with demo plant data")
 		return ms, nil
+	}
+}
+
+// autoSeed: RIPPLEOPS_AUTO_SEED=true|false overrides.
+// Default: memory backends seed for local tests; relate does not (multi-tenant safe).
+func autoSeed(relateBackend bool) bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv("RIPPLEOPS_AUTO_SEED")))
+	switch v {
+	case "1", "true", "yes", "on":
+		return true
+	case "0", "false", "no", "off":
+		return false
+	default:
+		return !relateBackend
 	}
 }

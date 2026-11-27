@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -17,7 +18,9 @@ import (
 
 func main() {
 	addr := env("GRAPH_HTTP_ADDR", ":8081")
-	storePath := env("RIPPLEOPS_STORE_PATH", "./data/rippleops-store")
+	storeRoot := env("RIPPLEOPS_STORE_PATH", "./data/rippleops-store")
+	defaultOrg := env("RIPPLEOPS_DEFAULT_ORG", "demo")
+	maxOpen, _ := strconv.Atoi(env("RIPPLEOPS_TENANT_MAX_OPEN", "32"))
 	log := logging.New(logging.Config{
 		Level:  env("RIPPLEOPS_LOG_LEVEL", "info"),
 		Format: env("RIPPLEOPS_LOG_FORMAT", "json"),
@@ -37,15 +40,13 @@ func main() {
 		}()
 	}
 
-	store, err := graph.OpenStore(ctx, storePath, log)
-	if err != nil {
-		log.Error("graph store open failed", "error", err)
-		os.Exit(1)
-	}
-	defer func() { _ = store.Close(context.Background()) }()
+	// Distributive multi-tenant: one embedded Relate/memory dir per org under storeRoot/{org_id}.
+	tenants := graph.NewTenantStores(storeRoot, maxOpen, log)
+	defer func() { _ = tenants.Close(context.Background()) }()
 
 	srv := &api.Server{
-		Store:        store,
+		Tenants:      tenants,
+		DefaultOrg:   defaultOrg,
 		Log:          log,
 		ServiceToken: env("RIPPLEOPS_SERVICE_TOKEN", ""),
 	}
@@ -55,7 +56,7 @@ func main() {
 	httpServer := &http.Server{Addr: addr, Handler: srv.Handler(), ReadHeaderTimeout: 5 * time.Second}
 
 	go func() {
-		log.Info("graph-service listening", "addr", addr, "backend", store.Backend())
+		log.Info("graph-service listening", "addr", addr, "mode", "multi_tenant", "store_root", storeRoot, "default_org", defaultOrg)
 		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Error("http error", "error", err)
 			stop()

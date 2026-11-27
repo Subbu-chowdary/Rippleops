@@ -1,10 +1,12 @@
-.PHONY: help build dev stop restart status prod-up prod-down workers tidy test test-relate
+.PHONY: help build dev stop restart status prod-up prod-down workers tidy test test-relate fast test-fast
 
 help:
 	@echo "RippleOps make targets:"
 	@echo "  make build        - compile services (Relate when FFI present)"
 	@echo "  make test         - unit tests (memory + API)"
 	@echo "  make test-relate  - + Relate integration tests"
+	@echo "  make fast         - build+run Rust fast-path (:8087)"
+	@echo "  make test-fast    - Rust unit tests"
 	@echo "  make dev          - start local microservices + web"
 	@echo "  make stop|restart|status"
 	@echo "  make prod-up|prod-down"
@@ -39,6 +41,12 @@ prod-down:
 
 workers:
 	./scripts/workers.sh run
+
+fast:
+	cd packages/rust/rippleops-fast && cargo run --release
+
+test-fast:
+	cd packages/rust/rippleops-fast && cargo test
 
 tidy:
 	cd packages/go && go mod tidy

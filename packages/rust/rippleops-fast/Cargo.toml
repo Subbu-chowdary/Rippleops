@@ -1,0 +1,23 @@
+[package]
+name = "rippleops-fast"
+version = "0.1.0"
+edition = "2021"
+description = "Rust fast-path for RippleOps: hash embeddings, cosine top-k, keyword scoring"
+license = "MIT"
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tower-http = { version = "0.6", features = ["cors", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[[bin]]
+name = "rippleops-fast"
+path = "src/main.rs"

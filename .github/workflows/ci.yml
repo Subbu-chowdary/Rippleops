@@ -46,6 +46,17 @@ jobs:
           python -m pip install -q -r requirements.txt
           pytest -q
 
+      - name: MCP pytest
+        working-directory: services/mcp
+        run: |
+          python -m pip install -q -r requirements.txt
+          PYTHONPATH=. pytest -q
+
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Rust fast-path
+        working-directory: packages/rust/rippleops-fast
+        run: cargo test
+
   web:
     runs-on: ubuntu-latest
     steps:

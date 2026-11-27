@@ -4,6 +4,9 @@ CREATE TABLE IF NOT EXISTS orgs (
   id            TEXT PRIMARY KEY,
   name          TEXT NOT NULL,
   slug          TEXT NOT NULL UNIQUE,
+  seat_limit    INT NOT NULL DEFAULT 25,
+  store_key     TEXT,
+  status        TEXT NOT NULL DEFAULT 'active',
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

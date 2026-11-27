@@ -61,6 +61,11 @@ tmp/
 *.sqlite3
 data/metadata.db
 
+# Connector registry runtime (keep folder)
+data/connectors/**
+!data/connectors/.gitkeep
+data/corpus/connectors/
+
 # OTel / coverage
 coverage/
 coverage.out
@@ -83,3 +88,7 @@ third_party/relate-ffi/
 
 # Go workspace local
 go.work.sum
+
+# Rust
+packages/rust/**/target/
+**/*.rs.bk
