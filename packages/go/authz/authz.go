@@ -36,25 +36,42 @@ func Equal(got, want string) bool {
 // GET /healthz is never gated. When expected is empty, all requests are rejected
 // with 503 so production cannot accidentally run open.
 func RequireAPIKey(expected string) func(http.Handler) http.Handler {
+	return RequireAPIKeyOrJWT(expected, "")
+}
+
+// RequireAPIKeyOrJWT accepts either a matching API key or a valid user JWT.
+func RequireAPIKeyOrJWT(apiKey, jwtSecret string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/healthz" || strings.HasSuffix(r.URL.Path, "/healthz") {
 				next.ServeHTTP(w, r)
 				return
 			}
-			if expected == "" {
-				http.Error(w, "RIPPLEOPS_API_KEY not configured", http.StatusServiceUnavailable)
-				return
-			}
 			if r.Method == http.MethodOptions {
 				next.ServeHTTP(w, r)
 				return
 			}
-			if !Equal(APIKeyFromRequest(r), expected) {
-				http.Error(w, "unauthorized", http.StatusUnauthorized)
+			// Public auth endpoints still need the gateway API key (browser has VITE_API_KEY).
+			if apiKey != "" && equal(APIKeyFromRequest(r), apiKey) {
+				if tok := BearerToken(r); tok != "" && jwtSecret != "" {
+					if c, err := ParseJWT(jwtSecret, tok); err == nil {
+						r = r.WithContext(WithClaims(r.Context(), c))
+					}
+				}
+				next.ServeHTTP(w, r)
 				return
 			}
-			next.ServeHTTP(w, r)
+			if jwtSecret != "" {
+				if c, err := ParseJWT(jwtSecret, BearerToken(r)); err == nil {
+					next.ServeHTTP(w, r.WithContext(WithClaims(r.Context(), c)))
+					return
+				}
+			}
+			if apiKey == "" && jwtSecret == "" {
+				http.Error(w, "auth not configured", http.StatusServiceUnavailable)
+				return
+			}
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
 		})
 	}
 }

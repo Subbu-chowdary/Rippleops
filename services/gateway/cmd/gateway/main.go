@@ -24,7 +24,9 @@ func main() {
 	actionsURL := env("ACTIONS_SERVICE_URL", "http://127.0.0.1:8082")
 	voiceURL := env("VOICE_SERVICE_URL", "http://127.0.0.1:8083")
 	ingestURL := env("INGEST_SERVICE_URL", "http://127.0.0.1:8084")
+	authURL := env("AUTH_SERVICE_URL", "http://127.0.0.1:8085")
 	apiKey := env("RIPPLEOPS_API_KEY", "")
+	jwtSecret := env("RIPPLEOPS_JWT_SECRET", "rippleops-jwt-dev-change-me")
 	corsOrigins := authz.ParseCSV(env("GATEWAY_CORS_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:8080,http://localhost:8080"))
 
 	log := logging.New(logging.Config{
@@ -47,12 +49,15 @@ func main() {
 				"actions": actionsURL,
 				"voice":   voiceURL,
 				"ingest":  ingestURL,
+				"auth":    authURL,
 			},
 		})
 	})
 
 	// Public reads + voice/actions through gateway. Graph WO is NOT proxied —
 	// writes must go through actions confirm.
+	mux.Handle("/v1/auth/", proxy(authURL, "", ""))
+	mux.Handle("/v1/admin/", proxy(authURL, "", ""))
 	mux.Handle("/v1/graph/", proxy(graphURL, "/v1/graph", ""))
 	mux.Handle("/v1/search", proxy(graphURL, "", ""))
 	mux.Handle("/v1/schema", proxy(graphURL, "", ""))
@@ -70,6 +75,15 @@ func main() {
 		forward(w, r, voiceURL+"/v1/turn")
 	}))
 
+	mux.Handle("POST /api/auth/register", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, authURL+"/v1/auth/register")
+	}))
+	mux.Handle("POST /api/auth/login", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, authURL+"/v1/auth/login")
+	}))
+	mux.Handle("GET /api/auth/me", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, authURL+"/v1/auth/me")
+	}))
 	mux.Handle("POST /api/search", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, graphURL+"/v1/search")
 	}))
@@ -93,7 +107,7 @@ func main() {
 		forward(w, r, voiceURL+"/v1/live/status")
 	}))
 
-	handler := authz.RequireAPIKey(apiKey)(authz.CORS(corsOrigins)(mux))
+	handler := authz.RequireAPIKeyOrJWT(apiKey, jwtSecret)(authz.CORS(corsOrigins)(mux))
 	httpServer := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

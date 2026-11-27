@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./tokens.css";
 @import "./apple.css";
+@import "./assistant.css";
 
 @theme {
   --color-bg: #e6ecf2;

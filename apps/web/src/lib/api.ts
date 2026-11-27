@@ -1,14 +1,22 @@
 /** Same-origin in dev (Vite proxies /api + /v1 → gateway). */
 export const API = import.meta.env.DEV ? "" : import.meta.env.VITE_API_BASE || "";
 
-const API_KEY = import.meta.env.VITE_API_KEY || "";
+const AUTH_KEY = "rippleops.auth";
 
-function authHeaders(extra?: HeadersInit): HeadersInit {
+export function authHeaders(extra?: HeadersInit): HeadersInit {
   const h: Record<string, string> = {
     ...(extra as Record<string, string> | undefined),
   };
-  if (API_KEY) {
-    h["X-API-Key"] = API_KEY;
+  const apiKey = import.meta.env.VITE_API_KEY || "";
+  if (apiKey) h["X-API-Key"] = apiKey;
+  try {
+    const raw = localStorage.getItem(AUTH_KEY);
+    if (raw) {
+      const tok = (JSON.parse(raw) as { token?: string }).token;
+      if (tok) h.Authorization = `Bearer ${tok}`;
+    }
+  } catch {
+    /* ignore */
   }
   return h;
 }
@@ -69,10 +77,11 @@ export async function searchKnowledge(query: string, topK = 8) {
   return r.json();
 }
 
-export async function runWorkers(): Promise<Record<string, unknown>> {
+export async function runWorkers(jobId?: string): Promise<Record<string, unknown>> {
   const r = await fetch(`${API}/v1/workers/run`, {
     method: "POST",
-    headers: authHeaders(),
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ job_id: jobId, temporal: !!jobId }),
   });
   if (!r.ok) throw new Error(await r.text());
   return r.json();
@@ -109,5 +118,43 @@ export async function createWorkOrder(payload: Record<string, unknown>) {
 export async function healthGateway() {
   const r = await fetch(`${API}/healthz`);
   if (!r.ok) throw new Error("gateway down");
+  return r.json();
+}
+
+export async function adminListUsers() {
+  const r = await fetch(`${API}/v1/admin/users`, { headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+export async function adminListInvites() {
+  const r = await fetch(`${API}/v1/admin/invites`, { headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+export async function adminCreateInvite(role = "operator") {
+  const r = await fetch(`${API}/v1/admin/invites`, {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ role, max_uses: 25 }),
+  });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+export async function adminListJobs() {
+  const r = await fetch(`${API}/v1/admin/ingest-jobs`, { headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+export async function adminCreateJob() {
+  const r = await fetch(`${API}/v1/admin/ingest-jobs`, {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({}),
+  });
+  if (!r.ok) throw new Error(await r.text());
   return r.json();
 }

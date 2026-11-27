@@ -51,7 +51,7 @@ if [[ "$USE_RELATE" -eq 1 ]]; then
   export RIPPLEOPS_GRAPH_BACKEND="${RIPPLEOPS_GRAPH_BACKEND:-relate}"
 fi
 
-for svc in graph gateway actions voice; do
+for svc in graph gateway actions voice auth; do
   log build_service "$svc"
   (
     cd "$ROOT/services/$svc"

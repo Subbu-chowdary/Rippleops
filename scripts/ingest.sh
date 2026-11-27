@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
-# Rebuild Relate store from data/corpus via Python workers → Go write API.
+# One-shot staged ingest against the graph service.
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck disable=SC1091
+source "$SCRIPT_DIR/lib.sh"
+load_env
 
-export RIPPLEOPS_LOG_FORMAT="${RIPPLEOPS_LOG_FORMAT:-json}"
-export RIPPLEOPS_CORPUS_PATH="${RIPPLEOPS_CORPUS_PATH:-$ROOT/data/corpus}"
-export RIPPLEOPS_API_BASE="${RIPPLEOPS_API_BASE:-http://localhost:8080}"
-
-echo "{\"event\":\"ingest_script_start\",\"corpus\":\"$RIPPLEOPS_CORPUS_PATH\",\"api\":\"$RIPPLEOPS_API_BASE\"}"
-
-if [[ -d "$ROOT/workers/.venv" ]]; then
-  # shellcheck disable=SC1091
-  source "$ROOT/workers/.venv/bin/activate"
+if [[ ! -d "$ROOT/services/ingest/.venv" ]]; then
+  "$SCRIPT_DIR/build.sh" --ingest-venv
 fi
-
-PYTHONPATH="$ROOT/workers" python -m rippleops_workers.ingest.pipeline
-echo "{\"event\":\"ingest_script_done\"}"
+# shellcheck disable=SC1091
+source "$ROOT/services/ingest/.venv/bin/activate"
+cd "$ROOT/services/ingest"
+PYTHONPATH=. INGEST_MODE=once \
+  GRAPH_SERVICE_URL="$GRAPH_SERVICE_URL" \
+  RIPPLEOPS_SERVICE_TOKEN="$RIPPLEOPS_SERVICE_TOKEN" \
+  python -m rippleops_ingest.app

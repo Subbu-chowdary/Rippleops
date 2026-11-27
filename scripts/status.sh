@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib.sh"
 
 printf "%-10s %-8s %s\n" "SERVICE" "STATE" "DETAIL"
-for name in graph actions voice ingest gateway web; do
+for name in graph actions voice auth ingest gateway web; do
   if is_running "$name"; then
     printf "%-10s %-8s pid=%s log=%s\n" "$name" "up" "$(cat "$(pid_file "$name")")" "$LOG_DIR/$name.log"
   else

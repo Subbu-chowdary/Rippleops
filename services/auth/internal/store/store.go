@@ -1,0 +1,427 @@
+package store
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/crypto/bcrypt"
+)
+
+var (
+	ErrNotFound      = errors.New("not found")
+	ErrConflict      = errors.New("conflict")
+	ErrInvalidInvite = errors.New("invalid invite")
+	ErrForbidden     = errors.New("forbidden")
+)
+
+type Store struct {
+	pool *pgxpool.Pool
+}
+
+type Org struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+}
+
+type User struct {
+	ID           string    `json:"id"`
+	OrgID        string    `json:"org_id"`
+	Email        string    `json:"email"`
+	Name         string    `json:"name"`
+	Role         string    `json:"role"`
+	CreatedAt    time.Time `json:"created_at"`
+	PasswordHash string    `json:"-"`
+}
+
+type Invite struct {
+	Code      string     `json:"code"`
+	OrgID     string     `json:"org_id"`
+	Role      string     `json:"role"`
+	MaxUses   int        `json:"max_uses"`
+	Uses      int        `json:"uses"`
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+}
+
+type IngestJob struct {
+	ID         string    `json:"id"`
+	OrgID      string    `json:"org_id"`
+	WorkflowID string    `json:"workflow_id,omitempty"`
+	Status     string    `json:"status"`
+	Stage      string    `json:"stage"`
+	Detail     []byte    `json:"detail,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+func Open(ctx context.Context, dsn string) (*Store, error) {
+	if dsn == "" {
+		return nil, errors.New("DATABASE_URL / RIPPLEOPS_METADATA_DSN required")
+	}
+	// Accept sqlite-style prefix from older docs by rejecting clearly.
+	if strings.HasPrefix(dsn, "sqlite:") {
+		return nil, errors.New("sqlite no longer supported; use postgres DSN")
+	}
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, err
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	s := &Store{pool: pool}
+	if err := s.Migrate(ctx); err != nil {
+		pool.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *Store) Close() { s.pool.Close() }
+
+func (s *Store) Migrate(ctx context.Context) error {
+	path := os.Getenv("AUTH_MIGRATIONS_PATH")
+	if path == "" {
+		path = "migrations/001_init.sql"
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		// embedded fallback for container where cwd differs
+		b = []byte(fallbackSQL)
+	}
+	_, err = s.pool.Exec(ctx, string(b))
+	return err
+}
+
+func (s *Store) BootstrapInvite(ctx context.Context, code, orgName string) error {
+	if code == "" {
+		return nil
+	}
+	var exists string
+	err := s.pool.QueryRow(ctx, `SELECT code FROM invite_codes WHERE code=$1`, code).Scan(&exists)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	orgID := "org-" + shortID(6)
+	slug := slugify(orgName)
+	_, err = s.pool.Exec(ctx, `INSERT INTO orgs (id, name, slug) VALUES ($1,$2,$3)`, orgID, orgName, slug)
+	if err != nil {
+		return err
+	}
+	_, err = s.pool.Exec(ctx, `
+		INSERT INTO invite_codes (code, org_id, role, max_uses)
+		VALUES ($1,$2,'admin',100)`, code, orgID)
+	return err
+}
+
+type RegisterInput struct {
+	Email      string
+	Password   string
+	Name       string
+	InviteCode string
+}
+
+type RegisterResult struct {
+	User              User   `json:"user"`
+	Org               Org    `json:"org"`
+	InviteCodeToShare string `json:"invite_code_to_share,omitempty"`
+}
+
+func (s *Store) Register(ctx context.Context, in RegisterInput) (*RegisterResult, error) {
+	in.Email = strings.ToLower(strings.TrimSpace(in.Email))
+	in.Name = strings.TrimSpace(in.Name)
+	in.InviteCode = strings.TrimSpace(in.InviteCode)
+	if in.Email == "" || in.Password == "" || in.Name == "" || in.InviteCode == "" {
+		return nil, fmt.Errorf("%w: email, password, name, invite_code required", ErrInvalidInvite)
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, err
+	}
+
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	var inv Invite
+	err = tx.QueryRow(ctx, `
+		SELECT code, org_id, role, max_uses, uses, expires_at, created_at
+		FROM invite_codes WHERE code=$1 FOR UPDATE`, in.InviteCode).Scan(
+		&inv.Code, &inv.OrgID, &inv.Role, &inv.MaxUses, &inv.Uses, &inv.ExpiresAt, &inv.CreatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrInvalidInvite
+	}
+	if err != nil {
+		return nil, err
+	}
+	if inv.Uses >= inv.MaxUses {
+		return nil, fmt.Errorf("%w: invite exhausted", ErrInvalidInvite)
+	}
+	if inv.ExpiresAt != nil && inv.ExpiresAt.Before(time.Now()) {
+		return nil, fmt.Errorf("%w: invite expired", ErrInvalidInvite)
+	}
+
+	var org Org
+	if err := tx.QueryRow(ctx, `SELECT id, name, slug FROM orgs WHERE id=$1`, inv.OrgID).Scan(&org.ID, &org.Name, &org.Slug); err != nil {
+		return nil, err
+	}
+
+	userID := "usr-" + shortID(8)
+	_, err = tx.Exec(ctx, `
+		INSERT INTO users (id, org_id, email, name, password_hash, role)
+		VALUES ($1,$2,$3,$4,$5,$6)`, userID, org.ID, in.Email, in.Name, string(hash), inv.Role)
+	if err != nil {
+		if strings.Contains(err.Error(), "unique") || strings.Contains(err.Error(), "duplicate") {
+			return nil, ErrConflict
+		}
+		return nil, err
+	}
+	_, err = tx.Exec(ctx, `UPDATE invite_codes SET uses = uses + 1 WHERE code=$1`, inv.Code)
+	if err != nil {
+		return nil, err
+	}
+
+	share := ""
+	if inv.Role == "admin" {
+		share = "INV-" + strings.ToUpper(shortID(8))
+		_, err = tx.Exec(ctx, `
+			INSERT INTO invite_codes (code, org_id, role, created_by, max_uses)
+			VALUES ($1,$2,'operator',$3,25)`, share, org.ID, userID)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	_, _ = tx.Exec(ctx, `
+		INSERT INTO audit_events (org_id, user_id, action, detail)
+		VALUES ($1,$2,'user.register', jsonb_build_object('email',$3))`, org.ID, userID, in.Email)
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+
+	u, err := s.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return &RegisterResult{User: *u, Org: org, InviteCodeToShare: share}, nil
+}
+
+func (s *Store) Authenticate(ctx context.Context, email, password string) (*User, *Org, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	u, err := s.GetUserByEmail(ctx, email)
+	if err != nil {
+		return nil, nil, ErrNotFound
+	}
+	if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)) != nil {
+		return nil, nil, ErrForbidden
+	}
+	var org Org
+	if err := s.pool.QueryRow(ctx, `SELECT id, name, slug FROM orgs WHERE id=$1`, u.OrgID).Scan(&org.ID, &org.Name, &org.Slug); err != nil {
+		return nil, nil, err
+	}
+	return u, &org, nil
+}
+
+func (s *Store) GetUserByEmail(ctx context.Context, email string) (*User, error) {
+	var u User
+	err := s.pool.QueryRow(ctx, `
+		SELECT id, org_id, email, name, password_hash, role, created_at
+		FROM users WHERE email=$1`, email).Scan(
+		&u.ID, &u.OrgID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.CreatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return &u, err
+}
+
+func (s *Store) GetUserByID(ctx context.Context, id string) (*User, error) {
+	var u User
+	err := s.pool.QueryRow(ctx, `
+		SELECT id, org_id, email, name, password_hash, role, created_at
+		FROM users WHERE id=$1`, id).Scan(
+		&u.ID, &u.OrgID, &u.Email, &u.Name, &u.PasswordHash, &u.Role, &u.CreatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return &u, err
+}
+
+func (s *Store) ListUsers(ctx context.Context, orgID string) ([]User, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, org_id, email, name, role, created_at
+		FROM users WHERE org_id=$1 ORDER BY created_at`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []User
+	for rows.Next() {
+		var u User
+		if err := rows.Scan(&u.ID, &u.OrgID, &u.Email, &u.Name, &u.Role, &u.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) CreateInvite(ctx context.Context, orgID, role, createdBy string, maxUses int) (*Invite, error) {
+	if role == "" {
+		role = "operator"
+	}
+	if maxUses <= 0 {
+		maxUses = 25
+	}
+	code := "INV-" + strings.ToUpper(shortID(8))
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO invite_codes (code, org_id, role, created_by, max_uses)
+		VALUES ($1,$2,$3,$4,$5)`, code, orgID, role, createdBy, maxUses)
+	if err != nil {
+		return nil, err
+	}
+	return &Invite{Code: code, OrgID: orgID, Role: role, MaxUses: maxUses, CreatedAt: time.Now()}, nil
+}
+
+func (s *Store) ListInvites(ctx context.Context, orgID string) ([]Invite, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT code, org_id, role, max_uses, uses, expires_at, created_at
+		FROM invite_codes WHERE org_id=$1 ORDER BY created_at DESC`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Invite
+	for rows.Next() {
+		var inv Invite
+		if err := rows.Scan(&inv.Code, &inv.OrgID, &inv.Role, &inv.MaxUses, &inv.Uses, &inv.ExpiresAt, &inv.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, inv)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) CreateIngestJob(ctx context.Context, orgID, userID, workflowID string) (*IngestJob, error) {
+	id := "job-" + shortID(10)
+	_, err := s.pool.Exec(ctx, `
+		INSERT INTO ingest_jobs (id, org_id, workflow_id, status, stage, created_by)
+		VALUES ($1,$2,$3,'queued','queued',$4)`, id, orgID, workflowID, userID)
+	if err != nil {
+		return nil, err
+	}
+	return s.GetIngestJob(ctx, id)
+}
+
+func (s *Store) UpdateIngestJob(ctx context.Context, id, status, stage string, detail []byte) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE ingest_jobs SET status=$2, stage=$3, detail=$4::jsonb, updated_at=now()
+		WHERE id=$1`, id, status, stage, string(detail))
+	return err
+}
+
+func (s *Store) GetIngestJob(ctx context.Context, id string) (*IngestJob, error) {
+	var j IngestJob
+	err := s.pool.QueryRow(ctx, `
+		SELECT id, org_id, COALESCE(workflow_id,''), status, stage, detail, created_at, updated_at
+		FROM ingest_jobs WHERE id=$1`, id).Scan(
+		&j.ID, &j.OrgID, &j.WorkflowID, &j.Status, &j.Stage, &j.Detail, &j.CreatedAt, &j.UpdatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return &j, err
+}
+
+func (s *Store) ListIngestJobs(ctx context.Context, orgID string, limit int) ([]IngestJob, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, org_id, COALESCE(workflow_id,''), status, stage, detail, created_at, updated_at
+		FROM ingest_jobs WHERE org_id=$1 ORDER BY created_at DESC LIMIT $2`, orgID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []IngestJob
+	for rows.Next() {
+		var j IngestJob
+		if err := rows.Scan(&j.ID, &j.OrgID, &j.WorkflowID, &j.Status, &j.Stage, &j.Detail, &j.CreatedAt, &j.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, j)
+	}
+	return out, rows.Err()
+}
+
+func shortID(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)[:n]
+}
+
+func slugify(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	s = strings.ReplaceAll(s, " ", "-")
+	var b strings.Builder
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' {
+			b.WriteRune(r)
+		}
+	}
+	out := b.String()
+	if out == "" {
+		return "org-" + shortID(4)
+	}
+	return out + "-" + shortID(3)
+}
+
+const fallbackSQL = `
+CREATE TABLE IF NOT EXISTS orgs (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, slug TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, password_hash TEXT NOT NULL,
+  role TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS invite_codes (
+  code TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  role TEXT NOT NULL, created_by TEXT, max_uses INT NOT NULL DEFAULT 25, uses INT NOT NULL DEFAULT 0,
+  expires_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS audit_events (
+  id BIGSERIAL PRIMARY KEY, org_id TEXT, user_id TEXT, action TEXT NOT NULL,
+  detail JSONB NOT NULL DEFAULT '{}', created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS ingest_jobs (
+  id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  workflow_id TEXT, status TEXT NOT NULL DEFAULT 'queued', stage TEXT NOT NULL DEFAULT 'queued',
+  detail JSONB NOT NULL DEFAULT '{}', created_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+`
