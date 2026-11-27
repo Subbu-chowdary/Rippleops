@@ -26,9 +26,11 @@ func main() {
 	slog.SetDefault(log)
 
 	runner := &agent.Runner{
-		GraphURL:   strings.TrimRight(env("GRAPH_SERVICE_URL", "http://127.0.0.1:8081"), "/"),
-		ActionsURL: strings.TrimRight(env("ACTIONS_SERVICE_URL", "http://127.0.0.1:8082"), "/"),
-		Mode:       mode,
+		GraphURL:     strings.TrimRight(env("GRAPH_SERVICE_URL", "http://127.0.0.1:8081"), "/"),
+		ActionsURL:   strings.TrimRight(env("ACTIONS_SERVICE_URL", "http://127.0.0.1:8082"), "/"),
+		Mode:         mode,
+		ServiceToken: env("RIPPLEOPS_SERVICE_TOKEN", ""),
+		HTTP:         &http.Client{Timeout: 60 * time.Second},
 	}
 
 	mux := http.NewServeMux()

@@ -16,6 +16,13 @@ from rippleops_ingest.parse import parse_corpus
 log = get_logger("ingest.pipeline")
 
 
+def _service_headers() -> dict[str, str]:
+    token = os.getenv("RIPPLEOPS_SERVICE_TOKEN", "").strip()
+    if not token:
+        return {}
+    return {"X-RippleOps-Service-Token": token}
+
+
 def run_pipeline(
     corpus_dir: str | Path | None = None,
     graph_url: str | None = None,
@@ -24,6 +31,7 @@ def run_pipeline(
     corpus = Path(corpus_dir or os.getenv("RIPPLEOPS_CORPUS_PATH", "./data/corpus"))
     api = (graph_url or os.getenv("GRAPH_SERVICE_URL", "http://127.0.0.1:8081")).rstrip("/")
     embedder = embedder or make_embedder()
+    headers = _service_headers()
 
     log.info(
         "pipeline_start",
@@ -36,7 +44,8 @@ def run_pipeline(
     docs = parse_corpus(corpus)
     if not docs:
         log.warning("corpus_empty_seeding_demo")
-        httpx.post(f"{api}/v1/seed", timeout=30.0)
+        seed = httpx.post(f"{api}/v1/seed", headers=headers, timeout=30.0)
+        seed.raise_for_status()
         return {"status": "seeded_demo", "files": 0, "chunks": 0, "embedded": 0}
 
     all_chunks = []
@@ -110,7 +119,7 @@ def run_pipeline(
         "edges": uniq_edges,
     }
 
-    r = httpx.post(f"{api}/v1/ingest/batch", json=payload, timeout=120.0)
+    r = httpx.post(f"{api}/v1/ingest/batch", json=payload, headers=headers, timeout=120.0)
     r.raise_for_status()
 
     result = {

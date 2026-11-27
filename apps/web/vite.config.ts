@@ -9,6 +9,9 @@ export default defineConfig({
   envDir: ".",
   define: {
     "import.meta.env.VITE_API_BASE": JSON.stringify(process.env.VITE_API_BASE || ""),
+    "import.meta.env.VITE_API_KEY": JSON.stringify(
+      process.env.VITE_API_KEY || process.env.RIPPLEOPS_API_KEY || "rippleops-dev-key",
+    ),
   },
   server: {
     host: true,

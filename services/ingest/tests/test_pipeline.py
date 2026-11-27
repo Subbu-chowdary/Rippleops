@@ -54,16 +54,19 @@ def test_make_embedder_mock(monkeypatch):
 def test_pipeline_posts_batch(monkeypatch):
     monkeypatch.setenv("RIPPLEOPS_EMBEDDING_MODE", "mock")
     monkeypatch.setenv("RIPPLEOPS_EMBEDDING_DIMS", "768")
+    monkeypatch.setenv("RIPPLEOPS_SERVICE_TOKEN", "test-svc")
 
     calls = {}
 
     def handler(request: httpx.Request) -> httpx.Response:
         calls["url"] = str(request.url)
+        calls["headers"] = dict(request.headers)
         body = json.loads(request.content.decode())
         calls["body"] = body
         assert body["chunks"], "expected chunks"
         assert all("embedding" in c for c in body["chunks"])
         assert len(body["chunks"][0]["embedding"]) == 768
+        assert request.headers.get("x-rippleops-service-token") == "test-svc"
         return httpx.Response(200, json={"status": "ok"})
 
     transport = httpx.MockTransport(handler)

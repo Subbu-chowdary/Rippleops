@@ -19,7 +19,8 @@ func TestAPISearchAndInventory(t *testing.T) {
 	if err := store.SeedDemo(ctx); err != nil {
 		t.Fatal(err)
 	}
-	srv := &Server{Store: store, Log: slog.New(slog.NewTextHandler(os.Stderr, nil))}
+	const token = "test-svc-token"
+	srv := &Server{Store: store, Log: slog.New(slog.NewTextHandler(os.Stderr, nil)), ServiceToken: token}
 	h := srv.Handler()
 
 	body, _ := json.Marshal(map[string]any{"query": "pressure drop seal", "top_k": 3})
@@ -42,6 +43,14 @@ func TestAPISearchAndInventory(t *testing.T) {
 		"description": "seal", "idempotency_key": "api-wo-1",
 	})
 	req = httptest.NewRequest(http.MethodPost, "/v1/work-orders", bytes.NewReader(woBody))
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusUnauthorized {
+		t.Fatalf("wo without token want 401 got %d: %s", rr.Code, rr.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/v1/work-orders", bytes.NewReader(woBody))
+	req.Header.Set("X-RippleOps-Service-Token", token)
 	rr = httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
 	if rr.Code != http.StatusCreated && rr.Code != http.StatusOK {

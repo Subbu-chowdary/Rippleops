@@ -16,7 +16,7 @@ Built as a **microservices monorepo** with Gemini Live as the voice layer and a 
 | Cross-language retrieval | Multilingual embeddings + graph expansion over English corpus |
 | Multi-source knowledge | SOPs, tickets, inventory, people/ownership in one graph |
 | Grounded action | `propose` → spoken read-back → `confirm` → mock CMMS + graph write |
-| Trust & safety | Citations, confirm-before-write, idempotency keys |
+| Trust & safety | Citations, propose→confirm, API key + service token fence, idempotency keys |
 | Visible latency | Per-turn `latency_ms` in API + UI meter |
 | Bonus knowledge capture | Spoken fix → new `Fix` node in the graph |
 
@@ -58,6 +58,8 @@ Production-style:
 | `.env` | Local secrets — **gitignored** |
 
 Set `RIPPLEOPS_VOICE_MODE=live_audio` and `GEMINI_API_KEY` for Gemini Live. Default `text_turn` works without a key.
+
+**API security (W1):** Gateway requires `X-API-Key` (`RIPPLEOPS_API_KEY` / `VITE_API_KEY`, default `rippleops-dev-key`). Graph mutations require `X-RippleOps-Service-Token` (`RIPPLEOPS_SERVICE_TOKEN`). Work orders need a prior `proposal_id` + `confirm=true`. CORS is allowlisted (not `*`). Compose publishes only gateway `:8080` and web `:5173`.
 
 **Free mic (no Gemini key):** open the web UI in Chrome/Edge, allow the microphone, pick `te-IN` / `hi-IN`, then use **Hold-free mic turn**. Browser Web Speech does STT/TTS; turns still hit `/api/turn` (propose → confirm unchanged). See [UC-12](./usecases/UC-12-free-browser-voice.md).
 
