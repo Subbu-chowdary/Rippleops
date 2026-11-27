@@ -1,0 +1,89 @@
+/* Apple-inspired continuous (G2/G3) curves + materials */
+
+:root {
+  --curve-sm: 12px;
+  --curve-md: 20px;
+  --curve-lg: 28px;
+  --curve-xl: 36px;
+  --spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --material: rgba(22, 28, 38, 0.72);
+  --material-elevated: rgba(28, 36, 48, 0.82);
+  --hairline: rgba(255, 255, 255, 0.08);
+  --shadow-apple: 0 2px 8px rgba(0, 0, 0, 0.12), 0 24px 48px rgba(0, 0, 0, 0.28);
+}
+
+/* Continuous corner feel: large radius + soft clip (squircle-like) */
+.curve-sm {
+  border-radius: var(--curve-sm);
+  corner-shape: squircle;
+}
+.curve-md {
+  border-radius: var(--curve-md);
+  corner-shape: squircle;
+}
+.curve-lg {
+  border-radius: var(--curve-lg);
+  corner-shape: squircle;
+}
+.curve-xl {
+  border-radius: var(--curve-xl);
+  corner-shape: squircle;
+}
+
+@supports not (corner-shape: squircle) {
+  .curve-sm,
+  .curve-md,
+  .curve-lg,
+  .curve-xl {
+    /* Fallback: slightly elliptical continuous look via oversized radius */
+  }
+}
+
+.material {
+  background: var(--material);
+  backdrop-filter: saturate(180%) blur(28px);
+  -webkit-backdrop-filter: saturate(180%) blur(28px);
+  border: 1px solid var(--hairline);
+  box-shadow: var(--shadow-apple);
+}
+
+.material-elevated {
+  background: var(--material-elevated);
+  backdrop-filter: saturate(180%) blur(40px);
+  -webkit-backdrop-filter: saturate(180%) blur(40px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: var(--shadow-apple);
+}
+
+.hairline {
+  border: 1px solid var(--hairline);
+}
+
+.pressable {
+  transition:
+    transform 0.35s var(--spring),
+    background 0.35s var(--spring),
+    box-shadow 0.35s var(--spring),
+    opacity 0.2s ease;
+}
+.pressable:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.title-large {
+  letter-spacing: -0.035em;
+  font-weight: 650;
+  line-height: 1.05;
+}
+
+.title-display {
+  letter-spacing: -0.045em;
+  font-weight: 700;
+  line-height: 0.98;
+}
+
+.caption {
+  letter-spacing: 0.02em;
+  font-size: 0.8125rem;
+  color: rgba(213, 221, 231, 0.72);
+}
