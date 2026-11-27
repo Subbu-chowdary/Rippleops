@@ -1,6 +1,18 @@
 /** Same-origin in dev (Vite proxies /api + /v1 → gateway). */
 export const API = import.meta.env.DEV ? "" : import.meta.env.VITE_API_BASE || "";
 
+const API_KEY = import.meta.env.VITE_API_KEY || "";
+
+function authHeaders(extra?: HeadersInit): HeadersInit {
+  const h: Record<string, string> = {
+    ...(extra as Record<string, string> | undefined),
+  };
+  if (API_KEY) {
+    h["X-API-Key"] = API_KEY;
+  }
+  return h;
+}
+
 export type Schema = {
   backend: string;
   chunk_count: number;
@@ -20,13 +32,13 @@ export type Turn = {
 };
 
 export async function getSchema(): Promise<Schema> {
-  const r = await fetch(`${API}/api/schema`);
+  const r = await fetch(`${API}/api/schema`, { headers: authHeaders() });
   if (!r.ok) throw new Error(await r.text());
   return r.json();
 }
 
 export async function getLiveStatus(): Promise<Record<string, unknown>> {
-  const r = await fetch(`${API}/api/live/status`);
+  const r = await fetch(`${API}/api/live/status`, { headers: authHeaders() });
   if (!r.ok) throw new Error(await r.text());
   return r.json();
 }
@@ -40,7 +52,7 @@ export async function postTurn(body: {
 }): Promise<Turn> {
   const r = await fetch(`${API}/api/turn`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(body),
   });
   if (!r.ok) throw new Error(await r.text());
@@ -50,7 +62,7 @@ export async function postTurn(body: {
 export async function searchKnowledge(query: string, topK = 8) {
   const r = await fetch(`${API}/api/search`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ query, top_k: topK }),
   });
   if (!r.ok) throw new Error(await r.text());
@@ -58,13 +70,28 @@ export async function searchKnowledge(query: string, topK = 8) {
 }
 
 export async function runWorkers(): Promise<Record<string, unknown>> {
-  const r = await fetch(`${API}/v1/workers/run`, { method: "POST" });
+  const r = await fetch(`${API}/v1/workers/run`, {
+    method: "POST",
+    headers: authHeaders(),
+  });
   if (!r.ok) throw new Error(await r.text());
   return r.json();
 }
 
 export async function getInventory(partCode: string) {
-  const r = await fetch(`${API}/api/inventory/${encodeURIComponent(partCode)}`);
+  const r = await fetch(`${API}/api/inventory/${encodeURIComponent(partCode)}`, {
+    headers: authHeaders(),
+  });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+export async function proposeWorkOrder(payload: Record<string, unknown>) {
+  const r = await fetch(`${API}/api/actions/propose`, {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+  });
   if (!r.ok) throw new Error(await r.text());
   return r.json();
 }
@@ -72,7 +99,7 @@ export async function getInventory(partCode: string) {
 export async function createWorkOrder(payload: Record<string, unknown>) {
   const r = await fetch(`${API}/api/work-orders`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(payload),
   });
   if (!r.ok) throw new Error(await r.text());

@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rippleops/rippleops/packages/go/authz"
 	"github.com/rippleops/rippleops/packages/go/logging"
 )
 
@@ -38,6 +39,7 @@ type workOrderReq struct {
 func main() {
 	addr := env("ACTIONS_HTTP_ADDR", ":8082")
 	graphURL := env("GRAPH_SERVICE_URL", "http://127.0.0.1:8081")
+	serviceToken := env("RIPPLEOPS_SERVICE_TOKEN", "")
 	log := logging.New(logging.Config{
 		Level:  env("RIPPLEOPS_LOG_LEVEL", "info"),
 		Format: env("RIPPLEOPS_LOG_FORMAT", "json"),
@@ -47,6 +49,7 @@ func main() {
 	var mu sync.Mutex
 	proposals := map[string]proposal{}
 	seq := 0
+	client := &http.Client{Timeout: 30 * time.Second}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -75,36 +78,19 @@ func main() {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		if !req.Confirm {
-			http.Error(w, "confirm=true required", http.StatusBadRequest)
+		mu.Lock()
+		merged, status, errMsg := authorizeConfirm(req, proposals)
+		mu.Unlock()
+		if errMsg != "" {
+			http.Error(w, errMsg, status)
 			return
 		}
-		if req.ProposalID != "" {
-			mu.Lock()
-			p, ok := proposals[req.ProposalID]
-			mu.Unlock()
-			if !ok {
-				http.Error(w, "unknown proposal_id", http.StatusBadRequest)
-				return
-			}
-			if req.MachineCode == "" {
-				req.MachineCode = p.MachineCode
-			}
-			if req.Assignee == "" {
-				req.Assignee = p.Assignee
-			}
-			if req.Due == "" {
-				req.Due = p.Due
-			}
-			if req.Description == "" {
-				req.Description = p.Description
-			}
-		}
+		req = merged
+
 		if req.IdempotencyKey == "" {
 			req.IdempotencyKey = "wo-" + time.Now().UTC().Format("20060102T150405")
 		}
 
-		// mock CMMS id, then write into graph service
 		body, _ := json.Marshal(map[string]any{
 			"machine_code":    req.MachineCode,
 			"assignee":        req.Assignee,
@@ -112,16 +98,31 @@ func main() {
 			"description":     req.Description,
 			"idempotency_key": req.IdempotencyKey,
 		})
-		resp, err := http.Post(graphURL+"/v1/work-orders", "application/json", bytes.NewReader(body))
+		httpReq, err := http.NewRequest(http.MethodPost, graphURL+"/v1/work-orders", bytes.NewReader(body))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		httpReq.Header.Set("Content-Type", "application/json")
+		httpReq.Header.Set(authz.HeaderServiceToken, serviceToken)
+		resp, err := client.Do(httpReq)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
 		defer resp.Body.Close()
+		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+			mu.Lock()
+			if cur, ok := proposals[req.ProposalID]; ok {
+				cur.Confirmed = true
+				proposals[req.ProposalID] = cur
+			}
+			mu.Unlock()
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(resp.StatusCode)
 		_, _ = io.Copy(w, resp.Body)
-		log.Info("work order executed", "machine", req.MachineCode, "assignee", req.Assignee)
+		log.Info("work order executed", "machine", req.MachineCode, "assignee", req.Assignee, "proposal_id", req.ProposalID)
 	})
 
 	httpServer := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
@@ -138,6 +139,36 @@ func main() {
 	c, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = httpServer.Shutdown(c)
+}
+
+// authorizeConfirm enforces propose → confirm. Caller must hold proposals lock.
+func authorizeConfirm(req workOrderReq, proposals map[string]proposal) (workOrderReq, int, string) {
+	if !req.Confirm {
+		return req, http.StatusBadRequest, "confirm=true required"
+	}
+	if req.ProposalID == "" {
+		return req, http.StatusBadRequest, "proposal_id required"
+	}
+	p, ok := proposals[req.ProposalID]
+	if !ok {
+		return req, http.StatusBadRequest, "unknown proposal_id"
+	}
+	if p.Confirmed {
+		return req, http.StatusConflict, "proposal already confirmed"
+	}
+	if req.MachineCode == "" {
+		req.MachineCode = p.MachineCode
+	}
+	if req.Assignee == "" {
+		req.Assignee = p.Assignee
+	}
+	if req.Due == "" {
+		req.Due = p.Due
+	}
+	if req.Description == "" {
+		req.Description = p.Description
+	}
+	return req, 0, ""
 }
 
 func readBack(p proposal) string {

@@ -62,4 +62,8 @@ func TestRunnerSearchAndInventory(t *testing.T) {
 	if err != nil || out.Intent != "confirm_action" {
 		t.Fatalf("confirm %#v err=%v", out, err)
 	}
+	_, err = r.Handle(TurnRequest{Text: "Haan", Confirm: true})
+	if err == nil {
+		t.Fatal("confirm without proposal_id must fail")
+	}
 }

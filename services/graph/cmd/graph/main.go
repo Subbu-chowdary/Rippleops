@@ -44,7 +44,14 @@ func main() {
 	}
 	defer func() { _ = store.Close(context.Background()) }()
 
-	srv := &api.Server{Store: store, Log: log}
+	srv := &api.Server{
+		Store:        store,
+		Log:          log,
+		ServiceToken: env("RIPPLEOPS_SERVICE_TOKEN", ""),
+	}
+	if srv.ServiceToken == "" {
+		log.Warn("RIPPLEOPS_SERVICE_TOKEN empty — graph mutations will return 503")
+	}
 	httpServer := &http.Server{Addr: addr, Handler: srv.Handler(), ReadHeaderTimeout: 5 * time.Second}
 
 	go func() {

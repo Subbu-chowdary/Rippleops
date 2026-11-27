@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rippleops/rippleops/packages/go/authz"
 	"github.com/rippleops/rippleops/packages/go/logging"
 )
 
@@ -23,18 +24,24 @@ func main() {
 	actionsURL := env("ACTIONS_SERVICE_URL", "http://127.0.0.1:8082")
 	voiceURL := env("VOICE_SERVICE_URL", "http://127.0.0.1:8083")
 	ingestURL := env("INGEST_SERVICE_URL", "http://127.0.0.1:8084")
+	apiKey := env("RIPPLEOPS_API_KEY", "")
+	corsOrigins := authz.ParseCSV(env("GATEWAY_CORS_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:8080,http://localhost:8080"))
 
 	log := logging.New(logging.Config{
 		Level:  env("RIPPLEOPS_LOG_LEVEL", "info"),
 		Format: env("RIPPLEOPS_LOG_FORMAT", "json"),
 	})
 	slog.SetDefault(log)
+	if apiKey == "" {
+		log.Warn("RIPPLEOPS_API_KEY empty — gateway will reject non-health requests")
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{
 			"status":  "ok",
 			"service": "gateway",
+			"auth":    apiKey != "",
 			"routes": map[string]string{
 				"graph":   graphURL,
 				"actions": actionsURL,
@@ -44,51 +51,56 @@ func main() {
 		})
 	})
 
-	mux.Handle("/v1/graph/", cors(proxy(graphURL, "/v1/graph", "")))
-	mux.Handle("/v1/search", cors(proxy(graphURL, "", "")))
-	mux.Handle("/v1/schema", cors(proxy(graphURL, "", "")))
-	mux.Handle("/v1/seed", cors(proxy(graphURL, "", "")))
-	mux.Handle("/v1/ingest/", cors(proxy(graphURL, "", "")))
-	mux.Handle("/v1/inventory/", cors(proxy(graphURL, "", "")))
-	mux.Handle("/v1/work-orders", cors(proxy(actionsURL, "", "")))
-	mux.Handle("/v1/work-orders/", cors(proxy(actionsURL, "", "")))
-	mux.Handle("/v1/fixes", cors(proxy(graphURL, "", "")))
-	mux.Handle("/v1/voice/", cors(proxy(voiceURL, "/v1/voice", "/v1")))
-	mux.Handle("/v1/actions/", cors(proxy(actionsURL, "/v1/actions", "/v1")))
-	mux.Handle("/v1/workers/", cors(proxy(ingestURL, "/v1/workers", "/v1")))
+	// Public reads + voice/actions through gateway. Graph WO is NOT proxied —
+	// writes must go through actions confirm.
+	mux.Handle("/v1/graph/", proxy(graphURL, "/v1/graph", ""))
+	mux.Handle("/v1/search", proxy(graphURL, "", ""))
+	mux.Handle("/v1/schema", proxy(graphURL, "", ""))
+	mux.Handle("/v1/seed", proxy(graphURL, "", ""))
+	mux.Handle("/v1/ingest/", proxy(graphURL, "", ""))
+	mux.Handle("/v1/inventory/", proxy(graphURL, "", ""))
+	mux.Handle("/v1/work-orders", proxy(actionsURL, "", ""))
+	mux.Handle("/v1/work-orders/", proxy(actionsURL, "", ""))
+	mux.Handle("/v1/fixes", proxy(graphURL, "", ""))
+	mux.Handle("/v1/voice/", proxy(voiceURL, "/v1/voice", "/v1"))
+	mux.Handle("/v1/actions/", proxy(actionsURL, "/v1/actions", "/v1"))
+	mux.Handle("/v1/workers/", proxy(ingestURL, "/v1/workers", "/v1"))
+	mux.Handle("/v1/live/", proxy(voiceURL, "", ""))
+	mux.Handle("POST /v1/turn", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, voiceURL+"/v1/turn")
+	}))
 
-	// convenience aliases used by the web app
-	mux.Handle("POST /api/search", cors(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("POST /api/search", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, graphURL+"/v1/search")
-	})))
-	mux.Handle("GET /api/schema", cors(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.Handle("GET /api/schema", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, graphURL+"/v1/schema")
-	})))
-	mux.Handle("GET /api/inventory/", cors(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.Handle("GET /api/inventory/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		code := strings.TrimPrefix(r.URL.Path, "/api/inventory/")
 		forward(w, r, graphURL+"/v1/inventory/"+code)
-	})))
-	mux.Handle("POST /api/work-orders", cors(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.Handle("POST /api/work-orders", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, actionsURL+"/v1/work-orders")
-	})))
-	mux.Handle("POST /api/turn", cors(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.Handle("POST /api/actions/propose", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, actionsURL+"/v1/actions/propose")
+	}))
+	mux.Handle("POST /api/turn", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, voiceURL+"/v1/turn")
-	})))
-	mux.Handle("GET /api/live/status", cors(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	}))
+	mux.Handle("GET /api/live/status", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, voiceURL+"/v1/live/status")
-	})))
-	mux.Handle("POST /v1/turn", cors(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forward(w, r, voiceURL+"/v1/turn")
-	})))
-	mux.Handle("/v1/live/", cors(proxy(voiceURL, "", "")))
+	}))
 
-	httpServer := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	handler := authz.RequireAPIKey(apiKey)(authz.CORS(corsOrigins)(mux))
+	httpServer := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
 	go func() {
-		log.Info("gateway listening", "addr", addr)
+		log.Info("gateway listening", "addr", addr, "cors_origins", len(corsOrigins))
 		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Error("gateway http error", "error", err)
 			stop()
@@ -101,6 +113,8 @@ func main() {
 	_ = httpServer.Shutdown(c)
 	log.Info("gateway stopped")
 }
+
+var httpClient = &http.Client{Timeout: 60 * time.Second}
 
 func proxy(target, strip, add string) http.Handler {
 	u, err := url.Parse(target)
@@ -122,19 +136,22 @@ func proxy(target, strip, add string) http.Handler {
 			}
 		}
 	}
+	p.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
+		http.Error(w, "bad gateway", http.StatusBadGateway)
+	}
 	return p
 }
 
 func forward(w http.ResponseWriter, r *http.Request, target string) {
 	req, err := http.NewRequestWithContext(r.Context(), r.Method, target, r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "bad gateway", http.StatusBadGateway)
 		return
 	}
 	req.Header = r.Header.Clone()
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "bad gateway", http.StatusBadGateway)
 		return
 	}
 	defer resp.Body.Close()
@@ -145,19 +162,6 @@ func forward(w http.ResponseWriter, r *http.Request, target string) {
 	}
 	w.WriteHeader(resp.StatusCode)
 	_, _ = io.Copy(w, resp.Body)
-}
-
-func cors(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Trace-Id")
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
 }
 
 func writeJSON(w http.ResponseWriter, v any) {

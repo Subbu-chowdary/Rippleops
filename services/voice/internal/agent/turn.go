@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/rippleops/rippleops/packages/go/authz"
 )
 
 // TurnRequest is one conversational turn (text or transcribed Live audio).
@@ -38,10 +40,11 @@ type TurnResponse struct {
 
 // Runner executes Knowledge & Decision Agent turns against graph/actions services.
 type Runner struct {
-	GraphURL   string
-	ActionsURL string
-	Mode       string
-	HTTP       *http.Client
+	GraphURL     string
+	ActionsURL   string
+	Mode         string
+	ServiceToken string
+	HTTP         *http.Client
 }
 
 func (r *Runner) client() *http.Client {
@@ -160,16 +163,17 @@ func (r *Runner) propose(out *TurnResponse) error {
 }
 
 func (r *Runner) confirm(out *TurnResponse, req TurnRequest) error {
+	if req.ProposalID == "" {
+		return fmt.Errorf("proposal_id required to confirm")
+	}
 	payload := map[string]any{
 		"confirm":         true,
+		"proposal_id":     req.ProposalID,
 		"idempotency_key": "voice-" + req.TraceID,
 		"machine_code":    "LINE3-COMP",
 		"assignee":        "Ravi",
 		"due":             "today",
 		"description":     "Replace discharge valve seal",
-	}
-	if req.ProposalID != "" {
-		payload["proposal_id"] = req.ProposalID
 	}
 	body, _ := json.Marshal(payload)
 	resp, err := r.client().Post(r.ActionsURL+"/v1/work-orders", "application/json", bytes.NewReader(body))
@@ -178,6 +182,9 @@ func (r *Runner) confirm(out *TurnResponse, req TurnRequest) error {
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("confirm failed: %s", string(raw))
+	}
 	out.Action = json.RawMessage(raw)
 	out.SpokenText = "Work order create ayyindi. Graph lo ActionEvent kuda update ayyindi."
 	return nil
@@ -190,12 +197,23 @@ func (r *Runner) captureFix(out *TurnResponse, text string) error {
 		"description":  text,
 		"technician":   "Ravi",
 	})
-	resp, err := r.client().Post(r.GraphURL+"/v1/fixes", "application/json", bytes.NewReader(body))
+	httpReq, err := http.NewRequest(http.MethodPost, r.GraphURL+"/v1/fixes", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	if r.ServiceToken != "" {
+		httpReq.Header.Set(authz.HeaderServiceToken, r.ServiceToken)
+	}
+	resp, err := r.client().Do(httpReq)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("capture fix failed: %s", string(raw))
+	}
 	out.Action = json.RawMessage(raw)
 	out.SpokenText = "Fix knowledge capture ayyindi — next technician ki useful avutundi."
 	return nil

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/rippleops/rippleops/packages/go/authz"
 	"github.com/rippleops/rippleops/packages/go/logging"
 	"github.com/rippleops/rippleops/services/graph/internal/graph"
 	"go.opentelemetry.io/otel"
@@ -13,20 +14,21 @@ import (
 
 // Server is the graph microservice HTTP API (single writer for the store).
 type Server struct {
-	Store graph.Store
-	Log   *slog.Logger
+	Store        graph.Store
+	Log          *slog.Logger
+	ServiceToken string // required for mutations (WO, seed, ingest, fixes)
 }
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /v1/schema", s.schema)
-	mux.HandleFunc("POST /v1/seed", s.seed)
-	mux.HandleFunc("POST /v1/ingest/batch", s.ingestBatch)
+	mux.HandleFunc("POST /v1/seed", authz.RequireServiceToken(s.ServiceToken, s.seed))
+	mux.HandleFunc("POST /v1/ingest/batch", authz.RequireServiceToken(s.ServiceToken, s.ingestBatch))
 	mux.HandleFunc("POST /v1/search", s.search)
 	mux.HandleFunc("GET /v1/inventory/{partCode}", s.inventory)
-	mux.HandleFunc("POST /v1/work-orders", s.createWO)
-	mux.HandleFunc("POST /v1/fixes", s.captureFix)
+	mux.HandleFunc("POST /v1/work-orders", authz.RequireServiceToken(s.ServiceToken, s.createWO))
+	mux.HandleFunc("POST /v1/fixes", authz.RequireServiceToken(s.ServiceToken, s.captureFix))
 	mux.HandleFunc("GET /v1/graph/summary", s.schema)
 	return mux
 }
