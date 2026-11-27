@@ -1,0 +1,131 @@
+import { Link } from "react-router-dom";
+import { motion } from "motion/react";
+import LightRays from "../bits/LightRays";
+import { SplitText } from "../bits/SplitText";
+import { FadeContent } from "../bits/FadeContent";
+
+/** Hero: free React Bits Light Rays — https://reactbits.dev/tools/background-studio?bg=light-rays&raysColor=1736ef */
+export function Landing() {
+  return (
+    <div className="bg-bg-deep text-white">
+      <section className="relative isolate min-h-[100svh] overflow-hidden">
+        <div className="absolute inset-0 bg-[#070b12]" />
+        <div className="absolute inset-0">
+          <LightRays
+            raysOrigin="top-center"
+            raysColor="#1736EF"
+            raysSpeed={1}
+            lightSpread={0.55}
+            rayLength={2.8}
+            rayDensity={1.1}
+            glow={0.75}
+            haze={0.3}
+            atmosphere={0.85}
+            intensity={1.05}
+            followMouse
+            mouseInfluence={0.14}
+            cursorShadow
+            clickPulse
+            intro
+            className="h-full w-full"
+          />
+        </div>
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent via-[#070b12]/20 to-[#070b12]" />
+
+        <nav className="relative z-20 mx-auto flex max-w-6xl items-center justify-between px-5 pt-6 md:px-8">
+          <span className="font-display text-[17px] font-semibold tracking-tight text-white">RippleOps</span>
+          <Link to="/app" className="pressable curve-sm material px-4 py-2 text-[13px] font-semibold text-white">
+            Enter console
+          </Link>
+        </nav>
+
+        <div className="relative z-10 mx-auto flex min-h-[calc(100svh-72px)] max-w-6xl flex-col justify-end px-5 pb-16 pt-20 md:justify-center md:px-8 md:pb-28">
+          <motion.p
+            initial={{ opacity: 0, filter: "blur(8px)" }}
+            animate={{ opacity: 1, filter: "blur(0px)" }}
+            transition={{ duration: 0.8, ease: [0.32, 0.72, 0, 1] }}
+            className="font-display title-display text-[clamp(3.2rem,9vw,6.5rem)] text-white"
+          >
+            RippleOps
+          </motion.p>
+
+          <SplitText
+            text="Voice that acts on your plant graph."
+            className="font-display title-large mt-5 max-w-3xl text-[clamp(1.35rem,3.2vw,2.35rem)] text-white/92"
+            delay={0.2}
+            as="h1"
+          />
+
+          <motion.p
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.55, duration: 0.6, ease: [0.32, 0.72, 0, 1] }}
+            className="mt-5 max-w-md text-[15px] leading-relaxed text-white/65 md:text-[17px]"
+          >
+            Ask in your language. Ground answers in English SOPs. Confirm before every write.
+          </motion.p>
+
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.72, duration: 0.55, ease: [0.32, 0.72, 0, 1] }}
+            className="mt-9 flex flex-wrap gap-3"
+          >
+            <Link
+              to="/app"
+              className="pressable curve-md bg-blue px-6 py-3.5 text-[15px] font-semibold text-white shadow-[0_12px_40px_rgba(23,54,239,0.45)]"
+            >
+              Start with Overview
+            </Link>
+            <Link to="/app/ask?demo=1" className="pressable curve-md material px-6 py-3.5 text-[15px] font-semibold text-white/90">
+              Jump to plant demo
+            </Link>
+          </motion.div>
+        </div>
+      </section>
+
+      <section className="border-t border-white/[0.06] bg-[#0a0f16] px-5 py-24 md:px-8 md:py-32">
+        <div className="mx-auto max-w-6xl">
+          <FadeContent>
+            <p className="caption uppercase tracking-[0.22em] text-blue-soft/90">How operators move</p>
+            <h2 className="font-display title-large mt-4 max-w-2xl text-3xl text-white md:text-5xl">Overview → Ask → Confirm.</h2>
+            <p className="mt-5 max-w-lg text-[15px] leading-relaxed text-white/60 md:text-[17px]">
+              Ground knowledge once. Ask on the floor. Write only after a spoken yes.
+            </p>
+          </FadeContent>
+
+          <FadeContent delay={0.08} className="mt-10 grid gap-3 md:grid-cols-3">
+            {[
+              { to: "/app/knowledge/workflows", title: "1 · Ground", body: "Ingest docs into the Relate graph" },
+              { to: "/app/ask", title: "2 · Ask", body: "Voice or text with citations and barge-in" },
+              { to: "/app/actions", title: "3 · Confirm", body: "Stock check and safe work orders" },
+            ].map((card) => (
+              <Link
+                key={card.to}
+                to={card.to}
+                className="pressable curve-xl material-elevated block px-5 py-6 transition hover:-translate-y-0.5"
+              >
+                <h3 className="font-display text-[17px] font-semibold text-white">{card.title}</h3>
+                <p className="mt-1.5 text-[14px] leading-snug text-white/55">{card.body}</p>
+              </Link>
+            ))}
+          </FadeContent>
+        </div>
+      </section>
+
+      <footer className="border-t border-white/[0.06] px-5 py-8 text-center text-[12px] text-white/35">
+        Light Rays by{" "}
+        <a
+          className="text-white/55 underline-offset-2 hover:text-white/80 hover:underline"
+          href="https://reactbits.dev/backgrounds/light-rays"
+          target="_blank"
+          rel="noreferrer"
+        >
+          React Bits
+        </a>
+        {" · "}
+        free · raysColor #1736EF
+      </footer>
+    </div>
+  );
+}

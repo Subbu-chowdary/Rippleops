@@ -59,6 +59,8 @@ Production-style:
 
 Set `RIPPLEOPS_VOICE_MODE=live_audio` and `GEMINI_API_KEY` for Gemini Live. Default `text_turn` works without a key.
 
+**Free mic (no Gemini key):** open the web UI in Chrome/Edge, allow the microphone, pick `te-IN` / `hi-IN`, then use **Hold-free mic turn**. Browser Web Speech does STT/TTS; turns still hit `/api/turn` (propose → confirm unchanged). See [UC-12](./usecases/UC-12-free-browser-voice.md).
+
 ## Monorepo
 
 ```text

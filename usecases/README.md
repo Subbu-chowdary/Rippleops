@@ -24,6 +24,7 @@ Each use case defines: target user & setting, friction, spoken flow (with interr
 | [UC-09](./UC-09-ingest-then-voice.md) | Ingest bulletin → voice ask | Ingest ↔ embed ↔ graph ↔ Live | Yes with workers + new corpus file |
 | [UC-10](./UC-10-multihop-ownership-audit.md) | Ownership + shift audit | Multi-hop Relate paths, barge-in | Yes after one WO exists |
 | [UC-11](./UC-11-untrusted-doc-injection.md) | Poisoned SOP / injection | Untrusted docs, no silent writes | Yes with red-team fixture |
+| [UC-12](./UC-12-free-browser-voice.md) | Free browser mic (Web Speech) | STT/TTS without Gemini key | Yes (Chrome/Edge + text_turn) |
 
 **Common setup**
 

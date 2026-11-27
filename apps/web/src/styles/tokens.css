@@ -1,0 +1,63 @@
+:root {
+  /* Steel + blue (#1E3FDD) */
+  --bg: #e6ecf2;
+  --bg-elevated: #f3f6f9;
+  --bg-deep: #0e141c;
+  --steel-100: #d5dde7;
+  --steel-200: #b7c2d0;
+  --steel-300: #8b97a8;
+  --steel-400: #667384;
+  --steel-500: #4a5568;
+  --steel-700: #2a3340;
+  --steel-800: #1a222c;
+  --steel-900: #111820;
+  --blue: #1736ef;
+  --blue-soft: #4d6ef0;
+  --blue-deep: #1229c4;
+  --ink: #111820;
+  --muted: #5a6573;
+  --line: rgba(42, 51, 64, 0.14);
+  --line-strong: rgba(23, 54, 239, 0.4);
+  --danger: #c23b3b;
+  --ok: #2f8f6b;
+  --warn: #c47a22;
+  --font-display: "Syne", "Segoe UI", sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --radius: 10px;
+  --shadow: 0 18px 40px rgba(17, 24, 32, 0.12);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-body);
+  color: var(--ink);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--blue) 32%, white);
+}
