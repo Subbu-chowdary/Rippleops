@@ -20,7 +20,10 @@ func TestAPISearchAndInventory(t *testing.T) {
 		t.Fatal(err)
 	}
 	const token = "test-svc-token"
-	srv := &Server{Store: store, Log: slog.New(slog.NewTextHandler(os.Stderr, nil)), ServiceToken: token}
+	srv := &Server{
+		Store: store, Cache: graph.NewTenantCaches(0, 32), DefaultOrg: "demo",
+		Log: slog.New(slog.NewTextHandler(os.Stderr, nil)), ServiceToken: token,
+	}
 	h := srv.Handler()
 
 	body, _ := json.Marshal(map[string]any{"query": "pressure drop seal", "top_k": 3})
@@ -29,6 +32,31 @@ func TestAPISearchAndInventory(t *testing.T) {
 	h.ServeHTTP(rr, req)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("search status %d: %s", rr.Code, rr.Body.String())
+	}
+	var first map[string]any
+	_ = json.Unmarshal(rr.Body.Bytes(), &first)
+	if first["cache_hit"] == true {
+		t.Fatal("first search should miss cache")
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/v1/search", bytes.NewReader(body))
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("search2 status %d: %s", rr.Code, rr.Body.String())
+	}
+	var second map[string]any
+	_ = json.Unmarshal(rr.Body.Bytes(), &second)
+	if second["cache_hit"] != true {
+		t.Fatalf("second search want cache hit: %#v", second)
+	}
+
+	prefBody, _ := json.Marshal(map[string]any{"query": "seal inventory", "top_k": 3})
+	req = httptest.NewRequest(http.MethodPost, "/v1/search/prefetch", bytes.NewReader(prefBody))
+	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("prefetch status %d: %s", rr.Code, rr.Body.String())
 	}
 
 	req = httptest.NewRequest(http.MethodGet, "/v1/inventory/SEAL-DV-22", nil)

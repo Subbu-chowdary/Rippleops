@@ -139,19 +139,27 @@ curl -s localhost:8083/v1/llm/intent -H 'content-type: application/json' \
 
 See [`usecases/`](./usecases/) for core demos (UC-01–05) and advanced scenarios (conflicting evidence, zero-stock escalate, abort/idempotency, ingest→voice, multi-hop audit, injection resistance).
 
-## Demo script (plant floor)
+## Demo script (plant floor) — e2e product
 
 1. Ask (Telugu-English): *“Line 3 compressor lo pressure drop vastundi, last time em chesaru?”*
-2. Agent answers with ticket/SOP citations + graph path; latency shown.
-3. Interrupt: *“Wait — seal stock unda?”* → inventory from graph.
-4. *“Work order create cheyyi, Ravi ki assign cheyyi”* → spoken read-back → *“Haan”* → WO created.
-5. Bonus: dictate the fix → new knowledge node.
+2. Agent answers with ticket/SOP citations + graph path; latency + ROI strip shown.
+3. Interrupt: *“Wait — seal stock unda?”* (or tap Interrupt) → inventory from graph.
+4. *“Work order create cheyyi, Ravi ki assign cheyyi”* → awaiting confirm → *“Haan”* / Confirm → WO written.
+5. Optional: Gemini Live when `GEMINI_API_KEY` is set; otherwise browser mic (Web Speech) is the product path.
+
+```bash
+./dev.sh
+# another terminal:
+./scripts/e2e-smoke.sh
+make test   # includes product_flow + tenant isolation
+```
 
 ## Scripts
 
 | Command | Purpose |
 |---|---|
 | `./dev.sh` | Local multi-process stack |
+| `./scripts/e2e-smoke.sh` | Product turn smoke (search→stock→WO→interrupt) |
 | `./prod.sh up\|down\|restart\|logs\|status\|worker` | Docker Compose |
 | `./scripts/build.sh --all` | Compile Go + ingest venv + web |
 | `./scripts/stop.sh` / `restart.sh` / `status.sh` | Ops helpers |

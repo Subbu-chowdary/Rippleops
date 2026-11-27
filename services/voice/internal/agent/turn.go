@@ -34,6 +34,10 @@ type TurnResponse struct {
 	Interrupted  bool   `json:"interrupted"`
 	Mode         string `json:"mode"`
 	LatencyMS    int64  `json:"latency_ms"`
+	IntentMS     int64  `json:"intent_ms"`
+	RetrieveMS   int64  `json:"retrieve_ms,omitempty"`
+	SpeakMS      int64  `json:"speak_ms,omitempty"`
+	CacheHit     bool   `json:"cache_hit,omitempty"`
 	SpokenText   string `json:"spoken_text"`
 	NeedsConfirm bool   `json:"needs_confirm"`
 	Citations    any    `json:"citations,omitempty"`
@@ -96,7 +100,9 @@ func (r *Runner) Handle(req TurnRequest) (TurnResponse, error) {
 	if req.Language == "" {
 		req.Language = "te-IN"
 	}
+	intentStart := time.Now()
 	intent, source := r.resolveIntent(req)
+	intentMS := time.Since(intentStart).Milliseconds()
 	out := TurnResponse{
 		TraceID:      req.TraceID,
 		Language:     req.Language,
@@ -104,6 +110,7 @@ func (r *Runner) Handle(req TurnRequest) (TurnResponse, error) {
 		Mode:         r.Mode,
 		Intent:       intent,
 		IntentSource: source,
+		IntentMS:     intentMS,
 	}
 
 	var err error
@@ -186,13 +193,17 @@ func (r *Runner) resolveSlots(req TurnRequest) llm.SlotResult {
 }
 
 func (r *Runner) search(out *TurnResponse, req TurnRequest) error {
-	body, _ := json.Marshal(map[string]any{"query": req.Text, "top_k": 5})
+	retrieveStart := time.Now()
+	body, _ := json.Marshal(map[string]any{"query": req.Text, "top_k": 5, "language": req.Language})
 	httpReq, err := http.NewRequest(http.MethodPost, r.GraphURL+"/v1/search", bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	r.setOrg(httpReq, req.OrgID)
+	ctx, cancel := context.WithTimeout(context.Background(), searchTimeout())
+	defer cancel()
+	httpReq = httpReq.WithContext(ctx)
 	resp, err := r.client().Do(httpReq)
 	if err != nil {
 		return err
@@ -204,20 +215,61 @@ func (r *Runner) search(out *TurnResponse, req TurnRequest) error {
 	}
 	var evidence map[string]any
 	_ = json.Unmarshal(raw, &evidence)
+	out.RetrieveMS = time.Since(retrieveStart).Milliseconds()
+	if hit, ok := evidence["cache_hit"].(bool); ok {
+		out.CacheHit = hit
+	}
 	out.Evidence = evidence
 	out.GraphPath = evidence["graph_path"]
 	out.Citations = evidence["chunks"]
+
+	speakStart := time.Now()
 	fallback := speakFromEvidence(req.Language, evidence)
 	out.SpokenText = fallback
-	if r.UseLLM && r.LLM != nil && r.LLM.Enabled() && os.Getenv("RIPPLEOPS_VOICE_LLM_SPEAK") != "off" {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		if polished, err := r.LLM.SpeakFromEvidenceLLM(ctx, req.Language, evidence, fallback); err == nil {
+	// Default: template speak (honest latency). Opt-in Flash polish with RIPPLEOPS_VOICE_LLM_SPEAK=on.
+	if r.UseLLM && r.LLM != nil && r.LLM.Enabled() && os.Getenv("RIPPLEOPS_VOICE_LLM_SPEAK") == "on" {
+		sctx, scancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer scancel()
+		if polished, err := r.LLM.SpeakFromEvidenceLLM(sctx, req.Language, evidence, fallback); err == nil {
 			out.SpokenText = polished
 			out.LLMUsed = true
 		}
 	}
+	out.SpeakMS = time.Since(speakStart).Milliseconds()
 	return nil
+}
+
+func searchTimeout() time.Duration {
+	if v := os.Getenv("RIPPLEOPS_SEARCH_TIMEOUT_MS"); v != "" {
+		if ms, err := time.ParseDuration(v + "ms"); err == nil && ms > 0 {
+			return ms
+		}
+	}
+	return 300 * time.Millisecond
+}
+
+// Prefetch warms the org semantic cache from a Live partial transcript (non-blocking caller).
+func (r *Runner) Prefetch(orgID, query string) {
+	query = strings.TrimSpace(query)
+	if query == "" || len(strings.Fields(query)) < 2 {
+		return
+	}
+	body, _ := json.Marshal(map[string]any{"query": query, "top_k": 5})
+	httpReq, err := http.NewRequest(http.MethodPost, r.GraphURL+"/v1/search/prefetch", bytes.NewReader(body))
+	if err != nil {
+		return
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	r.setOrg(httpReq, orgID)
+	ctx, cancel := context.WithTimeout(context.Background(), searchTimeout())
+	defer cancel()
+	httpReq = httpReq.WithContext(ctx)
+	resp, err := r.client().Do(httpReq)
+	if err != nil {
+		return
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
 }
 
 func (r *Runner) inventory(out *TurnResponse, req TurnRequest, slots llm.SlotResult) error {

@@ -30,15 +30,20 @@ type ChunkEvidence struct {
 
 // EvidenceBundle is what the voice agent speaks from.
 type EvidenceBundle struct {
-	Query     string          `json:"query"`
-	Chunks    []ChunkEvidence `json:"chunks"`
-	GraphPath []string        `json:"graph_path"`
-	TicketIDs []string        `json:"ticket_ids"`
-	PartCodes []string        `json:"part_codes"`
-	Stock     []StockHit      `json:"stock,omitempty"`
-	Owners    []string        `json:"owners,omitempty"`
-	LatencyMS int64           `json:"latency_ms"`
-	TraceID   string          `json:"trace_id,omitempty"`
+	Query      string          `json:"query"`
+	Chunks     []ChunkEvidence `json:"chunks"`
+	GraphPath  []string        `json:"graph_path"`
+	TicketIDs  []string        `json:"ticket_ids"`
+	PartCodes  []string        `json:"part_codes"`
+	Stock      []StockHit      `json:"stock,omitempty"`
+	Owners     []string        `json:"owners,omitempty"`
+	LatencyMS  int64           `json:"latency_ms"`
+	EmbedMS    int64           `json:"embed_ms,omitempty"`
+	RankMS     int64           `json:"rank_ms,omitempty"`
+	CacheHit   bool            `json:"cache_hit,omitempty"`
+	Ranker     string          `json:"ranker,omitempty"` // rust|builtin|cache
+	OrgID      string          `json:"org_id,omitempty"`
+	TraceID    string          `json:"trace_id,omitempty"`
 }
 
 // StockHit is inventory for a part.

@@ -1,0 +1,20 @@
+{"id":"te-1","language":"te-IN","query":"Line 3 compressor lo pressure drop vastundi","expect_intent":"search_knowledge","expect_terms":["pressure","seal","compressor"]}
+{"id":"te-2","language":"te-IN","query":"Seal stock unda?","expect_intent":"check_inventory","expect_terms":["seal","stock"]}
+{"id":"te-3","language":"te-IN","query":"Work order create cheyyi Ravi ki","expect_intent":"propose_work_order","expect_terms":[]}
+{"id":"hi-1","language":"hi-IN","query":"Line 3 compressor mein pressure drop hai","expect_intent":"search_knowledge","expect_terms":["pressure","compressor"]}
+{"id":"hi-2","language":"hi-IN","query":"Seal stock hai kya","expect_intent":"check_inventory","expect_terms":["seal"]}
+{"id":"en-1","language":"en-IN","query":"What was the last fix for Line 3 compressor pressure drop","expect_intent":"search_knowledge","expect_terms":["pressure","seal"]}
+{"id":"en-2","language":"en-IN","query":"Check seal inventory","expect_intent":"check_inventory","expect_terms":["seal"]}
+{"id":"en-3","language":"en-IN","query":"Create work order assign to Ravi","expect_intent":"propose_work_order","expect_terms":[]}
+{"id":"mix-1","language":"te-IN","query":"Wait — seal stock unda bin lo?","expect_intent":"check_inventory","expect_terms":["seal","bin"]}
+{"id":"mix-2","language":"hi-IN","query":"Compressor vibration bearing problem last fix","expect_intent":"search_knowledge","expect_terms":["bearing","vibration"]}
+{"id":"mix-3","language":"en-IN","query":"Discharge valve seal leak on LINE3-COMP","expect_intent":"search_knowledge","expect_terms":["seal","valve"]}
+{"id":"te-4","language":"te-IN","query":"Haan confirm","expect_intent":"confirm_action","expect_terms":[]}
+{"id":"en-4","language":"en-IN","query":"Learn this fix: replaced seal on line 3","expect_intent":"capture_fix","expect_terms":[]}
+{"id":"hi-3","language":"hi-IN","query":"Part SEAL-DV-22 kitna stock","expect_intent":"check_inventory","expect_terms":["stock"]}
+{"id":"te-5","language":"te-IN","query":"Last ticket chesaru enti","expect_intent":"search_knowledge","expect_terms":["ticket","seal"]}
+{"id":"en-5","language":"en-IN","query":"Who owns Line 3 compressor","expect_intent":"search_knowledge","expect_terms":["compressor"]}
+{"id":"mix-4","language":"te-IN","query":"Pressure drop ki last fix chesaru","expect_intent":"search_knowledge","expect_terms":["pressure","seal"]}
+{"id":"en-6","language":"en-IN","query":"Valve gasket replacement procedure","expect_intent":"search_knowledge","expect_terms":["valve","seal"]}
+{"id":"hi-4","language":"hi-IN","query":"Dabav drop compressor LINE3","expect_intent":"search_knowledge","expect_terms":["pressure","compressor"]}
+{"id":"en-7","language":"en-IN","query":"Bin B-14 spare seal qty","expect_intent":"check_inventory","expect_terms":["seal","bin"]}

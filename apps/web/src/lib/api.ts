@@ -30,13 +30,18 @@ export type Schema = {
 export type Turn = {
   spoken_text: string;
   latency_ms: number;
+  intent_ms?: number;
+  retrieve_ms?: number;
+  speak_ms?: number;
+  cache_hit?: boolean;
   intent: string;
+  intent_source?: string;
   interrupted?: boolean;
   needs_confirm?: boolean;
   graph_path?: string[];
   citations?: { id: string; text: string; page?: number; doc_id?: string }[];
   action?: unknown;
-  evidence?: { chunks?: { id: string; text: string; page?: number; doc_id?: string }[] };
+  evidence?: { chunks?: { id: string; text: string; page?: number; doc_id?: string }[]; cache_hit?: boolean; ranker?: string };
 };
 
 export async function getSchema(): Promise<Schema> {

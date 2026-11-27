@@ -10,6 +10,7 @@ import (
 
 	"github.com/rippleops/rippleops/packages/go/authz"
 	"github.com/rippleops/rippleops/packages/go/logging"
+	"github.com/rippleops/rippleops/services/graph/internal/fast"
 	"github.com/rippleops/rippleops/services/graph/internal/graph"
 	"go.opentelemetry.io/otel"
 )
@@ -18,6 +19,8 @@ import (
 type Server struct {
 	Store        graph.Store         // optional single-store mode (tests)
 	Tenants      *graph.TenantStores // distributive multi-tenant mode
+	Cache        *graph.TenantCaches // per-org semantic evidence cache
+	Fast         *fast.Client        // Rust embed + hybrid rank
 	DefaultOrg   string              // fallback when header missing (dev/service)
 	Log          *slog.Logger
 	ServiceToken string // required for mutations (WO, seed, ingest, fixes)
@@ -30,6 +33,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/seed", authz.RequireServiceToken(s.ServiceToken, s.seed))
 	mux.HandleFunc("POST /v1/ingest/batch", authz.RequireServiceToken(s.ServiceToken, s.ingestBatch))
 	mux.HandleFunc("POST /v1/search", s.search)
+	mux.HandleFunc("POST /v1/search/prefetch", s.prefetch)
 	mux.HandleFunc("GET /v1/inventory/{partCode}", s.inventory)
 	mux.HandleFunc("POST /v1/work-orders", authz.RequireServiceToken(s.ServiceToken, s.createWO))
 	mux.HandleFunc("POST /v1/fixes", authz.RequireServiceToken(s.ServiceToken, s.captureFix))
@@ -76,6 +80,12 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 		body["tenants"] = s.Tenants.Stats()
 	} else if s.Store != nil {
 		body["backend"] = s.Store.Backend()
+	}
+	if s.Cache != nil {
+		body["cache"] = s.Cache.Stats()
+	}
+	if s.Fast != nil && s.Fast.Enabled() {
+		body["fast"] = true
 	}
 	writeJSON(w, http.StatusOK, body)
 }
@@ -163,15 +173,54 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 	if req.TopK == 0 {
 		req.TopK = 5
 	}
-	bundle, err := store.HybridSearch(ctx, req.Query, req.Embedding, req.TopK)
+	bundle, err := s.hotRetrieve(ctx, store, orgID, req.Query, req.Embedding, req.TopK)
 	if err != nil {
 		log.Error("search failed", "error", err, "org_id", orgID)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	bundle.LatencyMS = time.Since(start).Milliseconds()
-	log.Info("search ok", "query", req.Query, "chunks", len(bundle.Chunks), "latency_ms", bundle.LatencyMS, "org_id", orgID)
+	log.Info("search ok", "query", req.Query, "chunks", len(bundle.Chunks), "latency_ms", bundle.LatencyMS,
+		"cache_hit", bundle.CacheHit, "ranker", bundle.Ranker, "org_id", orgID)
 	writeJSON(w, http.StatusOK, bundle)
+}
+
+func (s *Server) prefetch(w http.ResponseWriter, r *http.Request) {
+	start := time.Now()
+	ctx, span := otel.Tracer("graph").Start(r.Context(), "api.prefetch")
+	defer span.End()
+	store, orgID, err := s.storeFor(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	var req searchReq
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if strings.TrimSpace(req.Query) == "" {
+		http.Error(w, "query required", http.StatusBadRequest)
+		return
+	}
+	if req.TopK == 0 {
+		req.TopK = 5
+	}
+	// Warm cache asynchronously-friendly: still sync but intended for Live partials.
+	bundle, err := s.hotRetrieve(ctx, store, orgID, req.Query, req.Embedding, req.TopK)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	bundle.LatencyMS = time.Since(start).Milliseconds()
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status":     "ok",
+		"prefetch":   true,
+		"cache_hit":  bundle.CacheHit,
+		"latency_ms": bundle.LatencyMS,
+		"chunks":     len(bundle.Chunks),
+		"org_id":     orgID,
+	})
 }
 
 func (s *Server) inventory(w http.ResponseWriter, r *http.Request) {
