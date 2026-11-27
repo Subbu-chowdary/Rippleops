@@ -74,6 +74,10 @@ dev.sh / prod.sh         Root start scripts
 scripts/                 build, stop, restart, status, workers
 ```
 
+## Demo use cases
+
+See [`usecases/`](./usecases/) for core demos (UC-01–05) and advanced scenarios (conflicting evidence, zero-stock escalate, abort/idempotency, ingest→voice, multi-hop audit, injection resistance).
+
 ## Demo script (plant floor)
 
 1. Ask (Telugu-English): *“Line 3 compressor lo pressure drop vastundi, last time em chesaru?”*
