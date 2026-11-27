@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "metric": "voice_first_response_ms",
+  "targets": { "p50": 1000, "p95": 3000 },
+  "results": []
+}
