@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"log/slog"
@@ -11,10 +12,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rippleops/rippleops/packages/go/authz"
 	"github.com/rippleops/rippleops/packages/go/logging"
 	"github.com/rippleops/rippleops/packages/go/otelx"
 	"github.com/rippleops/rippleops/services/voice/internal/agent"
 	"github.com/rippleops/rippleops/services/voice/internal/live"
+	"github.com/rippleops/rippleops/services/voice/internal/llm"
 )
 
 func main() {
@@ -38,12 +41,18 @@ func main() {
 		}()
 	}
 
+	llmClient := llm.NewFromEnv()
+	useLLM := envBool("RIPPLEOPS_VOICE_LLM", llmClient.Enabled())
+
 	runner := &agent.Runner{
 		GraphURL:     strings.TrimRight(env("GRAPH_SERVICE_URL", "http://127.0.0.1:8081"), "/"),
 		ActionsURL:   strings.TrimRight(env("ACTIONS_SERVICE_URL", "http://127.0.0.1:8082"), "/"),
+		FastURL:      strings.TrimRight(env("RIPPLEOPS_FAST_URL", ""), "/"),
 		Mode:         mode,
 		ServiceToken: env("RIPPLEOPS_SERVICE_TOKEN", ""),
 		HTTP:         &http.Client{Timeout: 60 * time.Second},
+		LLM:          llmClient,
+		UseLLM:       useLLM,
 	}
 
 	mux := http.NewServeMux()
@@ -54,9 +63,13 @@ func main() {
 			"mode":              mode,
 			"gemini_configured": env("GEMINI_API_KEY", "") != "",
 			"live_ready":        live.Configured(),
+			"voice_llm":         useLLM && llmClient.Enabled(),
+			"voice_llm_model":   llmClient.Model,
+			"fast_url":          runner.FastURL != "",
 			"capabilities": []string{
 				"turn_taking", "interruption", "code_switch",
 				"cross_language_retrieval", "grounded_action", "latency", "live_audio",
+				"llm_intent", "llm_speak", "llm_slots",
 			},
 		})
 	})
@@ -67,7 +80,10 @@ func main() {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		log.Info("voice_turn", "trace_id", req.TraceID, "interrupted", req.Interrupted, "text", req.Text, "mode", mode)
+		if req.OrgID == "" {
+			req.OrgID = r.Header.Get(authz.HeaderOrgID)
+		}
+		log.Info("voice_turn", "trace_id", req.TraceID, "interrupted", req.Interrupted, "text", req.Text, "mode", mode, "org_id", req.OrgID)
 		out, err := runner.Handle(req)
 		if err != nil {
 			log.Error("voice_turn_failed", "error", err)
@@ -75,6 +91,93 @@ func main() {
 			return
 		}
 		writeJSON(w, out)
+	})
+
+	// --- Fast LLM micro-APIs for the voice agent (Flash + cache) ---
+	mux.HandleFunc("POST /v1/llm/intent", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Text     string `json:"text"`
+			Language string `json:"language"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		start := time.Now()
+		// Prefer rules / fast before paying for Flash.
+		intent := agent.ClassifyIntent(body.Text, false, "")
+		source := "rules"
+		if runner.FastURL != "" {
+			if fi, ok := fastIntent(runner, body.Text); ok {
+				intent, source = fi, "fast"
+			}
+		}
+		if llmClient.Enabled() && (source == "rules" && intent == "search_knowledge") {
+			ctx := r.Context()
+			if i, err := llmClient.ClassifyIntentLLM(ctx, body.Text, body.Language); err == nil {
+				intent, source = i, "llm"
+			}
+		}
+		writeJSON(w, map[string]any{
+			"intent":     intent,
+			"source":     source,
+			"latency_ms": time.Since(start).Milliseconds(),
+			"model":      llmClient.Model,
+		})
+	})
+
+	mux.HandleFunc("POST /v1/llm/speak", func(w http.ResponseWriter, r *http.Request) {
+		if !llmClient.Enabled() {
+			http.Error(w, "GEMINI_API_KEY required", http.StatusServiceUnavailable)
+			return
+		}
+		var body struct {
+			Language string         `json:"language"`
+			Evidence map[string]any `json:"evidence"`
+			Fallback string         `json:"fallback"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		start := time.Now()
+		text, err := llmClient.SpeakFromEvidenceLLM(r.Context(), body.Language, body.Evidence, body.Fallback)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		writeJSON(w, map[string]any{
+			"spoken_text": text,
+			"latency_ms":  time.Since(start).Milliseconds(),
+			"model":       llmClient.Model,
+			"cached_hint": true,
+		})
+	})
+
+	mux.HandleFunc("POST /v1/llm/slots", func(w http.ResponseWriter, r *http.Request) {
+		if !llmClient.Enabled() {
+			http.Error(w, "GEMINI_API_KEY required", http.StatusServiceUnavailable)
+			return
+		}
+		var body struct {
+			Text     string `json:"text"`
+			Language string `json:"language"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		start := time.Now()
+		slots, err := llmClient.ExtractSlots(r.Context(), body.Text, body.Language)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		writeJSON(w, map[string]any{
+			"slots":      slots,
+			"latency_ms": time.Since(start).Milliseconds(),
+			"model":      llmClient.Model,
+		})
 	})
 
 	mux.HandleFunc("GET /v1/live/status", func(w http.ResponseWriter, r *http.Request) {
@@ -86,7 +189,6 @@ func main() {
 		})
 	})
 
-	// Opens a short-lived Live session, sends optional text, returns first server events (smoke/demo helper).
 	mux.HandleFunc("POST /v1/live/session", func(w http.ResponseWriter, r *http.Request) {
 		if !live.Configured() && env("GEMINI_API_KEY", "") == "" {
 			http.Error(w, "GEMINI_API_KEY required", http.StatusServiceUnavailable)
@@ -139,7 +241,6 @@ func main() {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		// For prototype: if text_hint provided, run grounded agent turn (works without completing full Live proxy).
 		if body.TextHint != "" {
 			out, err := runner.Handle(agent.TurnRequest{Text: body.TextHint, Interrupted: false, Language: env("RIPPLEOPS_DEFAULT_VOICE_LANG", "te-IN")})
 			if err != nil {
@@ -173,7 +274,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go func() {
-		log.Info("voice-service listening", "addr", addr, "mode", mode, "live_ready", live.Configured())
+		log.Info("voice-service listening", "addr", addr, "mode", mode, "live_ready", live.Configured(), "voice_llm", useLLM && llmClient.Enabled())
 		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Error("voice http error", "error", err)
 			stop()
@@ -183,6 +284,30 @@ func main() {
 	c, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = httpServer.Shutdown(c)
+}
+
+func fastIntent(runner *agent.Runner, text string) (string, bool) {
+	// Reuse runner path via a tiny local call — duplicate of Runner.fastIntent logic for handlers.
+	body, _ := json.Marshal(map[string]string{"text": text})
+	client := runner.HTTP
+	if client == nil {
+		client = &http.Client{Timeout: 2 * time.Second}
+	}
+	resp, err := client.Post(strings.TrimRight(runner.FastURL, "/")+"/v1/voice/intent", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return "", false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return "", false
+	}
+	var out struct {
+		Intent string `json:"intent"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil || out.Intent == "" {
+		return "", false
+	}
+	return out.Intent, true
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -195,4 +320,16 @@ func env(k, def string) string {
 		return v
 	}
 	return def
+}
+
+func envBool(k string, def bool) bool {
+	v := strings.ToLower(strings.TrimSpace(os.Getenv(k)))
+	switch v {
+	case "1", "true", "on", "yes":
+		return true
+	case "0", "false", "off", "no":
+		return false
+	default:
+		return def
+	}
 }

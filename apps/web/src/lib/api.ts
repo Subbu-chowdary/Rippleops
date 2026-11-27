@@ -159,6 +159,43 @@ export async function adminCreateJob() {
   return r.json();
 }
 
+export async function listConnectors() {
+  const r = await fetch(`${API}/api/connectors`, { headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json() as Promise<{ connectors: { id: string; name: string; kind: string; docs_ingested?: number; description?: string }[] }>;
+}
+
+export async function registerConnector(payload: {
+  app_id: string;
+  name: string;
+  kind?: string;
+  description?: string;
+}) {
+  const r = await fetch(`${API}/api/connectors`, {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+export async function ingestConnectorDocument(payload: {
+  connector_id: string;
+  title: string;
+  text: string;
+  language?: string;
+  content_type?: string;
+}) {
+  const r = await fetch(`${API}/api/connectors/documents`, {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(payload),
+  });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
 export async function getLineage(seed: string, dir = "both", hops = 2) {
   const qs = new URLSearchParams({ seed, dir, hops: String(hops) });
   const r = await fetch(`${API}/api/lineage?${qs}`, { headers: authHeaders() });

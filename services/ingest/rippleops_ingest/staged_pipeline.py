@@ -15,6 +15,7 @@ from rippleops_ingest.llm_extract import llm_extract_chunk
 from rippleops_ingest.logging_setup import get_logger
 from rippleops_ingest.ontology import map_ontology
 from rippleops_ingest.parse import parse_corpus
+from rippleops_ingest.relevance import filter_batch
 from rippleops_ingest.semantics import enrich_semantics
 
 log = get_logger("ingest.staged")
@@ -22,9 +23,15 @@ log = get_logger("ingest.staged")
 StageCallback = Callable[[str, dict[str, Any]], None]
 
 
-def _headers() -> dict[str, str]:
+def _headers(org_id: str | None = None) -> dict[str, str]:
+    h: dict[str, str] = {}
     token = os.getenv("RIPPLEOPS_SERVICE_TOKEN", "").strip()
-    return {"X-RippleOps-Service-Token": token} if token else {}
+    if token:
+        h["X-RippleOps-Service-Token"] = token
+    org = (org_id or os.getenv("RIPPLEOPS_ORG_ID", "")).strip()
+    if org:
+        h["X-RippleOps-Org"] = org
+    return h
 
 
 def run_staged_pipeline(
@@ -32,6 +39,7 @@ def run_staged_pipeline(
     graph_url: str | None = None,
     embedder: Embedder | None = None,
     on_stage: StageCallback | None = None,
+    org_id: str | None = None,
 ) -> dict[str, Any]:
     """Execute the full staged pipeline with optional progress callbacks."""
 
@@ -40,10 +48,14 @@ def run_staged_pipeline(
         if on_stage:
             on_stage(stage, detail)
 
-    corpus = Path(corpus_dir or os.getenv("RIPPLEOPS_CORPUS_PATH", "./data/corpus"))
+    org = (org_id or os.getenv("RIPPLEOPS_ORG_ID", "")).strip() or None
+    default_corpus = "./data/corpus"
+    if org:
+        default_corpus = f"./data/corpus/{org}"
+    corpus = Path(corpus_dir or os.getenv("RIPPLEOPS_CORPUS_PATH", default_corpus))
     api = (graph_url or os.getenv("GRAPH_SERVICE_URL", "http://127.0.0.1:8081")).rstrip("/")
     embedder = embedder or make_embedder()
-    headers = _headers()
+    headers = _headers(org)
 
     # 1) DATA
     docs = parse_corpus(corpus)
@@ -130,23 +142,27 @@ def run_staged_pipeline(
         for d in docs
     ]
 
+    chunks_t2, ents_t2, edges_t2, rel_stats = filter_batch(sem["chunks"], sem["entities"], uniq_edges)
+    emit("relevance", rel_stats)
     payload = {
         "documents": documents,
-        "chunks": sem["chunks"],
-        "entities": sem["entities"],
-        "edges": uniq_edges,
+        "chunks": chunks_t2,
+        "entities": ents_t2,
+        "edges": edges_t2,
     }
 
     # 5) GRAPH — chunked batches with retries (all-or-nothing per sub-batch)
     batches_sent = _post_ingest_chunked(api, payload, headers)
     result = {
         "status": "ok",
-        "pipeline": "data→llm→ontology→semantics→graph",
+        "pipeline": "data→llm→ontology→semantics→relevance→graph",
+        "org_id": org,
         "files": len(docs),
-        "chunks": len(sem["chunks"]),
+        "chunks": len(chunks_t2),
         "embedded": len(vectors),
-        "entities": len(sem["entities"]),
-        "edges": len(uniq_edges),
+        "entities": len(ents_t2),
+        "edges": len(edges_t2),
+        "relevance": rel_stats,
         "embed_model": embedder.model,
         "llm_modes": llm_modes,
         "ontology_version": ont["ontology_version"],

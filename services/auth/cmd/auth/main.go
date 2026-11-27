@@ -119,7 +119,11 @@ func main() {
 			writeStoreErr(w, err)
 			return
 		}
-		writeJSON(w, map[string]any{"user": u, "claims": c})
+		used, limit, storeKey, _ := st.SeatUsage(r.Context(), c.OrgID)
+		writeJSON(w, map[string]any{
+			"user": u, "claims": c,
+			"seats": map[string]any{"used": used, "limit": limit, "store_key": storeKey},
+		})
 	})
 
 	mux.HandleFunc("GET /v1/admin/users", func(w http.ResponseWriter, r *http.Request) {
@@ -133,7 +137,11 @@ func main() {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		writeJSON(w, map[string]any{"users": users})
+		used, limit, storeKey, _ := st.SeatUsage(r.Context(), c.OrgID)
+		writeJSON(w, map[string]any{
+			"users": users,
+			"seats": map[string]any{"used": used, "limit": limit, "store_key": storeKey},
+		})
 	})
 
 	mux.HandleFunc("GET /v1/admin/invites", func(w http.ResponseWriter, r *http.Request) {
@@ -268,6 +276,8 @@ func writeStoreErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrConflict):
 		http.Error(w, "email already registered", http.StatusConflict)
+	case errors.Is(err, store.ErrSeatLimit):
+		http.Error(w, err.Error(), http.StatusForbidden)
 	case errors.Is(err, store.ErrInvalidInvite):
 		http.Error(w, err.Error(), http.StatusBadRequest)
 	case errors.Is(err, store.ErrForbidden), errors.Is(err, store.ErrNotFound):

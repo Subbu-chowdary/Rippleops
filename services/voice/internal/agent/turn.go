@@ -2,14 +2,17 @@ package agent
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/rippleops/rippleops/packages/go/authz"
+	"github.com/rippleops/rippleops/services/voice/internal/llm"
 )
 
 // TurnRequest is one conversational turn (text or transcribed Live audio).
@@ -20,6 +23,7 @@ type TurnRequest struct {
 	Interrupted bool   `json:"interrupted"`
 	Confirm     bool   `json:"confirm"`
 	ProposalID  string `json:"proposal_id"`
+	OrgID       string `json:"org_id,omitempty"` // tenant — set from X-RippleOps-Org
 }
 
 // TurnResponse is the grounded agent reply + evidence/action payload.
@@ -36,15 +40,20 @@ type TurnResponse struct {
 	GraphPath    any    `json:"graph_path,omitempty"`
 	Evidence     any    `json:"evidence,omitempty"`
 	Action       any    `json:"action,omitempty"`
+	LLMUsed      bool   `json:"llm_used,omitempty"`
+	IntentSource string `json:"intent_source,omitempty"` // rules|llm|fast
 }
 
 // Runner executes Knowledge & Decision Agent turns against graph/actions services.
 type Runner struct {
 	GraphURL     string
 	ActionsURL   string
+	FastURL      string // optional rippleops-fast for intent pre-classify
 	Mode         string
 	ServiceToken string
 	HTTP         *http.Client
+	LLM          *llm.Client
+	UseLLM       bool // RIPPLEOPS_VOICE_LLM=on
 }
 
 func (r *Runner) client() *http.Client {
@@ -52,6 +61,12 @@ func (r *Runner) client() *http.Client {
 		return r.HTTP
 	}
 	return &http.Client{Timeout: 60 * time.Second}
+}
+
+func (r *Runner) setOrg(req *http.Request, orgID string) {
+	if orgID != "" {
+		req.Header.Set(authz.HeaderOrgID, orgID)
+	}
 }
 
 func ClassifyIntent(text string, confirm bool, proposalID string) string {
@@ -81,12 +96,14 @@ func (r *Runner) Handle(req TurnRequest) (TurnResponse, error) {
 	if req.Language == "" {
 		req.Language = "te-IN"
 	}
+	intent, source := r.resolveIntent(req)
 	out := TurnResponse{
-		TraceID:     req.TraceID,
-		Language:    req.Language,
-		Interrupted: req.Interrupted,
-		Mode:        r.Mode,
-		Intent:      ClassifyIntent(req.Text, req.Confirm, req.ProposalID),
+		TraceID:      req.TraceID,
+		Language:     req.Language,
+		Interrupted:  req.Interrupted,
+		Mode:         r.Mode,
+		Intent:       intent,
+		IntentSource: source,
 	}
 
 	var err error
@@ -94,11 +111,11 @@ func (r *Runner) Handle(req TurnRequest) (TurnResponse, error) {
 	case "confirm_action":
 		err = r.confirm(&out, req)
 	case "check_inventory":
-		err = r.inventory(&out, req)
+		err = r.inventory(&out, req, r.resolveSlots(req))
 	case "propose_work_order":
-		err = r.propose(&out, req)
+		err = r.propose(&out, req, r.resolveSlots(req))
 	case "capture_fix":
-		err = r.captureFix(&out, req)
+		err = r.captureFix(&out, req, r.resolveSlots(req))
 	default:
 		err = r.search(&out, req)
 	}
@@ -106,9 +123,77 @@ func (r *Runner) Handle(req TurnRequest) (TurnResponse, error) {
 	return out, err
 }
 
+func (r *Runner) resolveIntent(req TurnRequest) (string, string) {
+	if req.Confirm || req.ProposalID != "" {
+		return "confirm_action", "rules"
+	}
+	// 1) Rust fast-path (microseconds) when configured
+	if r.FastURL != "" {
+		if intent, ok := r.fastIntent(req.Text); ok {
+			return intent, "fast"
+		}
+	}
+	// 2) Rules are enough for clear phrases — skip LLM round-trip
+	ruled := ClassifyIntent(req.Text, false, "")
+	ambiguous := ruled == "search_knowledge" && len(strings.Fields(req.Text)) >= 4
+	if r.UseLLM && r.LLM != nil && r.LLM.Enabled() && ambiguous {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if intent, err := r.LLM.ClassifyIntentLLM(ctx, req.Text, req.Language); err == nil {
+			return intent, "llm"
+		}
+	}
+	return ruled, "rules"
+}
+
+func (r *Runner) fastIntent(text string) (string, bool) {
+	body, _ := json.Marshal(map[string]string{"text": text})
+	resp, err := r.client().Post(strings.TrimRight(r.FastURL, "/")+"/v1/voice/intent", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return "", false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return "", false
+	}
+	var out struct {
+		Intent string `json:"intent"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil || out.Intent == "" {
+		return "", false
+	}
+	return out.Intent, true
+}
+
+func (r *Runner) resolveSlots(req TurnRequest) llm.SlotResult {
+	defaults := llm.SlotResult{
+		MachineCode: "LINE3-COMP",
+		PartCode:    "SEAL-DV-22",
+		Assignee:    "Ravi",
+		Due:         "today",
+		Fault:       "pressure drop",
+	}
+	if !(r.UseLLM && r.LLM != nil && r.LLM.Enabled()) {
+		return defaults
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	slots, err := r.LLM.ExtractSlots(ctx, req.Text, req.Language)
+	if err != nil {
+		return defaults
+	}
+	return slots
+}
+
 func (r *Runner) search(out *TurnResponse, req TurnRequest) error {
 	body, _ := json.Marshal(map[string]any{"query": req.Text, "top_k": 5})
-	resp, err := r.client().Post(r.GraphURL+"/v1/search", "application/json", bytes.NewReader(body))
+	httpReq, err := http.NewRequest(http.MethodPost, r.GraphURL+"/v1/search", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	r.setOrg(httpReq, req.OrgID)
+	resp, err := r.client().Do(httpReq)
 	if err != nil {
 		return err
 	}
@@ -122,13 +207,30 @@ func (r *Runner) search(out *TurnResponse, req TurnRequest) error {
 	out.Evidence = evidence
 	out.GraphPath = evidence["graph_path"]
 	out.Citations = evidence["chunks"]
-	out.SpokenText = speakFromEvidence(req.Language, evidence)
+	fallback := speakFromEvidence(req.Language, evidence)
+	out.SpokenText = fallback
+	if r.UseLLM && r.LLM != nil && r.LLM.Enabled() && os.Getenv("RIPPLEOPS_VOICE_LLM_SPEAK") != "off" {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if polished, err := r.LLM.SpeakFromEvidenceLLM(ctx, req.Language, evidence, fallback); err == nil {
+			out.SpokenText = polished
+			out.LLMUsed = true
+		}
+	}
 	return nil
 }
 
-func (r *Runner) inventory(out *TurnResponse, req TurnRequest) error {
-	part := "SEAL-DV-22"
-	resp, err := r.client().Get(r.GraphURL + "/v1/inventory/" + part)
+func (r *Runner) inventory(out *TurnResponse, req TurnRequest, slots llm.SlotResult) error {
+	part := slots.PartCode
+	if part == "" {
+		part = "SEAL-DV-22"
+	}
+	httpReq, err := http.NewRequest(http.MethodGet, r.GraphURL+"/v1/inventory/"+part, nil)
+	if err != nil {
+		return err
+	}
+	r.setOrg(httpReq, req.OrgID)
+	resp, err := r.client().Do(httpReq)
 	if err != nil {
 		return err
 	}
@@ -144,14 +246,20 @@ func (r *Runner) inventory(out *TurnResponse, req TurnRequest) error {
 	return nil
 }
 
-func (r *Runner) propose(out *TurnResponse, req TurnRequest) error {
+func (r *Runner) propose(out *TurnResponse, req TurnRequest, slots llm.SlotResult) error {
 	body, _ := json.Marshal(map[string]any{
-		"machine_code": "LINE3-COMP",
-		"assignee":     "Ravi",
-		"due":          "today",
+		"machine_code": slots.MachineCode,
+		"assignee":     slots.Assignee,
+		"due":          slots.Due,
 		"description":  "Replace discharge valve seal",
 	})
-	resp, err := r.client().Post(r.ActionsURL+"/v1/actions/propose", "application/json", bytes.NewReader(body))
+	httpReq, err := http.NewRequest(http.MethodPost, r.ActionsURL+"/v1/actions/propose", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	r.setOrg(httpReq, req.OrgID)
+	resp, err := r.client().Do(httpReq)
 	if err != nil {
 		return err
 	}
@@ -166,7 +274,7 @@ func (r *Runner) propose(out *TurnResponse, req TurnRequest) error {
 	out.NeedsConfirm = true
 	rb, _ := prop["read_back"].(string)
 	if rb == "" {
-		rb = "Create work order for LINE3-COMP, assign to Ravi, due today. Confirm?"
+		rb = fmt.Sprintf("Create work order for %s, assign to %s, due %s. Confirm?", slots.MachineCode, slots.Assignee, slots.Due)
 	}
 	out.SpokenText = speakPropose(req.Language, rb)
 	return nil
@@ -182,7 +290,13 @@ func (r *Runner) confirm(out *TurnResponse, req TurnRequest) error {
 		"idempotency_key": "voice-" + req.TraceID,
 	}
 	body, _ := json.Marshal(payload)
-	resp, err := r.client().Post(r.ActionsURL+"/v1/work-orders", "application/json", bytes.NewReader(body))
+	httpReq, err := http.NewRequest(http.MethodPost, r.ActionsURL+"/v1/work-orders", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	r.setOrg(httpReq, req.OrgID)
+	resp, err := r.client().Do(httpReq)
 	if err != nil {
 		return err
 	}
@@ -198,12 +312,12 @@ func (r *Runner) confirm(out *TurnResponse, req TurnRequest) error {
 	return nil
 }
 
-func (r *Runner) captureFix(out *TurnResponse, req TurnRequest) error {
+func (r *Runner) captureFix(out *TurnResponse, req TurnRequest, slots llm.SlotResult) error {
 	body, _ := json.Marshal(map[string]any{
-		"machine_code": "LINE3-COMP",
-		"fault_name":   "pressure drop",
+		"machine_code": slots.MachineCode,
+		"fault_name":   slots.Fault,
 		"description":  req.Text,
-		"technician":   "Ravi",
+		"technician":   slots.Assignee,
 	})
 	httpReq, err := http.NewRequest(http.MethodPost, r.GraphURL+"/v1/fixes", bytes.NewReader(body))
 	if err != nil {
@@ -213,6 +327,7 @@ func (r *Runner) captureFix(out *TurnResponse, req TurnRequest) error {
 	if r.ServiceToken != "" {
 		httpReq.Header.Set(authz.HeaderServiceToken, r.ServiceToken)
 	}
+	r.setOrg(httpReq, req.OrgID)
 	resp, err := r.client().Do(httpReq)
 	if err != nil {
 		return err

@@ -1,0 +1,93 @@
+"""File-backed registry of connected apps / data sources (shared path with MCP)."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+_lock = threading.Lock()
+
+
+def _slug(s: str) -> str:
+    s = re.sub(r"[^a-zA-Z0-9._-]+", "-", (s or "").strip().lower())
+    return (s.strip("-") or "app")[:64]
+
+
+def registry_path() -> Path:
+    root = Path(os.getenv("RIPPLEOPS_CONNECTORS_PATH", "./data/connectors"))
+    root.mkdir(parents=True, exist_ok=True)
+    return root / "registry.json"
+
+
+def load_registry() -> dict[str, Any]:
+    path = registry_path()
+    if not path.exists():
+        return {"connectors": {}, "updated_at": None}
+    with _lock:
+        return json.loads(path.read_text(encoding="utf-8"))
+
+
+def save_registry(data: dict[str, Any]) -> None:
+    path = registry_path()
+    data["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    with _lock:
+        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+
+def list_connectors() -> list[dict[str, Any]]:
+    reg = load_registry()
+    return sorted(reg.get("connectors", {}).values(), key=lambda c: c.get("id", ""))
+
+
+def get_connector(connector_id: str) -> dict[str, Any] | None:
+    reg = load_registry()
+    return reg.get("connectors", {}).get(_slug(connector_id))
+
+
+def register_connector(
+    *,
+    app_id: str,
+    name: str,
+    kind: str = "custom",
+    description: str = "",
+    metadata: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    cid = _slug(app_id)
+    if not cid:
+        raise ValueError("app_id required")
+    kind = _slug(kind) or "custom"
+    allowed = {"custom", "jira", "slack", "notion", "confluence", "cmms", "sharepoint", "gdrive", "webhook", "sap"}
+    if kind not in allowed:
+        kind = "custom"
+    reg = load_registry()
+    existing = reg.setdefault("connectors", {}).get(cid)
+    conn = {
+        "id": cid,
+        "name": name or cid,
+        "kind": kind,
+        "description": description or "",
+        "metadata": metadata or {},
+        "created_at": (existing or {}).get("created_at") or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "docs_ingested": int((existing or {}).get("docs_ingested") or 0),
+    }
+    reg["connectors"][cid] = conn
+    save_registry(reg)
+    return conn
+
+
+def bump_docs(connector_id: str, n: int = 1) -> None:
+    reg = load_registry()
+    cid = _slug(connector_id)
+    conn = reg.get("connectors", {}).get(cid)
+    if not conn:
+        return
+    conn["docs_ingested"] = int(conn.get("docs_ingested") or 0) + n
+    conn["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    reg["connectors"][cid] = conn
+    save_registry(reg)

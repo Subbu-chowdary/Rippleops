@@ -10,6 +10,7 @@ import (
 const (
 	HeaderAPIKey       = "X-API-Key"
 	HeaderServiceToken = "X-RippleOps-Service-Token"
+	HeaderOrgID        = "X-RippleOps-Org"
 )
 
 // APIKeyFromRequest reads X-API-Key or Authorization: Bearer.
@@ -121,7 +122,7 @@ func CORS(allowlist []string) func(http.Handler) http.Handler {
 					w.Header().Set("Access-Control-Allow-Credentials", "true")
 				}
 			}
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key, X-Trace-Id, X-RippleOps-Service-Token")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key, X-Trace-Id, X-RippleOps-Service-Token, X-RippleOps-Org")
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 			if r.Method == http.MethodOptions {
 				w.WriteHeader(http.StatusNoContent)

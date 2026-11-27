@@ -1,0 +1,128 @@
+package graph
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"path/filepath"
+	"regexp"
+	"sync"
+	"time"
+)
+
+var orgIDPattern = regexp.MustCompile(`^[a-zA-Z0-9._-]{2,64}$`)
+
+// TenantStores keeps one embedded Relate/memory store per org (distributive multi-tenant).
+// Hot orgs stay open in an LRU; cold orgs are closed to bound RAM.
+type TenantStores struct {
+	Root    string
+	MaxOpen int
+	Log     *slog.Logger
+
+	mu   sync.Mutex
+	open map[string]*tenantEntry
+}
+
+type tenantEntry struct {
+	store    Store
+	orgID    string
+	lastUsed time.Time
+}
+
+// NewTenantStores manages per-org embedded graph directories under root/{org_id}.
+func NewTenantStores(root string, maxOpen int, log *slog.Logger) *TenantStores {
+	if maxOpen <= 0 {
+		maxOpen = 32
+	}
+	if log == nil {
+		log = slog.Default()
+	}
+	return &TenantStores{
+		Root:    root,
+		MaxOpen: maxOpen,
+		Log:     log,
+		open:    map[string]*tenantEntry{},
+	}
+}
+
+// ForOrg returns the embedded store for orgID (opens on demand).
+func (t *TenantStores) ForOrg(ctx context.Context, orgID string) (Store, error) {
+	orgID = sanitizeOrgID(orgID)
+	if orgID == "" {
+		return nil, fmt.Errorf("org_id required")
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if e, ok := t.open[orgID]; ok {
+		e.lastUsed = time.Now()
+		return e.store, nil
+	}
+	t.evictLocked()
+	path := filepath.Join(t.Root, orgID)
+	store, err := OpenStore(ctx, path, t.Log)
+	if err != nil {
+		return nil, err
+	}
+	t.open[orgID] = &tenantEntry{store: store, orgID: orgID, lastUsed: time.Now()}
+	t.Log.Info("tenant graph open", "org_id", orgID, "path", path, "backend", store.Backend(), "open", len(t.open))
+	return store, nil
+}
+
+// Close releases all open tenant stores.
+func (t *TenantStores) Close(ctx context.Context) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	var first error
+	for id, e := range t.open {
+		if err := e.store.Close(ctx); err != nil && first == nil {
+			first = err
+		}
+		delete(t.open, id)
+	}
+	return first
+}
+
+// Stats returns open tenant count (for healthz).
+func (t *TenantStores) Stats() map[string]any {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	ids := make([]string, 0, len(t.open))
+	for id := range t.open {
+		ids = append(ids, id)
+	}
+	return map[string]any{
+		"open_tenants": len(t.open),
+		"max_open":     t.MaxOpen,
+		"root":         t.Root,
+		"org_ids":      ids,
+	}
+}
+
+func (t *TenantStores) evictLocked() {
+	for len(t.open) >= t.MaxOpen {
+		var oldest string
+		var oldestAt time.Time
+		first := true
+		for id, e := range t.open {
+			if first || e.lastUsed.Before(oldestAt) {
+				oldest = id
+				oldestAt = e.lastUsed
+				first = false
+			}
+		}
+		if oldest == "" {
+			return
+		}
+		e := t.open[oldest]
+		_ = e.store.Close(context.Background())
+		delete(t.open, oldest)
+		t.Log.Info("tenant graph evicted", "org_id", oldest, "open", len(t.open))
+	}
+}
+
+func sanitizeOrgID(id string) string {
+	if !orgIDPattern.MatchString(id) {
+		return ""
+	}
+	return id
+}

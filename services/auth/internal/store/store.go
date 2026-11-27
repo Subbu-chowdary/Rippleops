@@ -20,6 +20,7 @@ var (
 	ErrConflict      = errors.New("conflict")
 	ErrInvalidInvite = errors.New("invalid invite")
 	ErrForbidden     = errors.New("forbidden")
+	ErrSeatLimit     = errors.New("seat limit reached")
 )
 
 type Store struct {
@@ -27,9 +28,11 @@ type Store struct {
 }
 
 type Org struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Slug string `json:"slug"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Slug      string `json:"slug"`
+	SeatLimit int    `json:"seat_limit,omitempty"`
+	StoreKey  string `json:"store_key,omitempty"`
 }
 
 type User struct {
@@ -103,8 +106,17 @@ func (s *Store) Migrate(ctx context.Context) error {
 		// embedded fallback for container where cwd differs
 		b = []byte(fallbackSQL)
 	}
-	_, err = s.pool.Exec(ctx, string(b))
-	return err
+	if _, err = s.pool.Exec(ctx, string(b)); err != nil {
+		return err
+	}
+	// Additive seat / store_key columns (idempotent).
+	_, _ = s.pool.Exec(ctx, `
+		ALTER TABLE orgs ADD COLUMN IF NOT EXISTS seat_limit INT NOT NULL DEFAULT 25;
+		ALTER TABLE orgs ADD COLUMN IF NOT EXISTS store_key TEXT;
+		ALTER TABLE orgs ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';
+		UPDATE orgs SET store_key = id WHERE store_key IS NULL;
+	`)
+	return nil
 }
 
 func (s *Store) BootstrapInvite(ctx context.Context, code, orgName string) error {
@@ -121,7 +133,9 @@ func (s *Store) BootstrapInvite(ctx context.Context, code, orgName string) error
 	}
 	orgID := "org-" + shortID(6)
 	slug := slugify(orgName)
-	_, err = s.pool.Exec(ctx, `INSERT INTO orgs (id, name, slug) VALUES ($1,$2,$3)`, orgID, orgName, slug)
+	_, err = s.pool.Exec(ctx, `
+		INSERT INTO orgs (id, name, slug, seat_limit, store_key, status)
+		VALUES ($1,$2,$3,25,$1,'active')`, orgID, orgName, slug)
 	if err != nil {
 		return err
 	}
@@ -182,8 +196,17 @@ func (s *Store) Register(ctx context.Context, in RegisterInput) (*RegisterResult
 	}
 
 	var org Org
-	if err := tx.QueryRow(ctx, `SELECT id, name, slug FROM orgs WHERE id=$1`, inv.OrgID).Scan(&org.ID, &org.Name, &org.Slug); err != nil {
+	if err := tx.QueryRow(ctx, `
+		SELECT id, name, slug, COALESCE(seat_limit,25), COALESCE(store_key, id)
+		FROM orgs WHERE id=$1`, inv.OrgID).Scan(&org.ID, &org.Name, &org.Slug, &org.SeatLimit, &org.StoreKey); err != nil {
 		return nil, err
+	}
+	var seatCount int
+	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM users WHERE org_id=$1`, org.ID).Scan(&seatCount); err != nil {
+		return nil, err
+	}
+	if org.SeatLimit > 0 && seatCount >= org.SeatLimit {
+		return nil, fmt.Errorf("%w: %d/%d", ErrSeatLimit, seatCount, org.SeatLimit)
 	}
 
 	userID := "usr-" + shortID(8)
@@ -237,7 +260,9 @@ func (s *Store) Authenticate(ctx context.Context, email, password string) (*User
 		return nil, nil, ErrForbidden
 	}
 	var org Org
-	if err := s.pool.QueryRow(ctx, `SELECT id, name, slug FROM orgs WHERE id=$1`, u.OrgID).Scan(&org.ID, &org.Name, &org.Slug); err != nil {
+	if err := s.pool.QueryRow(ctx, `
+		SELECT id, name, slug, COALESCE(seat_limit,25), COALESCE(store_key, id)
+		FROM orgs WHERE id=$1`, u.OrgID).Scan(&org.ID, &org.Name, &org.Slug, &org.SeatLimit, &org.StoreKey); err != nil {
 		return nil, nil, err
 	}
 	return u, &org, nil
@@ -286,6 +311,18 @@ func (s *Store) ListUsers(ctx context.Context, orgID string) ([]User, error) {
 		out = append(out, u)
 	}
 	return out, rows.Err()
+}
+
+// SeatUsage returns how many seats an org uses vs its limit (+ store_key for graph dir).
+func (s *Store) SeatUsage(ctx context.Context, orgID string) (used, limit int, storeKey string, err error) {
+	err = s.pool.QueryRow(ctx, `
+		SELECT COALESCE(o.seat_limit,25), COALESCE(o.store_key, o.id),
+		       (SELECT COUNT(*) FROM users u WHERE u.org_id=o.id)
+		FROM orgs o WHERE o.id=$1`, orgID).Scan(&limit, &storeKey, &used)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, 0, "", ErrNotFound
+	}
+	return used, limit, storeKey, err
 }
 
 func (s *Store) CreateInvite(ctx context.Context, orgID, role, createdBy string, maxUses int) (*Invite, error) {
@@ -402,6 +439,7 @@ func slugify(s string) string {
 const fallbackSQL = `
 CREATE TABLE IF NOT EXISTS orgs (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, slug TEXT NOT NULL UNIQUE,
+  seat_limit INT NOT NULL DEFAULT 25, store_key TEXT, status TEXT NOT NULL DEFAULT 'active',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS users (

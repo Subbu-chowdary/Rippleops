@@ -118,6 +118,9 @@ func main() {
 		}
 		httpReq.Header.Set("Content-Type", "application/json")
 		httpReq.Header.Set(authz.HeaderServiceToken, serviceToken)
+		if org := r.Header.Get(authz.HeaderOrgID); org != "" {
+			httpReq.Header.Set(authz.HeaderOrgID, org)
+		}
 		resp, err := client.Do(httpReq)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)

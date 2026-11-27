@@ -84,6 +84,9 @@ func main() {
 	mux.Handle("/v1/voice/", proxy(voiceURL, "/v1/voice", "/v1"))
 	mux.Handle("/v1/actions/", proxy(actionsURL, "/v1/actions", "/v1"))
 	mux.Handle("/v1/workers/", proxy(ingestURL, "/v1/workers", "/v1"))
+	mux.Handle("/v1/connectors", proxy(ingestURL, "", ""))
+	mux.Handle("/v1/connectors/", proxy(ingestURL, "", ""))
+	mux.Handle("/v1/mcp/", proxy(ingestURL, "/v1/mcp", "/v1/mcp"))
 	mux.Handle("/v1/live/", proxy(voiceURL, "", ""))
 	mux.Handle("POST /v1/turn", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, voiceURL+"/v1/turn")
@@ -120,8 +123,27 @@ func main() {
 	mux.Handle("POST /api/turn", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, voiceURL+"/v1/turn")
 	}))
+	mux.Handle("POST /api/llm/intent", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, voiceURL+"/v1/llm/intent")
+	}))
+	mux.Handle("POST /api/llm/speak", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, voiceURL+"/v1/llm/speak")
+	}))
+	mux.Handle("POST /api/llm/slots", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, voiceURL+"/v1/llm/slots")
+	}))
+	mux.Handle("/v1/llm/", proxy(voiceURL, "", ""))
 	mux.Handle("GET /api/live/status", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, voiceURL+"/v1/live/status")
+	}))
+	mux.Handle("GET /api/connectors", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, ingestURL+"/v1/connectors")
+	}))
+	mux.Handle("POST /api/connectors", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, ingestURL+"/v1/connectors")
+	}))
+	mux.Handle("POST /api/connectors/documents", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, ingestURL+"/v1/connectors/documents")
 	}))
 
 	handler := authz.RequireAPIKeyOrJWT(apiKey, jwtSecret)(authz.CORS(corsOrigins)(mux))
@@ -157,6 +179,7 @@ func proxy(target, strip, add string) http.Handler {
 	p.Director = func(r *http.Request) {
 		original(r)
 		r.Host = u.Host
+		injectOrgHeader(r)
 		if strip != "" && strings.HasPrefix(r.URL.Path, strip) {
 			r.URL.Path = strings.TrimPrefix(r.URL.Path, strip)
 			if r.URL.Path == "" {
@@ -173,6 +196,15 @@ func proxy(target, strip, add string) http.Handler {
 	return p
 }
 
+func injectOrgHeader(r *http.Request) {
+	if r.Header.Get(authz.HeaderOrgID) != "" {
+		return
+	}
+	if c, ok := authz.ClaimsFromContext(r.Context()); ok && c.OrgID != "" {
+		r.Header.Set(authz.HeaderOrgID, c.OrgID)
+	}
+}
+
 func forward(w http.ResponseWriter, r *http.Request, target string) {
 	req, err := http.NewRequestWithContext(r.Context(), r.Method, target, r.Body)
 	if err != nil {
@@ -180,6 +212,11 @@ func forward(w http.ResponseWriter, r *http.Request, target string) {
 		return
 	}
 	req.Header = r.Header.Clone()
+	injectOrgHeader(req)
+	// Prefer claims org over any client-supplied spoof when JWT present.
+	if c, ok := authz.ClaimsFromContext(r.Context()); ok && c.OrgID != "" {
+		req.Header.Set(authz.HeaderOrgID, c.OrgID)
+	}
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		http.Error(w, "bad gateway", http.StatusBadGateway)

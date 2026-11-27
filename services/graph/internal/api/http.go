@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/rippleops/rippleops/packages/go/authz"
@@ -13,9 +14,11 @@ import (
 	"go.opentelemetry.io/otel"
 )
 
-// Server is the graph microservice HTTP API (single writer for the store).
+// Server is the graph microservice HTTP API (single writer per tenant store).
 type Server struct {
-	Store        graph.Store
+	Store        graph.Store         // optional single-store mode (tests)
+	Tenants      *graph.TenantStores // distributive multi-tenant mode
+	DefaultOrg   string              // fallback when header missing (dev/service)
 	Log          *slog.Logger
 	ServiceToken string // required for mutations (WO, seed, ingest, fixes)
 }
@@ -36,22 +39,61 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
+func (s *Server) storeFor(r *http.Request) (graph.Store, string, error) {
+	orgID := strings.TrimSpace(r.Header.Get(authz.HeaderOrgID))
+	if orgID == "" {
+		if c, ok := authz.ClaimsFromContext(r.Context()); ok && c.OrgID != "" {
+			orgID = c.OrgID
+		}
+	}
+	if orgID == "" {
+		orgID = s.DefaultOrg
+	}
+	if s.Tenants != nil {
+		st, err := s.Tenants.ForOrg(r.Context(), orgID)
+		return st, orgID, err
+	}
+	if s.Store == nil {
+		return nil, orgID, errNoStore
+	}
+	return s.Store, orgID, nil
+}
+
+var errNoStore = errString("graph store not configured")
+
+type errString string
+
+func (e errString) Error() string { return string(e) }
+
 func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{
+	body := map[string]any{
 		"status":  "ok",
 		"service": "graph",
-		"backend": s.Store.Backend(),
-	})
+		"mode":    "single",
+	}
+	if s.Tenants != nil {
+		body["mode"] = "multi_tenant"
+		body["tenants"] = s.Tenants.Stats()
+	} else if s.Store != nil {
+		body["backend"] = s.Store.Backend()
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 func (s *Server) schema(w http.ResponseWriter, r *http.Request) {
 	ctx, span := otel.Tracer("graph").Start(r.Context(), "api.schema")
 	defer span.End()
-	sum, err := s.Store.Schema(ctx)
+	store, orgID, err := s.storeFor(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	sum, err := store.Schema(ctx)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	sum.OrgID = orgID
 	writeJSON(w, http.StatusOK, sum)
 }
 
@@ -59,30 +101,41 @@ func (s *Server) seed(w http.ResponseWriter, r *http.Request) {
 	ctx, span := otel.Tracer("graph").Start(r.Context(), "api.seed")
 	defer span.End()
 	log := logging.WithTrace(ctx, s.Log)
-	if err := s.Store.SeedDemo(ctx); err != nil {
-		log.Error("seed failed", "error", err)
+	store, orgID, err := s.storeFor(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := store.SeedDemo(ctx); err != nil {
+		log.Error("seed failed", "error", err, "org_id", orgID)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	sum, _ := s.Store.Schema(ctx)
-	log.Info("demo graph seeded", "backend", sum.Backend, "chunks", sum.ChunkCount)
+	sum, _ := store.Schema(ctx)
+	sum.OrgID = orgID
+	log.Info("demo graph seeded", "backend", sum.Backend, "chunks", sum.ChunkCount, "org_id", orgID)
 	writeJSON(w, http.StatusOK, sum)
 }
 
 func (s *Server) ingestBatch(w http.ResponseWriter, r *http.Request) {
 	ctx, span := otel.Tracer("graph").Start(r.Context(), "api.ingestBatch")
 	defer span.End()
+	store, orgID, err := s.storeFor(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	var batch graph.IngestBatch
 	if err := json.NewDecoder(r.Body).Decode(&batch); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if err := s.Store.UpsertBatch(ctx, batch); err != nil {
-		logging.WithTrace(ctx, s.Log).Error("ingest batch failed", "error", err, "chunks", len(batch.Chunks), "entities", len(batch.Entities), "edges", len(batch.Edges))
+	if err := store.UpsertBatch(ctx, batch); err != nil {
+		logging.WithTrace(ctx, s.Log).Error("ingest batch failed", "error", err, "org_id", orgID, "chunks", len(batch.Chunks), "entities", len(batch.Entities), "edges", len(batch.Edges))
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "org_id": orgID})
 }
 
 type searchReq struct {
@@ -97,6 +150,11 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 	defer span.End()
 	log := logging.WithTrace(ctx, s.Log)
 
+	store, orgID, err := s.storeFor(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	var req searchReq
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -105,22 +163,27 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 	if req.TopK == 0 {
 		req.TopK = 5
 	}
-	bundle, err := s.Store.HybridSearch(ctx, req.Query, req.Embedding, req.TopK)
+	bundle, err := store.HybridSearch(ctx, req.Query, req.Embedding, req.TopK)
 	if err != nil {
-		log.Error("search failed", "error", err)
+		log.Error("search failed", "error", err, "org_id", orgID)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	bundle.LatencyMS = time.Since(start).Milliseconds()
-	log.Info("search ok", "query", req.Query, "chunks", len(bundle.Chunks), "latency_ms", bundle.LatencyMS)
+	log.Info("search ok", "query", req.Query, "chunks", len(bundle.Chunks), "latency_ms", bundle.LatencyMS, "org_id", orgID)
 	writeJSON(w, http.StatusOK, bundle)
 }
 
 func (s *Server) inventory(w http.ResponseWriter, r *http.Request) {
 	ctx, span := otel.Tracer("graph").Start(r.Context(), "api.inventory")
 	defer span.End()
+	store, _, err := s.storeFor(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	code := r.PathValue("partCode")
-	hit, err := s.Store.CheckInventory(ctx, code)
+	hit, err := store.CheckInventory(ctx, code)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
@@ -131,23 +194,33 @@ func (s *Server) inventory(w http.ResponseWriter, r *http.Request) {
 func (s *Server) createWO(w http.ResponseWriter, r *http.Request) {
 	ctx, span := otel.Tracer("graph").Start(r.Context(), "api.createWO")
 	defer span.End()
+	store, orgID, err := s.storeFor(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	var wo graph.WorkOrder
 	if err := json.NewDecoder(r.Body).Decode(&wo); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	out, err := s.Store.CreateWorkOrder(ctx, wo)
+	out, err := store.CreateWorkOrder(ctx, wo)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	logging.WithTrace(ctx, s.Log).Info("work order written to graph", "id", out.ID)
+	logging.WithTrace(ctx, s.Log).Info("work order written to graph", "id", out.ID, "org_id", orgID)
 	writeJSON(w, http.StatusCreated, out)
 }
 
 func (s *Server) captureFix(w http.ResponseWriter, r *http.Request) {
 	ctx, span := otel.Tracer("graph").Start(r.Context(), "api.captureFix")
 	defer span.End()
+	store, _, err := s.storeFor(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	var body struct {
 		MachineCode string `json:"machine_code"`
 		FaultName   string `json:"fault_name"`
@@ -158,7 +231,7 @@ func (s *Server) captureFix(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	n, err := s.Store.CaptureFix(ctx, body.MachineCode, body.FaultName, body.Description, body.Technician)
+	n, err := store.CaptureFix(ctx, body.MachineCode, body.FaultName, body.Description, body.Technician)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -169,6 +242,11 @@ func (s *Server) captureFix(w http.ResponseWriter, r *http.Request) {
 func (s *Server) lineage(w http.ResponseWriter, r *http.Request) {
 	ctx, span := otel.Tracer("graph").Start(r.Context(), "api.lineage")
 	defer span.End()
+	store, _, err := s.storeFor(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	q := r.URL.Query()
 	seed := q.Get("seed")
 	if seed == "" {
@@ -187,7 +265,7 @@ func (s *Server) lineage(w http.ResponseWriter, r *http.Request) {
 			hops = parsed
 		}
 	}
-	bundle, err := s.Store.Lineage(ctx, seed, dir, hops)
+	bundle, err := store.Lineage(ctx, seed, dir, hops)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

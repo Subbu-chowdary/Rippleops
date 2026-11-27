@@ -81,11 +81,58 @@ services/gateway         API gateway (:8080)
 services/graph           Knowledge graph (:8081)
 services/actions         Propose / confirm WO (:8082)
 services/voice           Voice agent turns (:8083)
-services/ingest          Corpus workers (:8084)
+services/ingest          Corpus + connector ingest (:8084)
+services/mcp             MCP server — connect apps & ingest data (:8086 / stdio)
+packages/rust/rippleops-fast  Rust fast-path — hash embed + hybrid rank (:8087)
 packages/go              Shared logging / OTel
-data/corpus              Enterprise sample sources
+data/corpus              Enterprise sample sources (+ connectors/)
+data/connectors          MCP / app connector registry
 dev.sh / prod.sh         Root start scripts
 scripts/                 build, stop, restart, status, workers
+```
+
+## MCP — connect apps & ingest data
+
+Use the RippleOps MCP server so Cursor / Claude / automation can register apps (Jira, Slack, CMMS, …) and push documents into the graph:
+
+```bash
+# stdio (Cursor) — see services/mcp/README.md and .cursor/mcp.rippleops.json.example
+cd services/mcp && pip install -r requirements.txt && python -m rippleops_mcp
+
+# remote SSE via compose profile
+docker compose --profile mcp up -d mcp
+```
+
+HTTP without an MCP client: `POST /v1/connectors` + `POST /v1/connectors/documents` on ingest (also via gateway `/api/connectors`).
+
+## Rust fast-path
+
+Optional native service for faster mock embeddings, hybrid ranking, and voice intent:
+
+```bash
+make fast                      # cargo run --release → :8087
+export RIPPLEOPS_FAST_URL=http://127.0.0.1:8087
+# or: docker compose --profile fast up -d fast
+```
+
+Ingest `MockEmbedder` uses it automatically when reachable; otherwise falls back to Python.
+
+## Voice LLM micro-APIs (faster Flash calls)
+
+Low-latency Gemini Flash helpers used by the voice agent (gateway aliases under `/api/llm/*`):
+
+| API | Purpose |
+|---|---|
+| `POST /v1/llm/intent` | Classify intent — rules → Rust fast → Flash only if ambiguous |
+| `POST /v1/llm/speak` | Polish spoken answer from evidence (≤96 tokens, cached) |
+| `POST /v1/llm/slots` | Extract machine/part/assignee slots |
+
+```bash
+export GEMINI_API_KEY=...
+export RIPPLEOPS_VOICE_LLM=on
+export RIPPLEOPS_FAST_URL=http://127.0.0.1:8087   # optional pre-filter
+curl -s localhost:8083/v1/llm/intent -H 'content-type: application/json' \
+  -d '{"text":"seal stock unda?","language":"te-IN"}'
 ```
 
 ## Demo use cases

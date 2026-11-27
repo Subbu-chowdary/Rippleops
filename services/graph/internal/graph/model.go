@@ -70,6 +70,7 @@ type IngestBatch struct {
 type SchemaSummary struct {
 	Backend    string         `json:"backend"`
 	StorePath  string         `json:"store_path"`
+	OrgID      string         `json:"org_id,omitempty"`
 	NodeCounts map[string]int `json:"node_counts"`
 	EdgeCounts map[string]int `json:"edge_counts"`
 	ChunkCount int            `json:"chunk_count"`

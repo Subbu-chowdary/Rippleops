@@ -88,6 +88,11 @@ services:
       GRAPH_SERVICE_URL: http://graph:8081
       ACTIONS_SERVICE_URL: http://actions:8082
       RIPPLEOPS_SERVICE_TOKEN: ${RIPPLEOPS_SERVICE_TOKEN:-rippleops-svc-dev}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_VOICE_LLM_MODEL: ${GEMINI_VOICE_LLM_MODEL:-gemini-2.0-flash}
+      RIPPLEOPS_VOICE_LLM: ${RIPPLEOPS_VOICE_LLM:-on}
+      RIPPLEOPS_VOICE_LLM_SPEAK: ${RIPPLEOPS_VOICE_LLM_SPEAK:-on}
+      RIPPLEOPS_FAST_URL: ${RIPPLEOPS_FAST_URL:-}
     expose:
       - "8083"
     depends_on:
@@ -123,10 +128,13 @@ services:
       GRAPH_SERVICE_URL: http://graph:8081
       AUTH_SERVICE_URL: http://auth:8085
       RIPPLEOPS_CORPUS_PATH: /data/corpus
+      RIPPLEOPS_CONNECTORS_PATH: /data/connectors
       RIPPLEOPS_SERVICE_TOKEN: ${RIPPLEOPS_SERVICE_TOKEN:-rippleops-svc-dev}
+      RIPPLEOPS_FAST_URL: ${RIPPLEOPS_FAST_URL:-}
       TEMPORAL_HOST: temporal:7233
     volumes:
-      - ./data/corpus:/data/corpus:ro
+      - ./data/corpus:/data/corpus
+      - ./data/connectors:/data/connectors
     expose:
       - "8084"
     depends_on:
@@ -153,6 +161,43 @@ services:
     depends_on:
       - ingest
       - temporal
+
+  mcp:
+    build:
+      context: ./services/mcp
+      dockerfile: Dockerfile
+    environment:
+      MCP_MODE: sse
+      MCP_HTTP_HOST: 0.0.0.0
+      MCP_HTTP_PORT: "8086"
+      GRAPH_SERVICE_URL: http://graph:8081
+      INGEST_SERVICE_URL: http://ingest:8084
+      RIPPLEOPS_SERVICE_TOKEN: ${RIPPLEOPS_SERVICE_TOKEN:-rippleops-svc-dev}
+      RIPPLEOPS_API_KEY: ${RIPPLEOPS_API_KEY:-rippleops-dev-key}
+      RIPPLEOPS_CONNECTORS_PATH: /data/connectors
+      RIPPLEOPS_CORPUS_PATH: /data/corpus
+    volumes:
+      - ./data/connectors:/data/connectors
+      - ./data/corpus:/data/corpus
+    expose:
+      - "8086"
+    ports:
+      - "8086:8086"
+    depends_on:
+      - ingest
+      - graph
+    profiles: ["mcp"]
+
+  fast:
+    build:
+      context: ./packages/rust/rippleops-fast
+      dockerfile: Dockerfile
+    environment:
+      FAST_HTTP_ADDR: 0.0.0.0:8087
+      RIPPLEOPS_EMBEDDING_DIMS: "768"
+    ports:
+      - "8087:8087"
+    profiles: ["fast"]
 
   gateway:
     build:
