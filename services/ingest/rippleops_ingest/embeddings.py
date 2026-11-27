@@ -1,0 +1,169 @@
+"""Gemini Embedding client with deterministic mock fallback for tests/offline."""
+
+from __future__ import annotations
+
+import hashlib
+import math
+import os
+from typing import Protocol
+
+import httpx
+
+from rippleops_ingest.logging_setup import get_logger
+
+log = get_logger("ingest.embeddings")
+
+
+class Embedder(Protocol):
+    def embed_documents(self, texts: list[str]) -> list[list[float]]: ...
+
+    @property
+    def model(self) -> str: ...
+
+    @property
+    def dimensions(self) -> int: ...
+
+
+def embedding_dims() -> int:
+    return int(os.getenv("RIPPLEOPS_EMBEDDING_DIMS", "768"))
+
+
+def make_embedder() -> Embedder:
+    mode = os.getenv("RIPPLEOPS_EMBEDDING_MODE", "auto").lower()
+    api_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if mode == "mock" or (mode == "auto" and not api_key):
+        log.info("embedder_mock", dims=embedding_dims())
+        return MockEmbedder(dimensions=embedding_dims())
+    log.info("embedder_gemini", model=os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001"))
+    return GeminiEmbedder(
+        api_key=api_key,
+        model=os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001"),
+        dimensions=embedding_dims(),
+    )
+
+
+class MockEmbedder:
+    """Stable hash embedding so hybrid search works offline/tests."""
+
+    def __init__(self, dimensions: int = 768) -> None:
+        self._dims = dimensions
+        self._model = "mock-hash-v1"
+
+    @property
+    def model(self) -> str:
+        return self._model
+
+    @property
+    def dimensions(self) -> int:
+        return self._dims
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [_hash_embed(t, self._dims) for t in texts]
+
+
+class GeminiEmbedder:
+    def __init__(self, api_key: str, model: str, dimensions: int = 768) -> None:
+        self._api_key = api_key
+        self._model = model
+        self._dims = dimensions
+        self._base = os.getenv(
+            "GEMINI_API_BASE",
+            "https://generativelanguage.googleapis.com/v1beta",
+        )
+
+    @property
+    def model(self) -> str:
+        return self._model
+
+    @property
+    def dimensions(self) -> int:
+        return self._dims
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        out: list[list[float]] = []
+        # Batch small groups to stay within request limits
+        batch_size = int(os.getenv("RIPPLEOPS_EMBED_BATCH", "16"))
+        for i in range(0, len(texts), batch_size):
+            batch = texts[i : i + batch_size]
+            out.extend(self._embed_batch(batch))
+        return out
+
+    def _embed_batch(self, texts: list[str]) -> list[list[float]]:
+        url = f"{self._base}/models/{self._model}:batchEmbedContents"
+        # Prefer batchEmbedContents; fall back to per-item embedContent
+        requests = []
+        for t in texts:
+            req: dict = {
+                "model": f"models/{self._model}",
+                "content": {"parts": [{"text": t}]},
+                "taskType": "RETRIEVAL_DOCUMENT",
+            }
+            if self._dims:
+                req["outputDimensionality"] = self._dims
+            requests.append(req)
+        payload = {"requests": requests}
+        try:
+            r = httpx.post(
+                url,
+                params={"key": self._api_key},
+                json=payload,
+                timeout=60.0,
+            )
+            if r.status_code >= 400:
+                log.warning("gemini_batch_failed_fallback_single", status=r.status_code, body=r.text[:200])
+                return [self._embed_one(t) for t in texts]
+            data = r.json()
+            embeddings = data.get("embeddings") or []
+            vectors: list[list[float]] = []
+            for emb in embeddings:
+                values = emb.get("values") or emb.get("value") or []
+                vectors.append(_fit_dims([float(x) for x in values], self._dims))
+            if len(vectors) != len(texts):
+                log.warning("gemini_batch_size_mismatch", got=len(vectors), want=len(texts))
+                return [self._embed_one(t) for t in texts]
+            return vectors
+        except Exception as e:  # noqa: BLE001
+            log.exception("gemini_embed_error", error=str(e))
+            return [self._embed_one(t) for t in texts]
+
+    def _embed_one(self, text: str) -> list[float]:
+        url = f"{self._base}/models/{self._model}:embedContent"
+        body: dict = {
+            "model": f"models/{self._model}",
+            "content": {"parts": [{"text": text}]},
+            "taskType": "RETRIEVAL_DOCUMENT",
+        }
+        if self._dims:
+            body["outputDimensionality"] = self._dims
+        r = httpx.post(url, params={"key": self._api_key}, json=body, timeout=60.0)
+        r.raise_for_status()
+        data = r.json()
+        values = (data.get("embedding") or {}).get("values") or []
+        return _fit_dims([float(x) for x in values], self._dims)
+
+
+def _fit_dims(vec: list[float], dims: int) -> list[float]:
+    if len(vec) == dims:
+        return _l2_normalize(vec)
+    if len(vec) > dims:
+        return _l2_normalize(vec[:dims])
+    return _l2_normalize(vec + [0.0] * (dims - len(vec)))
+
+
+def _hash_embed(text: str, dims: int) -> list[float]:
+    vec = [0.0] * dims
+    tokens = text.lower().split()
+    if not tokens:
+        tokens = ["empty"]
+    for tok in tokens:
+        digest = hashlib.sha256(tok.encode("utf-8")).digest()
+        for i in range(0, len(digest) - 1, 2):
+            idx = digest[i] % dims
+            sign = 1.0 if digest[i + 1] % 2 == 0 else -1.0
+            vec[idx] += sign
+    return _l2_normalize(vec)
+
+
+def _l2_normalize(vec: list[float]) -> list[float]:
+    norm = math.sqrt(sum(x * x for x in vec)) or 1.0
+    return [x / norm for x in vec]
