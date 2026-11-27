@@ -2,5 +2,13 @@
   "schema_version": 1,
   "metric": "citation_correctness",
   "targets": { "accuracy": 0.95 },
+  "cases": [
+    {
+      "id": "cite-sop-step4",
+      "query": "SOP discharge valve seal replace",
+      "expect_doc_id_prefix": "doc-",
+      "spoken_must_include_evidence": true
+    }
+  ],
   "results": []
 }

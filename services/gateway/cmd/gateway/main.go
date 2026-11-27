@@ -16,6 +16,7 @@ import (
 
 	"github.com/rippleops/rippleops/packages/go/authz"
 	"github.com/rippleops/rippleops/packages/go/logging"
+	"github.com/rippleops/rippleops/packages/go/otelx"
 )
 
 func main() {
@@ -36,6 +37,18 @@ func main() {
 	slog.SetDefault(log)
 	if apiKey == "" {
 		log.Warn("RIPPLEOPS_API_KEY empty — gateway will reject non-health requests")
+	}
+
+	otelCtx, otelStop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer otelStop()
+	if shutdown, err := otelx.Setup(otelCtx, env("OTEL_SERVICE_NAME", "gateway")); err != nil {
+		log.Warn("otel setup failed", "error", err)
+	} else {
+		defer func() {
+			c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = shutdown(c)
+		}()
 	}
 
 	mux := http.NewServeMux()
@@ -61,6 +74,7 @@ func main() {
 	mux.Handle("/v1/graph/", proxy(graphURL, "/v1/graph", ""))
 	mux.Handle("/v1/search", proxy(graphURL, "", ""))
 	mux.Handle("/v1/schema", proxy(graphURL, "", ""))
+	mux.Handle("/v1/lineage", proxy(graphURL, "", ""))
 	mux.Handle("/v1/seed", proxy(graphURL, "", ""))
 	mux.Handle("/v1/ingest/", proxy(graphURL, "", ""))
 	mux.Handle("/v1/inventory/", proxy(graphURL, "", ""))
@@ -89,6 +103,9 @@ func main() {
 	}))
 	mux.Handle("GET /api/schema", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, graphURL+"/v1/schema")
+	}))
+	mux.Handle("GET /api/lineage", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, graphURL+"/v1/lineage?"+r.URL.RawQuery)
 	}))
 	mux.Handle("GET /api/inventory/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		code := strings.TrimPrefix(r.URL.Path, "/api/inventory/")

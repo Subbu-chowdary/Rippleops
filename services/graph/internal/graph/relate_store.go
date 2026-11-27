@@ -127,25 +127,34 @@ func (s *RelateStore) UpsertBatch(ctx context.Context, batch IngestBatch) error 
 		attribute.Int("edges", len(batch.Edges)),
 	)
 
-	for _, n := range append(append([]Node{}, batch.Documents...), batch.Entities...) {
-		if err := s.upsertNode(n); err != nil {
-			return err
+	// Single connection + mutex hold so a batch is not interleaved with other writers.
+	return s.withConn(func(conn *relate.Connection) error {
+		for _, n := range append(append([]Node{}, batch.Documents...), batch.Entities...) {
+			if err := s.upsertNodeConn(conn, n); err != nil {
+				return err
+			}
 		}
-	}
-	for _, c := range batch.Chunks {
-		if err := s.upsertChunk(c); err != nil {
-			return err
+		for _, c := range batch.Chunks {
+			if err := s.upsertChunkConn(conn, c); err != nil {
+				return err
+			}
 		}
-	}
-	for _, e := range batch.Edges {
-		if err := s.upsertEdge(e); err != nil {
-			return err
+		for _, e := range batch.Edges {
+			if err := s.upsertEdgeConn(conn, e); err != nil {
+				return err
+			}
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
 func (s *RelateStore) upsertNode(n Node) error {
+	return s.withConn(func(conn *relate.Connection) error {
+		return s.upsertNodeConn(conn, n)
+	})
+}
+
+func (s *RelateStore) upsertNodeConn(conn *relate.Connection, n Node) error {
 	label := "Entity"
 	if len(n.Labels) > 0 {
 		label = n.Labels[0]
@@ -177,11 +186,17 @@ func (s *RelateStore) upsertNode(n Node) error {
 	default:
 		cypher = fmt.Sprintf(`MERGE (n:%s {id: $id}) SET n += $props RETURN n.id`, label)
 	}
-	_, err := s.query(cypher, params)
+	_, err := conn.QueryParams(cypher, params)
 	return err
 }
 
 func (s *RelateStore) upsertChunk(c ChunkEvidence) error {
+	return s.withConn(func(conn *relate.Connection) error {
+		return s.upsertChunkConn(conn, c)
+	})
+}
+
+func (s *RelateStore) upsertChunkConn(conn *relate.Connection, c ChunkEvidence) error {
 	params := map[string]any{
 		"id": c.ID, "text": c.Text, "language": c.Language, "page": c.Page, "doc_id": c.DocID,
 	}
@@ -190,7 +205,6 @@ MERGE (c:Chunk {id: $id})
 SET c.text = $text, c.language = $language, c.page = $page, c.doc_id = $doc_id
 `
 	if len(c.Embedding) > 0 {
-		// store as typed vector — dimensions must match index (32)
 		emb := make([]any, len(c.Embedding))
 		for i, v := range c.Embedding {
 			emb[i] = float64(v)
@@ -200,17 +214,17 @@ SET c.text = $text, c.language = $language, c.page = $page, c.doc_id = $doc_id
 		cypher += `, c.embedding = vector($emb, $dims, FLOAT32)`
 	}
 	cypher += ` RETURN c.id`
-	if _, err := s.query(cypher, params); err != nil {
+	if _, err := conn.QueryParams(cypher, params); err != nil {
 		return err
 	}
 	if c.DocID != "" {
-		_, _ = s.query(`
+		_, _ = conn.QueryParams(`
 MERGE (d:Document {id: $doc})
 MERGE (c:Chunk {id: $cid})
 MERGE (c)-[:FROM]->(d)`, map[string]any{"doc": c.DocID, "cid": c.ID})
 	}
 	for _, m := range c.Mentions {
-		_, _ = s.query(`
+		_, _ = conn.QueryParams(`
 MERGE (c:Chunk {id: $cid})
 MERGE (e {id: $mid})
 MERGE (c)-[:MENTIONS]->(e)`, map[string]any{"cid": c.ID, "mid": m})
@@ -219,6 +233,12 @@ MERGE (c)-[:MENTIONS]->(e)`, map[string]any{"cid": c.ID, "mid": m})
 }
 
 func (s *RelateStore) upsertEdge(e Edge) error {
+	return s.withConn(func(conn *relate.Connection) error {
+		return s.upsertEdgeConn(conn, e)
+	})
+}
+
+func (s *RelateStore) upsertEdgeConn(conn *relate.Connection, e Edge) error {
 	props := e.Properties
 	if props == nil {
 		props = map[string]any{}
@@ -229,7 +249,7 @@ MERGE (b {id: $to})
 MERGE (a)-[r:%s]->(b)
 SET r += $props
 RETURN type(r)`, sanitizeRel(e.Type))
-	_, err := s.query(cypher, map[string]any{"from": e.From, "to": e.To, "props": props})
+	_, err := conn.QueryParams(cypher, map[string]any{"from": e.From, "to": e.To, "props": props})
 	return err
 }
 
@@ -269,14 +289,16 @@ ORDER BY score DESC`, map[string]any{"q": emb, "k": topK})
 	}
 
 	if len(bundle.Chunks) == 0 {
-		// keyword / fulltext fallback
+		// Keyword fallback: match query tokens only (no hardcoded plant-term OR bias).
+		tokens := keywordTokens(query)
+		if len(tokens) == 0 {
+			tokens = []string{strings.ToLower(strings.TrimSpace(query))}
+		}
 		res, err := s.query(`
 MATCH (c:Chunk)
-WHERE toLower(c.text) CONTAINS toLower($q)
-   OR toLower(c.text) CONTAINS 'pressure'
-   OR toLower(c.text) CONTAINS 'seal'
+WHERE any(t IN $tokens WHERE t <> '' AND toLower(c.text) CONTAINS t)
 RETURN c.id, c.text, c.page, c.doc_id, c.language
-LIMIT $k`, map[string]any{"q": query, "k": topK})
+LIMIT $k`, map[string]any{"tokens": tokens, "k": topK})
 		if err != nil {
 			return bundle, err
 		}
@@ -357,33 +379,42 @@ RETURN p.code, r.qty, b.code LIMIT 1`, map[string]any{"code": partCode})
 }
 
 func (s *RelateStore) CreateWorkOrder(ctx context.Context, wo WorkOrder) (WorkOrder, error) {
-	if wo.IdempotencyKey != "" {
-		res, err := s.query(`MATCH (w:WorkOrder {idempotency_key: $k}) RETURN w.id`, map[string]any{"k": wo.IdempotencyKey})
-		if err == nil && len(res.Rows) > 0 {
-			wo.ID = asString(res.Rows[0][0])
-			return wo, nil
-		}
+	if wo.IdempotencyKey == "" {
+		wo.IdempotencyKey = fmt.Sprintf("auto-%d", time.Now().UnixNano())
 	}
 	if wo.ID == "" {
-		wo.ID = fmt.Sprintf("WO-%d", time.Now().Unix()%100000)
+		wo.ID = fmt.Sprintf("WO-%d", time.Now().UnixNano()%100000000)
 	}
-	_, err := s.query(`
-MERGE (w:WorkOrder {id: $id})
-SET w.machine_code = $machine, w.assignee = $assignee, w.due = $due,
-    w.description = $desc, w.idempotency_key = $idem
+	at := time.Now().UTC().Format(time.RFC3339)
+	// MERGE on idempotency_key closes the check-then-act race under concurrent confirms.
+	res, err := s.query(`
+MERGE (w:WorkOrder {idempotency_key: $idem})
+ON CREATE SET w.id = $id, w.machine_code = $machine, w.assignee = $assignee, w.due = $due,
+    w.description = $desc, w.created_at = $at
+ON MATCH SET w.touched_at = $at
 WITH w
 OPTIONAL MATCH (m:Machine {code: $machine})
 FOREACH (_ IN CASE WHEN m IS NULL THEN [] ELSE [1] END | MERGE (w)-[:FOR]->(m))
 WITH w
 OPTIONAL MATCH (p:Person {name: $assignee})
 FOREACH (_ IN CASE WHEN p IS NULL THEN [] ELSE [1] END | MERGE (w)-[:ASSIGNED_TO]->(p))
-CREATE (ae:ActionEvent {id: $ae, action: 'create_work_order', ref: $id, at: $at})
+WITH w
+OPTIONAL MATCH (aeExist:ActionEvent {ref: w.id})
+FOREACH (_ IN CASE WHEN aeExist IS NULL THEN [1] ELSE [] END |
+  CREATE (:ActionEvent {id: $ae, action: 'create_work_order', ref: w.id, at: $at})
+)
 RETURN w.id`, map[string]any{
 		"id": wo.ID, "machine": wo.MachineCode, "assignee": wo.Assignee, "due": wo.Due,
 		"desc": wo.Description, "idem": wo.IdempotencyKey,
-		"ae": "ae-" + wo.ID, "at": time.Now().UTC().Format(time.RFC3339),
+		"ae": "ae-" + wo.ID, "at": at,
 	})
-	return wo, err
+	if err != nil {
+		return wo, err
+	}
+	if len(res.Rows) > 0 {
+		wo.ID = asString(res.Rows[0][0])
+	}
+	return wo, nil
 }
 
 func (s *RelateStore) CaptureFix(ctx context.Context, machineCode, faultName, description, technician string) (Node, error) {
@@ -485,4 +516,127 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n] + "…"
+}
+
+func keywordTokens(query string) []string {
+	raw := strings.Fields(strings.ToLower(query))
+	out := make([]string, 0, len(raw))
+	seen := map[string]bool{}
+	for _, t := range raw {
+		t = strings.Trim(t, ".,!?;:\"'`()[]{}")
+		if len(t) < 2 || seen[t] {
+			continue
+		}
+		seen[t] = true
+		out = append(out, t)
+	}
+	return out
+}
+
+func (s *RelateStore) Lineage(ctx context.Context, seed, direction string, hops int) (LineageBundle, error) {
+	_, span := otel.Tracer("graph").Start(ctx, "relate.Lineage")
+	defer span.End()
+	if hops <= 0 {
+		hops = 2
+	}
+	if hops > 4 {
+		hops = 4
+	}
+	dir := strings.ToLower(direction)
+	if dir == "" {
+		dir = "both"
+	}
+	bundle := LineageBundle{Seed: seed, Direction: dir, Hops: hops}
+
+	// Portable expand: fetch neighborhood iteratively via id/code match.
+	frontier := []string{seed}
+	seenN := map[string]bool{}
+	seenE := map[string]bool{}
+	for depth := 0; depth < hops; depth++ {
+		next := []string{}
+		for _, id := range frontier {
+			res, err := s.query(`
+MATCH (a) WHERE a.id = $id OR a.code = $id
+OPTIONAL MATCH (a)-[r]->(b)
+OPTIONAL MATCH (c)-[r2]->(a)
+RETURN a.id, labels(a), a.code, a.name,
+       type(r), b.id, labels(b), b.code, b.name,
+       type(r2), c.id, labels(c), c.code, c.name`, map[string]any{"id": id})
+			if err != nil {
+				return bundle, err
+			}
+			for _, row := range res.Rows {
+				addLineageNode(&bundle, seenN, &next, asString(row[0]), asStringSliceRow(row[1]), asString(row[2]), asString(row[3]))
+				rel := asString(row[4])
+				bid := asString(row[5])
+				if rel != "" && bid != "" && (dir == "down" || dir == "both" || dir == "") {
+					ek := asString(row[0]) + "-" + rel + "-" + bid
+					if !seenE[ek] {
+						seenE[ek] = true
+						bundle.Edges = append(bundle.Edges, Edge{ID: ek, Type: rel, From: asString(row[0]), To: bid})
+					}
+					addLineageNode(&bundle, seenN, &next, bid, asStringSliceRow(row[6]), asString(row[7]), asString(row[8]))
+				}
+				rel2 := asString(row[9])
+				cid := asString(row[10])
+				if rel2 != "" && cid != "" && (dir == "up" || dir == "both" || dir == "") {
+					ek := cid + "-" + rel2 + "-" + asString(row[0])
+					if !seenE[ek] {
+						seenE[ek] = true
+						bundle.Edges = append(bundle.Edges, Edge{ID: ek, Type: rel2, From: cid, To: asString(row[0])})
+					}
+					addLineageNode(&bundle, seenN, &next, cid, asStringSliceRow(row[11]), asString(row[12]), asString(row[13]))
+				}
+			}
+		}
+		frontier = next
+		if len(frontier) == 0 {
+			break
+		}
+	}
+	if len(bundle.Nodes) == 0 {
+		bundle.Nodes = append(bundle.Nodes, Node{ID: seed, Labels: []string{"Entity"}, Properties: map[string]any{"id": seed}})
+	}
+	return bundle, nil
+}
+
+func addLineageNode(bundle *LineageBundle, seen map[string]bool, next *[]string, id string, labels []string, code, name string) {
+	if id == "" || seen[id] {
+		return
+	}
+	seen[id] = true
+	props := map[string]any{"id": id}
+	if code != "" {
+		props["code"] = code
+	}
+	if name != "" {
+		props["name"] = name
+	}
+	if len(labels) == 0 {
+		labels = []string{"Entity"}
+	}
+	bundle.Nodes = append(bundle.Nodes, Node{ID: id, Labels: labels, Properties: props})
+	*next = append(*next, id)
+}
+
+func asStringSliceRow(v any) []string {
+	switch t := v.(type) {
+	case []any:
+		out := make([]string, 0, len(t))
+		for _, x := range t {
+			s := asString(x)
+			if s != "" {
+				out = append(out, s)
+			}
+		}
+		return out
+	case []string:
+		return t
+	default:
+		s := asString(v)
+		if s == "" {
+			return nil
+		}
+		return []string{s}
+	}
 }

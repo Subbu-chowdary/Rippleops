@@ -137,9 +137,8 @@ def run_staged_pipeline(
         "edges": uniq_edges,
     }
 
-    # 5) GRAPH
-    r = httpx.post(f"{api}/v1/ingest/batch", json=payload, headers=headers, timeout=120.0)
-    r.raise_for_status()
+    # 5) GRAPH — chunked batches with retries (all-or-nothing per sub-batch)
+    batches_sent = _post_ingest_chunked(api, payload, headers)
     result = {
         "status": "ok",
         "pipeline": "data→llm→ontology→semantics→graph",
@@ -151,9 +150,65 @@ def run_staged_pipeline(
         "embed_model": embedder.model,
         "llm_modes": llm_modes,
         "ontology_version": ont["ontology_version"],
+        "batches_sent": batches_sent,
     }
     emit("graph", {k: result[k] for k in result if k != "pipeline"})
     return result
+
+
+def _post_ingest_chunked(api: str, payload: dict[str, Any], headers: dict[str, str]) -> int:
+    chunk_size = max(1, int(os.getenv("RIPPLEOPS_INGEST_BATCH_SIZE", "40")))
+    retries = max(1, int(os.getenv("RIPPLEOPS_INGEST_RETRIES", "3")))
+    chunks = payload.get("chunks") or []
+    entities = payload.get("entities") or []
+    documents = payload.get("documents") or []
+    edges = payload.get("edges") or []
+
+    if not chunks:
+        _post_with_retries(
+            f"{api}/v1/ingest/batch",
+            {"documents": documents, "chunks": [], "entities": entities, "edges": edges},
+            headers,
+            retries,
+        )
+        return 1
+
+    sent = 0
+    for i in range(0, len(chunks), chunk_size):
+        part_chunks = chunks[i : i + chunk_size]
+        # First batch carries documents/entities; later batches carry only chunks + related edges.
+        if i == 0:
+            body = {
+                "documents": documents,
+                "chunks": part_chunks,
+                "entities": entities,
+                "edges": edges,
+            }
+        else:
+            ids = {c["id"] for c in part_chunks}
+            body = {
+                "documents": [],
+                "chunks": part_chunks,
+                "entities": [],
+                "edges": [e for e in edges if e.get("from") in ids or e.get("to") in ids],
+            }
+        _post_with_retries(f"{api}/v1/ingest/batch", body, headers, retries)
+        sent += 1
+    return sent
+
+
+def _post_with_retries(url: str, body: dict[str, Any], headers: dict[str, str], retries: int) -> None:
+    last_err: Exception | None = None
+    for attempt in range(1, retries + 1):
+        try:
+            r = httpx.post(url, json=body, headers=headers, timeout=120.0)
+            r.raise_for_status()
+            return
+        except Exception as e:  # noqa: BLE001
+            last_err = e
+            log.warning("ingest_batch_retry", attempt=attempt, retries=retries, error=str(e))
+    assert last_err is not None
+    raise last_err
 
 
 def notify_auth_job(job_id: str, status: str, stage: str, detail: dict[str, Any]) -> None:

@@ -17,6 +17,11 @@ server/dist/
 *.out
 vendor/
 
+# Obsolete monorepo trees (superseded by services/* + apps/web)
+/server/**
+/workers/**
+!/workers/README.md
+
 # Python
 __pycache__/
 *.py[cod]

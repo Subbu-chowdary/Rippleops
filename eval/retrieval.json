@@ -2,5 +2,19 @@
   "schema_version": 1,
   "metric": "hybrid_retrieval",
   "targets": { "recall_at_10": 0.85 },
+  "cases": [
+    {
+      "id": "uc01-pressure",
+      "query": "Line 3 compressor pressure drop last fix",
+      "expect_chunk_contains": ["SEAL-DV-22", "pressure"],
+      "expect_path_contains": ["LINE3-COMP"]
+    },
+    {
+      "id": "uc01-inventory",
+      "query": "seal stock bin",
+      "expect_chunk_contains": ["B-14", "SEAL-DV-22"],
+      "expect_path_contains": []
+    }
+  ],
   "results": []
 }

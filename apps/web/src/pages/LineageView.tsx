@@ -1,8 +1,22 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { PageHeader } from "../components/PageHeader";
 import { Inspector } from "../components/Inspector";
-import { KIND_COLOR, PLANT_NODES, layoutNodes, lineageHops } from "../lib/graphModel";
+import { getLineage } from "../lib/api";
+import {
+  KIND_COLOR,
+  PLANT_NODES,
+  layoutNodes,
+  lineageHops,
+  type GraphEdge,
+  type GraphNode,
+  type NodeKind,
+} from "../lib/graphModel";
+
+function asKind(raw: string | undefined): NodeKind {
+  const k = (raw || "Chunk") as NodeKind;
+  return k in KIND_COLOR ? k : "Chunk";
+}
 
 type Dir = "up" | "down" | "both";
 
@@ -17,8 +31,52 @@ export function LineageView() {
   const [hops, setHops] = useState(2);
   const [selected, setSelected] = useState<string | null>(seed);
   const [tab, setTab] = useState("summary");
+  const [liveNodes, setLiveNodes] = useState<GraphNode[] | null>(null);
+  const [liveEdges, setLiveEdges] = useState<GraphEdge[] | null>(null);
+  const [source, setSource] = useState<"live" | "demo">("demo");
+  const [error, setError] = useState<string | null>(null);
 
-  const { nodes, edges } = useMemo(() => lineageHops(seed, dir, hops), [seed, dir, hops]);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const bundle = await getLineage(seed, dir, hops);
+        if (cancelled) return;
+        const nodes: GraphNode[] = (bundle.nodes || []).map((n) => {
+          const kind = asKind(n.labels && n.labels[0]);
+          const label = String(n.properties?.code || n.properties?.name || n.properties?.id || n.id);
+          return { id: n.id, label, kind };
+        });
+        const edges: GraphEdge[] = (bundle.edges || []).map((e, i) => ({
+          id: e.id || `e-${i}`,
+          source: e.from,
+          target: e.to,
+          type: e.type,
+        }));
+        if (nodes.length) {
+          setLiveNodes(nodes);
+          setLiveEdges(edges);
+          setSource("live");
+          setError(null);
+          return;
+        }
+      } catch (e) {
+        if (!cancelled) setError(String(e));
+      }
+      if (!cancelled) {
+        setLiveNodes(null);
+        setLiveEdges(null);
+        setSource("demo");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [seed, dir, hops]);
+
+  const demo = useMemo(() => lineageHops(seed, dir, hops), [seed, dir, hops]);
+  const nodes = liveNodes || demo.nodes;
+  const edges = liveEdges || demo.edges;
   const pos = useMemo(() => layoutNodes(nodes), [nodes]);
   const selectedNode = nodes.find((n) => n.id === selected) || null;
 
@@ -31,8 +89,15 @@ export function LineageView() {
           { label: "Lineage" },
         ]}
         title="Lineage"
-        description="Start from a seed entity. Expand a few hops upstream / downstream — not the whole plant at once."
+        description="Start from a seed entity. Expand a few hops upstream / downstream — live graph when available."
       />
+
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-[12px] text-white/50">
+        <span className={`curve-sm px-2 py-0.5 font-semibold ${source === "live" ? "bg-emerald-500/20 text-emerald-300" : "bg-white/10 text-white/60"}`}>
+          {source === "live" ? "live store" : "demo ontology fallback"}
+        </span>
+        {error && <span className="text-amber-200/80">{error}</span>}
+      </div>
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <label className="text-[12px] text-white/50">
@@ -85,8 +150,13 @@ export function LineageView() {
 
       <div className="flex flex-col gap-4 lg:flex-row">
         <section className="curve-xl material-elevated min-w-0 flex-1 p-3">
-          <svg viewBox="0 0 640 420" className="h-auto w-full">
+          <svg viewBox="0 0 640 420" className="h-auto w-full" role="img" aria-label={`Lineage for ${seed}`}>
             <rect width="640" height="420" fill="#0a0f16" rx="16" />
+            <defs>
+              <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+                <path d="M0,0 L6,3 L0,6 Z" fill="#4d6ef0" />
+              </marker>
+            </defs>
             {edges.map((e) => {
               const a = pos[e.source];
               const b = pos[e.target];
@@ -100,44 +170,36 @@ export function LineageView() {
                 </g>
               );
             })}
-            <defs>
-              <marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-                <path d="M0,0 L6,3 L0,6 Z" fill="#4d6ef0" />
-              </marker>
-            </defs>
             {nodes.map((n) => {
               const p = pos[n.id];
               if (!p) return null;
-              const isSeed = n.id === seed;
-              const isSel = n.id === selected;
+              const fill = KIND_COLOR[n.kind];
               return (
-                <g key={n.id} style={{ cursor: "pointer" }} onClick={() => setSelected(n.id)}>
-                  {isSeed && <circle cx={p.x} cy={p.y} r="26" fill="#1736EF" opacity="0.3" />}
-                  <circle
-                    cx={p.x}
-                    cy={p.y}
-                    r={isSel ? 15 : 12}
-                    fill={KIND_COLOR[n.kind]}
-                    stroke={isSeed ? "#fff" : "#1a222c"}
-                    strokeWidth={isSeed ? 2.5 : 2}
-                  />
-                  <text x={p.x} y={p.y + 28} textAnchor="middle" fill="#d5dde7" fontSize="10">
+                <g
+                  key={n.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSelected(n.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") setSelected(n.id);
+                  }}
+                  style={{ cursor: "pointer" }}
+                >
+                  <circle cx={p.x} cy={p.y} r={selected === n.id ? 16 : 12} fill={fill} opacity={0.9} />
+                  <text x={p.x} y={p.y + 28} textAnchor="middle" fill="#e2e8f0" fontSize="10">
                     {n.label}
                   </text>
                 </g>
               );
             })}
           </svg>
-          <p className="mt-2 text-[11px] text-white/35">
-            {nodes.length} nodes · {edges.length} edges · {dir} · {hops} hop(s)
-          </p>
         </section>
 
         <Inspector
           open={!!selectedNode}
           title={selectedNode?.label || ""}
           subtitle={selectedNode ? `${selectedNode.kind}` : undefined}
-          chips={selectedNode ? [selectedNode.kind, dir] : []}
+          chips={selectedNode ? [selectedNode.kind, dir, source] : []}
           activeTab={tab}
           onTabChange={setTab}
           onClose={() => setSelected(null)}
@@ -148,8 +210,7 @@ export function LineageView() {
               content: selectedNode && (
                 <div className="space-y-2 text-[12px]">
                   <p>
-                    Seed-relative lineage for <strong className="text-white">{seed}</strong>. Edges show how tickets, fixes,
-                    parts, and people connect.
+                    Seed-relative lineage for <strong className="text-white">{seed}</strong> ({source}).
                   </p>
                   <ul className="font-mono text-[11px] text-white/55">
                     {edges
@@ -167,11 +228,10 @@ export function LineageView() {
           footer={
             selectedNode && (
               <Link
-                to={`/app/knowledge/graph`}
+                to={`/app/ask?q=${encodeURIComponent(selectedNode.label)}`}
                 className="pressable curve-sm bg-blue px-3 py-1.5 text-[12px] font-semibold text-white"
-                onClick={() => sessionStorage.setItem("rippleops.seed", selectedNode.id)}
               >
-                Open in Graph
+                Ask about this →
               </Link>
             )
           }

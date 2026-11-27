@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/rippleops/rippleops/packages/go/authz"
@@ -30,6 +31,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/work-orders", authz.RequireServiceToken(s.ServiceToken, s.createWO))
 	mux.HandleFunc("POST /v1/fixes", authz.RequireServiceToken(s.ServiceToken, s.captureFix))
 	mux.HandleFunc("GET /v1/graph/summary", s.schema)
+	mux.HandleFunc("GET /v1/lineage", s.lineage)
+	mux.HandleFunc("GET /v1/graph/lineage", s.lineage)
 	return mux
 }
 
@@ -161,6 +164,35 @@ func (s *Server) captureFix(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, n)
+}
+
+func (s *Server) lineage(w http.ResponseWriter, r *http.Request) {
+	ctx, span := otel.Tracer("graph").Start(r.Context(), "api.lineage")
+	defer span.End()
+	q := r.URL.Query()
+	seed := q.Get("seed")
+	if seed == "" {
+		seed = "LINE3-COMP"
+	}
+	dir := q.Get("dir")
+	if dir == "" {
+		dir = q.Get("direction")
+	}
+	if dir == "" {
+		dir = "both"
+	}
+	hops := 2
+	if h := q.Get("hops"); h != "" {
+		if parsed, err := strconv.Atoi(h); err == nil && parsed > 0 {
+			hops = parsed
+		}
+	}
+	bundle, err := s.Store.Lineage(ctx, seed, dir, hops)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, bundle)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

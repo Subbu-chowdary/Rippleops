@@ -2,5 +2,17 @@
   "schema_version": 1,
   "metric": "voice_first_response_ms",
   "targets": { "p50": 1000, "p95": 3000 },
+  "cases": [
+    {
+      "id": "text-turn-search",
+      "path": "POST /v1/turn search_knowledge",
+      "budget_ms": 1000
+    },
+    {
+      "id": "text-turn-inventory",
+      "path": "POST /v1/turn check_inventory",
+      "budget_ms": 800
+    }
+  ],
   "results": []
 }

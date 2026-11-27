@@ -14,4 +14,5 @@ type Store interface {
 	CheckInventory(ctx context.Context, partCode string) (StockHit, error)
 	CreateWorkOrder(ctx context.Context, wo WorkOrder) (WorkOrder, error)
 	CaptureFix(ctx context.Context, machineCode, faultName, description, technician string) (Node, error)
+	Lineage(ctx context.Context, seed, direction string, hops int) (LineageBundle, error)
 }

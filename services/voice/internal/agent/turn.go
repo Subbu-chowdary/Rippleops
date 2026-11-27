@@ -51,7 +51,7 @@ func (r *Runner) client() *http.Client {
 	if r.HTTP != nil {
 		return r.HTTP
 	}
-	return http.DefaultClient
+	return &http.Client{Timeout: 60 * time.Second}
 }
 
 func ClassifyIntent(text string, confirm bool, proposalID string) string {
@@ -94,50 +94,57 @@ func (r *Runner) Handle(req TurnRequest) (TurnResponse, error) {
 	case "confirm_action":
 		err = r.confirm(&out, req)
 	case "check_inventory":
-		err = r.inventory(&out)
+		err = r.inventory(&out, req)
 	case "propose_work_order":
-		err = r.propose(&out)
+		err = r.propose(&out, req)
 	case "capture_fix":
-		err = r.captureFix(&out, req.Text)
+		err = r.captureFix(&out, req)
 	default:
-		err = r.search(&out, req.Text)
+		err = r.search(&out, req)
 	}
 	out.LatencyMS = time.Since(start).Milliseconds()
 	return out, err
 }
 
-func (r *Runner) search(out *TurnResponse, text string) error {
-	body, _ := json.Marshal(map[string]any{"query": text, "top_k": 5})
+func (r *Runner) search(out *TurnResponse, req TurnRequest) error {
+	body, _ := json.Marshal(map[string]any{"query": req.Text, "top_k": 5})
 	resp, err := r.client().Post(r.GraphURL+"/v1/search", "application/json", bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("search failed: %s", string(raw))
+	}
 	var evidence map[string]any
 	_ = json.Unmarshal(raw, &evidence)
 	out.Evidence = evidence
 	out.GraphPath = evidence["graph_path"]
 	out.Citations = evidence["chunks"]
-	out.SpokenText = "Gata nela ide fault ki discharge valve seal maarcharu — ticket MT-1042. SOP step 4 prakaram seal SEAL-DV-22 use cheyandi."
+	out.SpokenText = speakFromEvidence(req.Language, evidence)
 	return nil
 }
 
-func (r *Runner) inventory(out *TurnResponse) error {
-	resp, err := r.client().Get(r.GraphURL + "/v1/inventory/SEAL-DV-22")
+func (r *Runner) inventory(out *TurnResponse, req TurnRequest) error {
+	part := "SEAL-DV-22"
+	resp, err := r.client().Get(r.GraphURL + "/v1/inventory/" + part)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("inventory failed: %s", string(raw))
+	}
 	var stock map[string]any
 	_ = json.Unmarshal(raw, &stock)
 	out.Action = stock
-	out.SpokenText = fmt.Sprintf("Stores lo %v seals unnayi, bin %v.", stock["qty"], stock["bin"])
+	out.SpokenText = speakInventory(req.Language, stock)
 	return nil
 }
 
-func (r *Runner) propose(out *TurnResponse) error {
+func (r *Runner) propose(out *TurnResponse, req TurnRequest) error {
 	body, _ := json.Marshal(map[string]any{
 		"machine_code": "LINE3-COMP",
 		"assignee":     "Ravi",
@@ -150,15 +157,18 @@ func (r *Runner) propose(out *TurnResponse) error {
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("propose failed: %s", string(raw))
+	}
 	var prop map[string]any
 	_ = json.Unmarshal(raw, &prop)
 	out.Action = prop
 	out.NeedsConfirm = true
-	if rb, ok := prop["read_back"].(string); ok {
-		out.SpokenText = "Confirm chestunnanu: " + rb
-	} else {
-		out.SpokenText = "Confirm chestunnanu: Line 3 compressor seal replacement, Ravi ki assign, today. Create cheyyana?"
+	rb, _ := prop["read_back"].(string)
+	if rb == "" {
+		rb = "Create work order for LINE3-COMP, assign to Ravi, due today. Confirm?"
 	}
+	out.SpokenText = speakPropose(req.Language, rb)
 	return nil
 }
 
@@ -170,10 +180,6 @@ func (r *Runner) confirm(out *TurnResponse, req TurnRequest) error {
 		"confirm":         true,
 		"proposal_id":     req.ProposalID,
 		"idempotency_key": "voice-" + req.TraceID,
-		"machine_code":    "LINE3-COMP",
-		"assignee":        "Ravi",
-		"due":             "today",
-		"description":     "Replace discharge valve seal",
 	}
 	body, _ := json.Marshal(payload)
 	resp, err := r.client().Post(r.ActionsURL+"/v1/work-orders", "application/json", bytes.NewReader(body))
@@ -185,16 +191,18 @@ func (r *Runner) confirm(out *TurnResponse, req TurnRequest) error {
 	if resp.StatusCode >= 300 {
 		return fmt.Errorf("confirm failed: %s", string(raw))
 	}
-	out.Action = json.RawMessage(raw)
-	out.SpokenText = "Work order create ayyindi. Graph lo ActionEvent kuda update ayyindi."
+	var wo map[string]any
+	_ = json.Unmarshal(raw, &wo)
+	out.Action = wo
+	out.SpokenText = speakConfirm(req.Language, wo)
 	return nil
 }
 
-func (r *Runner) captureFix(out *TurnResponse, text string) error {
+func (r *Runner) captureFix(out *TurnResponse, req TurnRequest) error {
 	body, _ := json.Marshal(map[string]any{
 		"machine_code": "LINE3-COMP",
 		"fault_name":   "pressure drop",
-		"description":  text,
+		"description":  req.Text,
 		"technician":   "Ravi",
 	})
 	httpReq, err := http.NewRequest(http.MethodPost, r.GraphURL+"/v1/fixes", bytes.NewReader(body))
@@ -214,7 +222,9 @@ func (r *Runner) captureFix(out *TurnResponse, text string) error {
 	if resp.StatusCode >= 300 {
 		return fmt.Errorf("capture fix failed: %s", string(raw))
 	}
-	out.Action = json.RawMessage(raw)
-	out.SpokenText = "Fix knowledge capture ayyindi — next technician ki useful avutundi."
+	var n map[string]any
+	_ = json.Unmarshal(raw, &n)
+	out.Action = n
+	out.SpokenText = speakFix(req.Language, n)
 	return nil
 }

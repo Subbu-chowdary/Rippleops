@@ -74,3 +74,12 @@ type SchemaSummary struct {
 	EdgeCounts map[string]int `json:"edge_counts"`
 	ChunkCount int            `json:"chunk_count"`
 }
+
+// LineageBundle is a hop-limited neighborhood around a seed entity.
+type LineageBundle struct {
+	Seed      string `json:"seed"`
+	Direction string `json:"direction"`
+	Hops      int    `json:"hops"`
+	Nodes     []Node `json:"nodes"`
+	Edges     []Edge `json:"edges"`
+}

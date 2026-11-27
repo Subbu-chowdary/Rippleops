@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rippleops/rippleops/packages/go/logging"
+	"github.com/rippleops/rippleops/packages/go/otelx"
 	"github.com/rippleops/rippleops/services/voice/internal/agent"
 	"github.com/rippleops/rippleops/services/voice/internal/live"
 )
@@ -24,6 +25,18 @@ func main() {
 		Format: env("RIPPLEOPS_LOG_FORMAT", "json"),
 	})
 	slog.SetDefault(log)
+
+	otelCtx, otelStop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer otelStop()
+	if shutdown, err := otelx.Setup(otelCtx, env("OTEL_SERVICE_NAME", "voice")); err != nil {
+		log.Warn("otel setup failed", "error", err)
+	} else {
+		defer func() {
+			c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = shutdown(c)
+		}()
+	}
 
 	runner := &agent.Runner{
 		GraphURL:     strings.TrimRight(env("GRAPH_SERVICE_URL", "http://127.0.0.1:8081"), "/"),

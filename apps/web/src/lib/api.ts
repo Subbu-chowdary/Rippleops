@@ -158,3 +158,16 @@ export async function adminCreateJob() {
   if (!r.ok) throw new Error(await r.text());
   return r.json();
 }
+
+export async function getLineage(seed: string, dir = "both", hops = 2) {
+  const qs = new URLSearchParams({ seed, dir, hops: String(hops) });
+  const r = await fetch(`${API}/api/lineage?${qs}`, { headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json() as Promise<{
+    seed: string;
+    direction: string;
+    hops: number;
+    nodes: { id: string; labels?: string[]; properties?: Record<string, unknown> }[];
+    edges: { id?: string; type: string; from: string; to: string }[];
+  }>;
+}

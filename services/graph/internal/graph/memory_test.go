@@ -71,6 +71,21 @@ func TestMemorySeedSearchInventoryWO(t *testing.T) {
 	}
 }
 
+func TestMemoryLineage(t *testing.T) {
+	ctx := context.Background()
+	s := NewMemoryStore(":memory:")
+	if err := s.SeedDemo(ctx); err != nil {
+		t.Fatal(err)
+	}
+	bundle, err := s.Lineage(ctx, "LINE3-COMP", "both", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bundle.Nodes) < 2 {
+		t.Fatalf("expected neighborhood, got %#v", bundle)
+	}
+}
+
 func TestMemoryUpsertBatchMutation(t *testing.T) {
 	ctx := context.Background()
 	s := NewMemoryStore(":memory-batch:")

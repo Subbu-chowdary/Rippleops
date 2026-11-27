@@ -28,12 +28,50 @@ def embedding_dims() -> int:
     return int(os.getenv("RIPPLEOPS_EMBEDDING_DIMS", "768"))
 
 
+def _env_name() -> str:
+    return os.getenv("RIPPLEOPS_ENV", os.getenv("ENV", "development")).lower()
+
+
+def _allow_mock() -> bool:
+    return os.getenv("RIPPLEOPS_ALLOW_MOCK_EMBEDDINGS", "").lower() in ("1", "true", "yes")
+
+
+def _fail_loud() -> bool:
+    if os.getenv("RIPPLEOPS_FAIL_LOUD_EMBEDDINGS", "").lower() in ("1", "true", "yes"):
+        return True
+    return _env_name() in ("production", "prod")
+
+
 def make_embedder() -> Embedder:
     mode = os.getenv("RIPPLEOPS_EMBEDDING_MODE", "auto").lower()
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    if mode == "mock" or (mode == "auto" and not api_key):
-        log.info("embedder_mock", dims=embedding_dims())
+
+    if mode == "mock":
+        if _fail_loud() and not _allow_mock():
+            raise RuntimeError(
+                "mock embeddings forbidden in production; set GEMINI_API_KEY "
+                "or RIPPLEOPS_ALLOW_MOCK_EMBEDDINGS=true for explicit override"
+            )
+        log.info("embedder_mock", dims=embedding_dims(), env=_env_name())
         return MockEmbedder(dimensions=embedding_dims())
+
+    if mode == "auto" and not api_key:
+        if _fail_loud() and not _allow_mock():
+            raise RuntimeError(
+                "GEMINI_API_KEY required (auto mode refused silent mock). "
+                "Set RIPPLEOPS_EMBEDDING_MODE=mock only for tests/dev, or provide an API key."
+            )
+        log.warning(
+            "embedder_mock_fallback",
+            reason="missing_GEMINI_API_KEY",
+            dims=embedding_dims(),
+            env=_env_name(),
+        )
+        return MockEmbedder(dimensions=embedding_dims())
+
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY required for gemini embedding mode")
+
     log.info("embedder_gemini", model=os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001"))
     return GeminiEmbedder(
         api_key=api_key,
@@ -81,7 +119,6 @@ class GeminiEmbedder:
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         out: list[list[float]] = []
-        # Batch small groups to stay within request limits
         batch_size = int(os.getenv("RIPPLEOPS_EMBED_BATCH", "16"))
         for i in range(0, len(texts), batch_size):
             batch = texts[i : i + batch_size]
@@ -90,7 +127,6 @@ class GeminiEmbedder:
 
     def _embed_batch(self, texts: list[str]) -> list[list[float]]:
         url = f"{self._base}/models/{self._model}:batchEmbedContents"
-        # Prefer batchEmbedContents; fall back to per-item embedContent
         requests = []
         for t in texts:
             req: dict = {

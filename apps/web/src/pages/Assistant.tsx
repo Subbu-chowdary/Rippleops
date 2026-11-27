@@ -1,5 +1,5 @@
-import { FormEvent, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { postTurn, type Turn } from "../lib/api";
 import { listenOnce, speak } from "../freeVoice";
 import { useAuth } from "../lib/auth";
@@ -14,6 +14,7 @@ type VoiceState = "idle" | "listening" | "processing" | "speaking";
 
 export function Assistant() {
   const { user, org, logout, isAdmin } = useAuth();
+  const [params] = useSearchParams();
   const [query, setQuery] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [proposalId, setProposalId] = useState("");
@@ -21,6 +22,7 @@ export function Assistant() {
   const [error, setError] = useState<string | null>(null);
   const [lang, setLang] = useState("te-IN");
   const [panel, setPanel] = useState<"none" | "history" | "menu">("none");
+  const deepLinkDone = useRef(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -29,6 +31,15 @@ export function Assistant() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  useEffect(() => {
+    const q = params.get("q");
+    if (!q || deepLinkDone.current) return;
+    deepLinkDone.current = true;
+    setQuery(q);
+    void ask(q);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot deep link from Graph → Ask
+  }, [params]);
 
   async function ask(text: string, opts?: { interrupted?: boolean; confirm?: boolean }) {
     const q = text.trim();
@@ -174,6 +185,9 @@ export function Assistant() {
       <aside className={`drawer ${panel === "menu" ? "open" : ""}`} aria-hidden={panel !== "menu"}>
         <h2>Workspaces</h2>
         <nav>
+          <Link to="/" onClick={() => setPanel("none")}>
+            Marketing landing
+          </Link>
           <Link to="/app/knowledge/graph" onClick={() => setPanel("none")}>
             Explore relationships
           </Link>
