@@ -167,6 +167,10 @@ class Handler(BaseHTTPRequestHandler):
                     "channel_id",
                     "folder_id",
                     "bot_token",
+                    "owner",
+                    "repo",
+                    "drive_id",
+                    "site_id",
                 ):
                     if body.get(key):
                         metadata[key] = str(body[key])

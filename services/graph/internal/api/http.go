@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -40,7 +41,30 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/graph/summary", s.schema)
 	mux.HandleFunc("GET /v1/lineage", s.lineage)
 	mux.HandleFunc("GET /v1/graph/lineage", s.lineage)
+	mux.HandleFunc("GET /v1/claims/contradictions", s.contradictions)
 	return mux
+}
+
+func (s *Server) contradictions(w http.ResponseWriter, r *http.Request) {
+	store, orgID, err := s.storeFor(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	subject := strings.TrimSpace(r.URL.Query().Get("subject"))
+	type lister interface {
+		ListContradictions(ctx context.Context, subject string) ([]map[string]any, error)
+	}
+	if ls, ok := store.(lister); ok {
+		groups, err := ls.ListContradictions(r.Context(), subject)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"org_id": orgID, "conflicts": groups, "status": "ok"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"org_id": orgID, "conflicts": []any{}, "status": "unsupported_backend"})
 }
 
 func (s *Server) storeFor(r *http.Request) (graph.Store, string, error) {

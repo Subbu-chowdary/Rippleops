@@ -28,3 +28,12 @@ Landscape research for RippleOps: knowledge graphs, context graphs, graph DBs (R
 - [diagrams/rippleops-architecture.html](../diagrams/rippleops-architecture.html)
 
 Raw coordinator folders (optional duplicates): `research_notes/`, `reports/` at repo root.
+
+## P8 enterprise harden (applied)
+
+| Artifact | Topic |
+|---|---|
+| [reports/RippleOps P8 enterprise harden.md](../../reports/RippleOps%20P8%20enterprise%20harden.md) | Synthesis: OAuth, SharePoint/GitHub, claims UX, capacity |
+| [research_notes/RippleOps P8 enterprise harden/](../../research_notes/RippleOps%20P8%20enterprise%20harden/) | Per-topic researcher notes |
+
+**Shipped from research:** vault-backed OAuth authorize + PKCE (token exchange deferred to vault worker); SharePoint `driveItem` delta + GitHub `since=` watermarks; dual-live `CONTRADICTS` + Conflicts console; per-org chunk/entity caps + `RIPPLEOPS_TENANT_MAX_OPEN` default 16.

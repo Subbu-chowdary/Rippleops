@@ -1,4 +1,9 @@
-from rippleops_ingest.claims import extract_claims, flatten_claim_batch
+from rippleops_ingest.claims import (
+    detect_contradictions,
+    extract_claims,
+    flatten_claim_batch,
+    list_contradiction_groups,
+)
 
 
 def test_extract_owns_claim():
@@ -16,3 +21,21 @@ def test_flatten_dedupes():
     claims, edges = flatten_claim_batch(a + b)
     assert len(claims) == 1
     assert any(e["type"] == "SUPPORTS" for e in edges)
+
+
+def test_detect_contradictions_dual_live():
+    claims = [
+        {
+            "id": "a",
+            "properties": {"subject": "Pump A", "predicate": "REQUIRES", "object": "oil X"},
+        },
+        {
+            "id": "b",
+            "properties": {"subject": "Pump A", "predicate": "REQUIRES", "object": "oil Y"},
+        },
+    ]
+    edges = detect_contradictions(claims)
+    assert any(e["type"] == "CONTRADICTS" for e in edges)
+    groups = list_contradiction_groups(claims, edges)
+    assert len(groups) == 1
+    assert groups[0]["status"] == "unresolved"

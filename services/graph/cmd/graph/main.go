@@ -21,7 +21,7 @@ func main() {
 	addr := env("GRAPH_HTTP_ADDR", ":8081")
 	storeRoot := env("RIPPLEOPS_STORE_PATH", "./data/rippleops-store")
 	defaultOrg := env("RIPPLEOPS_DEFAULT_ORG", "demo")
-	maxOpen, _ := strconv.Atoi(env("RIPPLEOPS_TENANT_MAX_OPEN", "0")) // 0 = unlimited
+	maxOpen, _ := strconv.Atoi(env("RIPPLEOPS_TENANT_MAX_OPEN", "16")) // P8 capacity: LRU open tenants
 	log := logging.New(logging.Config{
 		Level:  env("RIPPLEOPS_LOG_LEVEL", "info"),
 		Format: env("RIPPLEOPS_LOG_FORMAT", "json"),

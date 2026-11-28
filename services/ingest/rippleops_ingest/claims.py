@@ -95,4 +95,95 @@ def flatten_claim_batch(items: list[dict[str, Any]]) -> tuple[list[dict[str, Any
         seen.add(c["id"])
         claims.append(c)
         edges.extend(item.get("edges") or [])
+    contra = detect_contradictions(claims)
+    edges.extend(contra)
+    for e in contra:
+        for c in claims:
+            if c["id"] in (e["from"], e["to"]):
+                c["properties"]["verification_state"] = "conflict"
     return claims, edges
+
+
+def detect_contradictions(claims: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Emit CONTRADICTS edges when same subject+predicate has disagreeing objects.
+
+    Research (ContextOS / rrxiv): keep both claims dual-live; never merge.
+    """
+    by_key: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for c in claims:
+        props = c.get("properties") or {}
+        sub = str(props.get("subject") or "").strip().lower()
+        pred = str(props.get("predicate") or "").strip().upper()
+        if not sub or not pred:
+            continue
+        by_key.setdefault((sub, pred), []).append(c)
+
+    edges: list[dict[str, Any]] = []
+    for (_sub, _pred), group in by_key.items():
+        if len(group) < 2:
+            continue
+        objects = {str((g.get("properties") or {}).get("object") or "").strip().lower() for g in group}
+        objects.discard("")
+        if len(objects) < 2:
+            continue
+        # Pairwise CONTRADICTS (undirected as two directed edges for graph stores).
+        for i, a in enumerate(group):
+            for b in group[i + 1 :]:
+                oa = str((a.get("properties") or {}).get("object") or "").strip().lower()
+                ob = str((b.get("properties") or {}).get("object") or "").strip().lower()
+                if oa == ob:
+                    continue
+                edges.append(
+                    {
+                        "id": f"e-contra-{a['id']}-{b['id']}",
+                        "type": "CONTRADICTS",
+                        "from": a["id"],
+                        "to": b["id"],
+                        "properties": {"status": "unresolved", "schema_version": "enterprise-v1"},
+                    }
+                )
+                edges.append(
+                    {
+                        "id": f"e-contra-{b['id']}-{a['id']}",
+                        "type": "CONTRADICTS",
+                        "from": b["id"],
+                        "to": a["id"],
+                        "properties": {"status": "unresolved", "schema_version": "enterprise-v1"},
+                    }
+                )
+    return edges
+
+
+def list_contradiction_groups(claims: list[dict[str, Any]], edges: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """API-shaped conflict groups for operator UX."""
+    by_id = {c["id"]: c for c in claims}
+    pairs: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for e in edges:
+        if e.get("type") != "CONTRADICTS":
+            continue
+        a, b = e.get("from"), e.get("to")
+        if not a or not b:
+            continue
+        key = tuple(sorted([a, b]))
+        if key in seen:
+            continue
+        seen.add(key)
+        pairs.append((a, b))
+    groups = []
+    for a, b in pairs:
+        ca, cb = by_id.get(a), by_id.get(b)
+        if not ca or not cb:
+            continue
+        pa, pb = ca.get("properties") or {}, cb.get("properties") or {}
+        groups.append(
+            {
+                "conflict_id": f"conflict:{a}:{b}",
+                "status": "unresolved",
+                "subject": pa.get("subject"),
+                "predicate": pa.get("predicate"),
+                "claims": [ca, cb],
+                "values": [pa.get("object"), pb.get("object")],
+            }
+        )
+    return groups

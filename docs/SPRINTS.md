@@ -4,8 +4,8 @@
 **Architecture rule:** Go owns Relate; Python enriches offline; Rust accelerates embed/rank/intent; writes need confirm.  
 **Control wrap:** **Ripple Safe** (authz) + **Ripple Trace** (evidence) rail Context Loader → Plant KG → Graph Plane / Exec Factory — [diagram](./diagrams/rippleops-architecture.svg).  
 **Production blueprint:** [PRODUCTION_ARCHITECTURE.md](./PRODUCTION_ARCHITECTURE.md) · [ADR-010](./adr/ADR-010-architecture-lock-2026-11-28.md) · [production diagram](./diagrams/rippleops-production-architecture.html).  
-**Next code phases:** P2–P7 foundations landed. Remaining P8: OAuth browser consent, SharePoint/GitHub deep sync, claim contradiction UI, partitioned graph capacity gates.  
-**Full review:** [ARCHITECTURE_REVIEW_V2.md](./ARCHITECTURE_REVIEW_V2.md) · Tenancy: [TENANCY.md](./TENANCY.md) · Research: [research/README.md](./research/README.md)
+**Next code phases:** P2–P8 foundations landed (OAuth consent stubs, GitHub/SharePoint sync, claim conflicts UI, capacity gates). Deferred: DPoP, FullControl CDC, VeriTrail adjudication, Relate engine migrate.  
+**Full review:** [ARCHITECTURE_REVIEW_V2.md](./ARCHITECTURE_REVIEW_V2.md) · Tenancy: [TENANCY.md](./TENANCY.md) · Research: [research/README.md](./research/README.md) · P8 report: [../reports/RippleOps P8 enterprise harden.md](../reports/RippleOps%20P8%20enterprise%20harden.md)
 
 Each sprint ships **code + tests + a quality gate**. Do not advance on “it works once.”
 
@@ -28,6 +28,7 @@ Each sprint ships **code + tests + a quality gate**. Do not advance on “it wor
 | **S10–S12** | Claims / ACL / ingest durability | **Done foundations** — claims, ACL, queue/DLQ, Jira/Slack/Drive, workflows, UNKNOWN_OUTCOME |
 | **S13** | Production hardening (mutations, durable propose, isolation) | **Done** |
 | **S14** | Backend control wrap (Safe / Trace / Loader / Exec) | **Done** |
+| **P8** | Enterprise harden | **Done** — OAuth PKCE start/callback (refs-only), GitHub+SharePoint delta sync, CONTRADICTS API/UI, graph capacity gates |
 
 **Product delivery path complete:** S0 → S6 → S7 → S8 → S9.  
 **Production-grade gate:** S13 (JWT mutation gates, durable proposals, slot hardening, legacy archived).  
