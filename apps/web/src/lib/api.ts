@@ -50,6 +50,36 @@ export async function getSchema(): Promise<Schema> {
   return r.json();
 }
 
+export type ClaimConflict = {
+  conflict_id: string;
+  status?: string;
+  subject?: string;
+  predicate?: string;
+  values?: unknown[];
+  claims?: unknown[];
+};
+
+export async function getClaimConflicts(subject?: string): Promise<{
+  org_id?: string;
+  conflicts: ClaimConflict[];
+  status?: string;
+}> {
+  const q = subject ? `?subject=${encodeURIComponent(subject)}` : "";
+  const r = await fetch(`${API}/api/claims/contradictions${q}`, { headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+export async function startOAuth(provider: string, body?: { redirect_uri?: string; connector_id?: string }) {
+  const r = await fetch(`${API}/v1/auth/oauth/${encodeURIComponent(provider)}/start`, {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(body || {}),
+  });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json() as Promise<{ authorize_url: string; state: string; provider: string }>;
+}
+
 export async function getLiveStatus(): Promise<Record<string, unknown>> {
   const r = await fetch(`${API}/api/live/status`, { headers: authHeaders() });
   if (!r.ok) throw new Error(await r.text());

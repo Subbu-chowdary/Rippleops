@@ -78,6 +78,7 @@ func main() {
 	mux.Handle("/v1/search/", proxy(graphURL, "", "", ""))
 	mux.Handle("/v1/schema", proxy(graphURL, "", "", ""))
 	mux.Handle("/v1/lineage", proxy(graphURL, "", "", ""))
+	mux.Handle("/v1/claims/", proxy(graphURL, "", "", ""))
 	mut := safe.MutationGate(jwtSecret, serviceToken)
 	mux.Handle("/v1/seed", mut(proxy(graphURL, "", "", serviceToken)))
 	mux.Handle("/v1/ingest/", mut(proxy(graphURL, "", "", serviceToken)))
@@ -116,6 +117,14 @@ func main() {
 	}))
 	mux.Handle("GET /api/lineage", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, graphURL+"/v1/lineage?"+r.URL.RawQuery, "")
+	}))
+	mux.Handle("GET /api/claims/contradictions", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.RawQuery
+		target := graphURL + "/v1/claims/contradictions"
+		if q != "" {
+			target += "?" + q
+		}
+		forward(w, r, target, "")
 	}))
 	mux.Handle("GET /api/inventory/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		code := strings.TrimPrefix(r.URL.Path, "/api/inventory/")

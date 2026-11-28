@@ -4,19 +4,32 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/rippleops/rippleops/packages/go/authz"
+	"github.com/rippleops/rippleops/packages/go/connector/oauth"
 	"github.com/rippleops/rippleops/packages/go/logging"
 	"github.com/rippleops/rippleops/services/auth/internal/store"
 )
+
+type oauthPending struct {
+	OrgID       string
+	Provider    string
+	ConnectorID string
+	RedirectURI string
+	Verifier    string
+	Expires     time.Time
+}
 
 func main() {
 	addr := env("AUTH_HTTP_ADDR", ":8085")
@@ -51,6 +64,9 @@ func main() {
 		os.Exit(1)
 	}
 	log.Info("auth bootstrap invite ready", "code", bootstrapInvite, "referral", referralCode)
+
+	var oauthPendingMu sync.Mutex
+	oauthPendingByState := map[string]oauthPending{}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -146,6 +162,133 @@ func main() {
 			"user": u, "org": org, "claims": c,
 			"seats": map[string]any{"used": used, "limit": limit, "store_key": storeKey},
 		})
+	})
+
+	// P8: OAuth browser consent — authorize URL + PKCE; tokens stay vault-backed (refs only).
+	mux.HandleFunc("POST /v1/auth/oauth/{provider}/start", func(w http.ResponseWriter, r *http.Request) {
+		c, err := claimsFrom(r, jwtSecret)
+		if err != nil {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		provider := strings.ToLower(r.PathValue("provider"))
+		switch provider {
+		case oauth.ProviderGoogle, oauth.ProviderSlack, oauth.ProviderAtlassian,
+			oauth.ProviderMicrosoft, oauth.ProviderGitHub:
+		default:
+			http.Error(w, "unsupported provider", http.StatusBadRequest)
+			return
+		}
+		var body struct {
+			RedirectURI string `json:"redirect_uri"`
+			ConnectorID string `json:"connector_id"`
+			Scopes      []string `json:"scopes"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if body.RedirectURI == "" {
+			body.RedirectURI = env("RIPPLEOPS_OAUTH_REDIRECT_URI", "http://localhost:5173/app/knowledge/connectors")
+		}
+		state, err := oauth.RandomState()
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		pkce, err := oauth.NewPKCE()
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		life := oauth.AuthCodeLifecycle{Provider: provider, PKCE: &pkce}
+		ref := oauth.CredentialRef{OrgID: c.OrgID, Provider: provider, Scopes: body.Scopes}
+		authURL, err := life.AuthorizationURL(r.Context(), ref, body.RedirectURI, state)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		oauthPendingMu.Lock()
+		oauthPendingByState[state] = oauthPending{
+			OrgID: c.OrgID, Provider: provider, ConnectorID: body.ConnectorID,
+			RedirectURI: body.RedirectURI, Verifier: pkce.Verifier, Expires: time.Now().Add(10 * time.Minute),
+		}
+		oauthPendingMu.Unlock()
+		writeJSON(w, map[string]any{
+			"authorize_url": authURL,
+			"state":         state,
+			"provider":      provider,
+			"pkce":          true,
+			"message":       "Open authorize_url in browser; callback stores secret_ref only",
+		})
+	})
+
+	mux.HandleFunc("GET /v1/auth/oauth/{provider}/callback", func(w http.ResponseWriter, r *http.Request) {
+		provider := strings.ToLower(r.PathValue("provider"))
+		state := r.URL.Query().Get("state")
+		code := r.URL.Query().Get("code")
+		errParam := r.URL.Query().Get("error")
+		if errParam != "" {
+			http.Error(w, "oauth error: "+errParam, http.StatusBadRequest)
+			return
+		}
+		if state == "" || code == "" {
+			http.Error(w, "state and code required", http.StatusBadRequest)
+			return
+		}
+		oauthPendingMu.Lock()
+		pending, ok := oauthPendingByState[state]
+		if ok {
+			delete(oauthPendingByState, state)
+		}
+		oauthPendingMu.Unlock()
+		if !ok || time.Now().After(pending.Expires) || pending.Provider != provider {
+			http.Error(w, "invalid or expired oauth state", http.StatusBadRequest)
+			return
+		}
+		// Refs-only: persist placeholder secret_ref; vault worker exchanges code+verifier.
+		secretRef := fmt.Sprintf("oauth_%s_%s", provider, state[:min(12, len(state))])
+		meta, _ := json.Marshal(map[string]any{
+			"status": "pending_exchange", "code_received": true, "pkce": pending.Verifier != "",
+			"connector_id": pending.ConnectorID,
+		})
+		if err := st.UpsertOAuthCredentialRef(r.Context(), store.OAuthCredentialRef{
+			ID: "ocr-" + state[:min(16, len(state))], OrgID: pending.OrgID,
+			Provider: provider, SecretRef: secretRef, Scopes: oauth.DefaultScopes(provider), Metadata: meta,
+		}); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		ui := env("RIPPLEOPS_OAUTH_SUCCESS_URI", pending.RedirectURI)
+		if ui == "" {
+			writeJSON(w, map[string]any{"status": "ok", "secret_ref": secretRef, "provider": provider})
+			return
+		}
+		u, err := url.Parse(ui)
+		if err != nil {
+			writeJSON(w, map[string]any{"status": "ok", "secret_ref": secretRef})
+			return
+		}
+		q := u.Query()
+		q.Set("oauth", "connected")
+		q.Set("provider", provider)
+		q.Set("secret_ref", secretRef)
+		u.RawQuery = q.Encode()
+		http.Redirect(w, r, u.String(), http.StatusFound)
+	})
+
+	mux.HandleFunc("GET /v1/auth/oauth/refs", func(w http.ResponseWriter, r *http.Request) {
+		c, err := claimsFrom(r, jwtSecret)
+		if err != nil {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		refs, err := st.ListOAuthCredentialRefs(r.Context(), c.OrgID, r.URL.Query().Get("provider"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, map[string]any{"refs": refs})
 	})
 
 	mux.HandleFunc("GET /v1/admin/users", func(w http.ResponseWriter, r *http.Request) {

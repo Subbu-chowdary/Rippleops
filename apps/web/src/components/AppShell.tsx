@@ -20,6 +20,7 @@ const KNOWLEDGE: NavGroup = {
     { to: "/app/knowledge/graph", label: "Graph", hint: "Explore & evidence" },
     { to: "/app/knowledge/lineage", label: "Lineage", hint: "Upstream / down" },
     { to: "/app/knowledge/semantics", label: "Semantics", hint: "Types & schema" },
+    { to: "/app/knowledge/conflicts", label: "Conflicts", hint: "Claim contradictions" },
     { to: "/app/knowledge/docs", label: "Docs", hint: "Stage corpus" },
     { to: "/app/knowledge/connectors", label: "Connectors", hint: "MCP / apps" },
     { to: "/app/knowledge/workflows", label: "Workflows", hint: "Ingest pipeline" },

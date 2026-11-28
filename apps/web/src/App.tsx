@@ -15,6 +15,7 @@ import { DocsUpload } from "./pages/DocsUpload";
 import { Connectors } from "./pages/Connectors";
 import { Workflows } from "./pages/Workflows";
 import { Actions } from "./pages/Actions";
+import { Conflicts } from "./pages/Conflicts";
 import type { ReactNode } from "react";
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -64,6 +65,7 @@ export function App() {
               <Route path="graph" element={<GraphView />} />
               <Route path="lineage" element={<LineageView />} />
               <Route path="semantics" element={<SemanticsView />} />
+              <Route path="conflicts" element={<Conflicts />} />
               <Route path="docs" element={<DocsUpload />} />
               <Route path="connectors" element={<Connectors />} />
               <Route path="workflows" element={<Workflows />} />

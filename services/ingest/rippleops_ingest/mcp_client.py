@@ -340,6 +340,14 @@ def sync_connector(connector_id: str, org_id: str | None = None) -> dict[str, An
             from rippleops_ingest.drive_sync import sync_drive
 
             stats = sync_drive(conn, org_id, job_id=job_id)
+        elif kind == "github" or template == "github":
+            from rippleops_ingest.github_sync import sync_github
+
+            stats = sync_github(conn, org_id, job_id=job_id)
+        elif kind == "sharepoint" or template == "sharepoint":
+            from rippleops_ingest.sharepoint_sync import sync_sharepoint
+
+            stats = sync_sharepoint(conn, org_id, job_id=job_id)
         elif (conn.get("mode") or "") in ("inbound_push", "manual") and not (conn.get("endpoint") or "").strip():
             stats = {"docs": 0, "chunks": 0, "note": "inbound_push — use Push document or MCP push tools"}
             record_stage_run(

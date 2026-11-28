@@ -16,19 +16,24 @@ import (
 // MemoryStore is an in-process graph used for local development when Relate FFI
 // is unavailable. Production deployments should use the Relate backend.
 type MemoryStore struct {
-	mu     sync.RWMutex
-	path   string
-	nodes  map[string]Node
-	edges  []Edge
-	chunks map[string]ChunkEvidence
-	woSeq  int
+	mu       sync.RWMutex
+	path     string
+	nodes    map[string]Node
+	edges    []Edge
+	chunks   map[string]ChunkEvidence
+	woSeq    int
+	capacity *CapacityGate
+	counter  *Counter
 }
 
 func NewMemoryStore(path string) *MemoryStore {
+	g := CapacityFromEnv()
 	return &MemoryStore{
-		path:   path,
-		nodes:  map[string]Node{},
-		chunks: map[string]ChunkEvidence{},
+		path:     path,
+		nodes:    map[string]Node{},
+		chunks:   map[string]ChunkEvidence{},
+		capacity: &g,
+		counter:  &Counter{},
 	}
 }
 
@@ -62,6 +67,9 @@ func (s *MemoryStore) Schema(ctx context.Context) (SchemaSummary, error) {
 func (s *MemoryStore) UpsertBatch(ctx context.Context, batch IngestBatch) error {
 	_, span := otel.Tracer("rippleops/graph").Start(ctx, "memory.UpsertBatch")
 	defer span.End()
+	if err := s.capacity.Admit(s.counter, batch); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, n := range batch.Documents {
@@ -95,8 +103,59 @@ func (s *MemoryStore) UpsertBatch(ctx context.Context, batch IngestBatch) error 
 		}
 	}
 	s.edges = append(s.edges, batch.Edges...)
+	s.counter.AddBatch(batch)
 	span.SetAttributes(attribute.Int("batch.entities", len(batch.Entities)), attribute.Int("batch.chunks", len(batch.Chunks)))
 	return nil
+}
+
+// ListContradictions returns dual-live claim conflict groups (P8).
+func (s *MemoryStore) ListContradictions(ctx context.Context, subject string) ([]map[string]any, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	claims := map[string]Node{}
+	for id, n := range s.nodes {
+		for _, l := range n.Labels {
+			if l == "Claim" {
+				claims[id] = n
+				break
+			}
+		}
+	}
+	subject = strings.ToLower(strings.TrimSpace(subject))
+	type pair struct{ a, b string }
+	seen := map[pair]bool{}
+	var out []map[string]any
+	for _, e := range s.edges {
+		if e.Type != "CONTRADICTS" {
+			continue
+		}
+		a, b := e.From, e.To
+		if a > b {
+			a, b = b, a
+		}
+		if seen[pair{a, b}] {
+			continue
+		}
+		seen[pair{a, b}] = true
+		ca, oka := claims[a]
+		cb, okb := claims[b]
+		if !oka || !okb {
+			continue
+		}
+		sa, _ := ca.Properties["subject"].(string)
+		if subject != "" && !strings.EqualFold(sa, subject) {
+			continue
+		}
+		out = append(out, map[string]any{
+			"conflict_id": "conflict:" + a + ":" + b,
+			"status":      "unresolved",
+			"subject":     ca.Properties["subject"],
+			"predicate":   ca.Properties["predicate"],
+			"values":      []any{ca.Properties["object"], cb.Properties["object"]},
+			"claims":      []Node{ca, cb},
+		})
+	}
+	return out, nil
 }
 
 func (s *MemoryStore) SeedDemo(ctx context.Context) error {

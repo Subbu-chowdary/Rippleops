@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"sync"
 	"time"
 )
@@ -31,12 +33,22 @@ type tenantEntry struct {
 
 // NewTenantStores manages per-org embedded graph directories under root/{org_id}.
 // Pass maxOpen <= 0 for no concurrent-open limit.
+// P8 research: production should set RIPPLEOPS_TENANT_MAX_OPEN (default 16 when env unset and maxOpen==0 means "use env").
 func NewTenantStores(root string, maxOpen int, log *slog.Logger) *TenantStores {
 	if log == nil {
 		log = slog.Default()
 	}
 	if maxOpen < 0 {
 		maxOpen = 0
+	}
+	if maxOpen == 0 {
+		if v := os.Getenv("RIPPLEOPS_TENANT_MAX_OPEN"); v != "" {
+			if n, err := strconv.Atoi(v); err == nil && n > 0 {
+				maxOpen = n
+			}
+		} else if os.Getenv("RIPPLEOPS_ENV") == "production" || os.Getenv("RIPPLEOPS_ENV") == "prod" {
+			maxOpen = 16 // research default for 16–32 GiB graph nodes
+		}
 	}
 	return &TenantStores{
 		Root:    root,

@@ -5,11 +5,21 @@ import {
   ingestConnectorDocument,
   listConnectors,
   registerConnector,
+  startOAuth,
   syncConnector,
   testConnector,
   type CatalogItem,
   type Connector,
 } from "../lib/api";
+
+const OAUTH_BY_KIND: Record<string, string> = {
+  gdrive: "google",
+  "google-drive": "google",
+  slack: "slack",
+  jira: "atlassian",
+  sharepoint: "microsoft",
+  github: "github",
+};
 import { PageHeader } from "../components/PageHeader";
 
 function statusChip(status?: string) {
@@ -45,6 +55,10 @@ export function Connectors() {
   const [secretRef, setSecretRef] = useState("");
   const [channelId, setChannelId] = useState("");
   const [folderId, setFolderId] = useState("");
+  const [owner, setOwner] = useState("");
+  const [repo, setRepo] = useState("");
+  const [driveId, setDriveId] = useState("");
+  const [siteId, setSiteId] = useState("");
   const [authHeader, setAuthHeader] = useState("");
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
@@ -81,8 +95,32 @@ export function Connectors() {
     setSecretRef("");
     setChannelId("");
     setFolderId("");
+    setOwner("");
+    setRepo("");
+    setDriveId("");
+    setSiteId("");
     setAuthHeader("");
     setShowCatalog(true);
+  }
+
+  async function onOAuthConsent() {
+    if (!selected) return;
+    const provider = OAUTH_BY_KIND[selected.kind] || OAUTH_BY_KIND[selected.id];
+    if (!provider) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const out = await startOAuth(provider, {
+        redirect_uri: `${window.location.origin}/app/knowledge/connectors`,
+        connector_id: appId.trim() || selected.id,
+      });
+      setNote(`OAuth ready for ${provider} — opening consent…`);
+      window.open(out.authorize_url, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function onConnect(e: FormEvent) {
@@ -108,6 +146,10 @@ export function Connectors() {
       if (secretRef.trim()) payload.secret_ref = secretRef.trim();
       if (channelId.trim()) payload.channel_id = channelId.trim();
       if (folderId.trim()) payload.folder_id = folderId.trim();
+      if (owner.trim()) payload.owner = owner.trim();
+      if (repo.trim()) payload.repo = repo.trim();
+      if (driveId.trim()) payload.drive_id = driveId.trim();
+      if (siteId.trim()) payload.site_id = siteId.trim();
       if (authHeader.trim()) {
         payload.auth_headers = { Authorization: authHeader.trim() };
       }
@@ -430,6 +472,52 @@ export function Connectors() {
                   />
                 </label>
               )}
+              {selected.fields.includes("owner") && (
+                <label className="block text-[12px] text-white/50">
+                  GitHub owner
+                  <input
+                    value={owner}
+                    onChange={(e) => setOwner(e.target.value)}
+                    placeholder="acme"
+                    className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+                    required
+                  />
+                </label>
+              )}
+              {selected.fields.includes("repo") && (
+                <label className="block text-[12px] text-white/50">
+                  GitHub repo
+                  <input
+                    value={repo}
+                    onChange={(e) => setRepo(e.target.value)}
+                    placeholder="platform"
+                    className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+                    required
+                  />
+                </label>
+              )}
+              {selected.fields.includes("drive_id") && (
+                <label className="block text-[12px] text-white/50">
+                  SharePoint drive ID
+                  <input
+                    value={driveId}
+                    onChange={(e) => setDriveId(e.target.value)}
+                    placeholder="b!…"
+                    className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+                  />
+                </label>
+              )}
+              {selected.fields.includes("site_id") && (
+                <label className="block text-[12px] text-white/50">
+                  SharePoint site ID (if no drive)
+                  <input
+                    value={siteId}
+                    onChange={(e) => setSiteId(e.target.value)}
+                    placeholder="contoso.sharepoint.com,…"
+                    className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+                  />
+                </label>
+              )}
               {selected.fields.includes("folder_id") && (
                 <label className="block text-[12px] text-white/50">
                   Drive folder ID (optional)
@@ -453,6 +541,16 @@ export function Connectors() {
                 </label>
               )}
               <div className="flex flex-wrap gap-2">
+                {(OAUTH_BY_KIND[selected.kind] || OAUTH_BY_KIND[selected.id]) && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void onOAuthConsent()}
+                    className="pressable curve-md material px-4 py-2 text-sm font-semibold disabled:opacity-40"
+                  >
+                    Browser OAuth
+                  </button>
+                )}
                 <button
                   type="submit"
                   disabled={busy}
