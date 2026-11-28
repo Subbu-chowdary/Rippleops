@@ -3,6 +3,8 @@
 **Product rule:** evidence-grounded enterprise intelligence; voice is the interface — not a chatbot with a graph bolted on.  
 **Architecture rule:** Go owns Relate; Python enriches offline; Rust accelerates embed/rank/intent; writes need confirm.  
 **Control wrap:** **Ripple Safe** (authz) + **Ripple Trace** (evidence) rail Context Loader → Plant KG → Graph Plane / Exec Factory — [diagram](./diagrams/rippleops-architecture.svg).  
+**Production blueprint:** [PRODUCTION_ARCHITECTURE.md](./PRODUCTION_ARCHITECTURE.md) · [ADR-010](./adr/ADR-010-architecture-lock-2026-11-28.md) · [production diagram](./diagrams/rippleops-production-architecture.html).  
+**Next code phases:** P2 in progress — stage queue/DLQ + Jira delta sync landed; next OAuth browser flows + Drive/Slack delta + full parse/embed stage handlers.  
 **Full review:** [ARCHITECTURE_REVIEW_V2.md](./ARCHITECTURE_REVIEW_V2.md) · Tenancy: [TENANCY.md](./TENANCY.md) · Research: [research/README.md](./research/README.md)
 
 Each sprint ships **code + tests + a quality gate**. Do not advance on “it works once.”

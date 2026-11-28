@@ -8,7 +8,7 @@ export function Register() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [invite, setInvite] = useState(import.meta.env.VITE_REFERRAL_CODE || "LETMEIN");
+  const [invite, setInvite] = useState("");
   const [shareCode, setShareCode] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +83,14 @@ export function Register() {
         </label>
         <label>
           Invite code
-          <input required value={invite} onChange={(e) => setInvite(e.target.value)} />
+          <input
+            required
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            value={invite}
+            onChange={(e) => setInvite(e.target.value)}
+          />
         </label>
         {error && <p className="auth-error">{error}</p>}
         <button type="submit" disabled={busy}>

@@ -227,6 +227,18 @@ def _post_with_retries(url: str, body: dict[str, Any], headers: dict[str, str], 
     raise last_err
 
 
+# Map legacy pipeline stage names → ADR-010 durable stage queue names.
+_STAGE_MAP = {
+    "queued": "connector-discovery",
+    "data": "document-parse",
+    "llm": "knowledge-extract",
+    "ontology": "entity-resolve",
+    "semantics": "knowledge-validate",
+    "relevance": "knowledge-validate",
+    "graph": "graph-write",
+}
+
+
 def notify_auth_job(job_id: str, status: str, stage: str, detail: dict[str, Any]) -> None:
     auth = os.getenv("AUTH_SERVICE_URL", "http://127.0.0.1:8085").rstrip("/")
     headers = _headers()
@@ -240,3 +252,27 @@ def notify_auth_job(job_id: str, status: str, stage: str, detail: dict[str, Any]
         )
     except Exception as e:  # noqa: BLE001
         log.warning("auth_job_notify_failed", error=str(e), job_id=job_id)
+
+    # Durable per-stage run (ADR-010); best-effort.
+    org = (os.getenv("RIPPLEOPS_ORG_ID") or "").strip()
+    if not org or not job_id:
+        return
+    from rippleops_ingest.control_plane import idempotency_key, record_stage_run
+
+    adr_stage = _STAGE_MAP.get(stage, stage)
+    run_status = status if status in ("queued", "running", "completed", "failed", "dead_letter", "skipped") else "running"
+    if status == "completed" and stage == "graph":
+        run_status = "completed"
+    elif status in ("failed", "error"):
+        run_status = "failed"
+    elif status == "running":
+        run_status = "running"
+    record_stage_run(
+        job_id=job_id,
+        org_id=org,
+        stage=adr_stage,
+        status=run_status,
+        idempotency_key=idempotency_key(org, "pipeline", job_id, stage, adr_stage),
+        detail=detail if isinstance(detail, dict) else {},
+        error=str(detail.get("error")) if isinstance(detail, dict) and detail.get("error") else None,
+    )

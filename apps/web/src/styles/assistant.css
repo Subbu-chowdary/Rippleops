@@ -166,10 +166,18 @@
 .orb {
   width: 88px;
   height: 88px;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
   border-radius: 50%;
   margin-top: 12px;
   background: radial-gradient(circle at 35% 30%, #8ea2ff, #1736ef 55%, #0e1a7a);
   transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.orb:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
 }
 
 .orb-listening {
@@ -245,13 +253,18 @@
   justify-content: center;
 }
 
-.suggestions button {
+.suggestions button,
+.suggestions a,
+.suggestions .suggestion-link {
   border: 1px solid #e1e5ee;
   background: #fff;
   border-radius: 999px;
   padding: 8px 12px;
   font-size: 13px;
   color: #2a3340;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
 }
 
 .answer {

@@ -149,8 +149,13 @@ func main() {
 	mux.Handle("POST /api/connectors", mut(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, ingestURL+"/v1/connectors", serviceToken)
 	})))
-	mux.Handle("POST /api/connectors/documents", mut(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forward(w, r, ingestURL+"/v1/connectors/documents", serviceToken)
+	mux.Handle("/api/connectors/", mut(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		suffix := strings.TrimPrefix(r.URL.Path, "/api/connectors")
+		target := ingestURL + "/v1/connectors" + suffix
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		forward(w, r, target, serviceToken)
 	})))
 
 	handler := safe.EdgeGate(apiKey, jwtSecret)(authz.CORS(corsOrigins)(mux))

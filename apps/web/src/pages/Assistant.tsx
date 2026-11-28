@@ -1,16 +1,26 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { postTurn, type Turn } from "../lib/api";
-import { listenOnce, speak, stopSpeaking } from "../freeVoice";
+import { freeVoiceSupported, listenOnce, speak, stopSpeaking } from "../freeVoice";
 import { useAuth } from "../lib/auth";
 
-const SUGGESTIONS = [
-  "Line 3 compressor lo pressure drop vastundi, last time em chesaru?",
-  "Wait — seal stock unda?",
-  "Work order create cheyyi, Ravi ki assign cheyyi",
+type OnboardingAction = { label: string; to?: string; ask?: string };
+
+const ONBOARDING: OnboardingAction[] = [
+  { label: "Connect a data source", to: "/app/knowledge/connectors" },
+  { label: "Upload a doc", to: "/app/knowledge/docs" },
+  { label: "What can RippleOps answer once I connect data?", ask: "What can you answer once I connect my data sources?" },
 ];
 
 type VoiceState = "idle" | "listening" | "processing" | "speaking" | "awaiting_confirm";
+
+function speechErrorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  if (/network|not-allowed|service-not-allowed|speech_error|not available/i.test(raw) || !freeVoiceSupported()) {
+    return "Speech recognition unavailable in this browser — type your question instead.";
+  }
+  return raw;
+}
 
 function roiLine(ms: number | undefined) {
   const labor = 60;
@@ -26,10 +36,11 @@ export function Assistant() {
   const [proposalId, setProposalId] = useState("");
   const [voice, setVoice] = useState<VoiceState>("idle");
   const [error, setError] = useState<string | null>(null);
-  const [lang, setLang] = useState("te-IN");
+  const [lang, setLang] = useState("en-IN");
   const [panel, setPanel] = useState<"none" | "history" | "menu">("none");
   const deepLinkDone = useRef(false);
   const speakingRef = useRef(false);
+  const micOk = freeVoiceSupported();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -92,19 +103,23 @@ export function Assistant() {
 
   async function onMic() {
     setError(null);
+    if (!micOk) {
+      setError("Speech recognition unavailable in this browser — type your question instead.");
+      return;
+    }
     if (speakingRef.current || voice === "speaking" || voice === "awaiting_confirm") {
       stopSpeaking();
       speakingRef.current = false;
     }
     setVoice("listening");
     try {
-      const heard = await listenOnce(lang);
+      const heard = await listenOnce(lang as "te-IN" | "hi-IN" | "en-IN" | "en-US");
       setQuery(heard);
       const confirm = /^(haan|haa|yes|confirm)/i.test(heard.trim());
       const interrupted = voice === "speaking" || voice === "awaiting_confirm";
       await ask(heard, { confirm, interrupted });
     } catch (e) {
-      setError(String(e));
+      setError(speechErrorMessage(e));
       setVoice("idle");
     }
   }
@@ -118,24 +133,26 @@ export function Assistant() {
     stopSpeaking();
     speakingRef.current = false;
     setVoice("listening");
-    void ask(query.trim() || "Wait — seal stock unda?", { interrupted: true });
+    void ask(query.trim() || "Wait — interrupt", { interrupted: true });
   }
 
   function onConfirm() {
-    void ask("Haan", { confirm: true });
+    void ask("yes", { confirm: true });
   }
 
   const latest = turns[turns.length - 1];
   const stateLabel =
     voice === "idle"
-      ? "Tap to speak or start typing"
+      ? micOk
+        ? "Tap the orb or Mic to speak — or type below"
+        : "Type your question below (mic unavailable)"
       : voice === "listening"
         ? "Listening…"
         : voice === "processing"
-          ? "Retrieving plant evidence…"
+          ? "Retrieving grounded evidence…"
           : voice === "speaking"
             ? "Speaking — interrupt anytime"
-            : "Awaiting confirmation — say Haan or tap Confirm";
+            : "Awaiting confirmation — say yes or tap Confirm";
 
   return (
     <div className="assistant">
@@ -149,7 +166,7 @@ export function Assistant() {
             History
           </button>
           <span className="muted">
-            {org?.name || "Org"} · {user?.name}
+            {org?.name || "Workspace"} · {user?.name}
           </span>
           <button type="button" className="ghost" onClick={logout}>
             Sign out
@@ -161,11 +178,17 @@ export function Assistant() {
         {!latest && (
           <>
             <h1>What would you like to know?</h1>
-            <p className="lead">Plant knowledge, grounded evidence, confirm-gated actions.</p>
+            <p className="lead">Your org knowledge, grounded answers, confirm before writes.</p>
           </>
         )}
 
-        <div className={`orb orb-${voice === "awaiting_confirm" ? "speaking" : voice}`} aria-hidden />
+        <button
+          type="button"
+          className={`orb orb-${voice === "awaiting_confirm" ? "speaking" : voice}`}
+          aria-label={micOk ? "Tap to speak" : "Mic unavailable"}
+          disabled={!micOk || voice === "listening" || voice === "processing"}
+          onClick={() => void onMic()}
+        />
         <p className="voice-state">{stateLabel}</p>
 
         {latest && (
@@ -217,32 +240,47 @@ export function Assistant() {
         )}
 
         <form className="ask-bar" onSubmit={onSubmit}>
-          <button type="button" className="mic" onClick={onMic} disabled={voice === "listening" || voice === "processing"}>
+          <button
+            type="button"
+            className="mic"
+            onClick={() => void onMic()}
+            disabled={!micOk || voice === "listening" || voice === "processing"}
+            title={micOk ? "Speak" : "Mic unavailable"}
+          >
             Mic
           </button>
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Ask in Telugu, Hindi, or English…"
+            placeholder="Ask anything about your workspace knowledge…"
             aria-label="Ask"
           />
           <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Language">
             <option value="te-IN">te-IN</option>
             <option value="hi-IN">hi-IN</option>
             <option value="en-IN">en-IN</option>
+            <option value="en-US">en-US</option>
           </select>
           <button type="submit" disabled={voice === "processing"}>
             Ask
           </button>
         </form>
 
-        <div className="suggestions">
-          {SUGGESTIONS.map((s) => (
-            <button key={s} type="button" onClick={() => void ask(s)}>
-              {s}
-            </button>
-          ))}
-        </div>
+        {!latest && (
+          <div className="suggestions">
+            {ONBOARDING.map((s) =>
+              s.to ? (
+                <Link key={s.label} to={s.to} className="suggestion-link">
+                  {s.label}
+                </Link>
+              ) : (
+                <button key={s.label} type="button" onClick={() => void ask(s.ask || s.label)}>
+                  {s.label}
+                </button>
+              ),
+            )}
+          </div>
+        )}
 
         {error && <p className="auth-error">{error}</p>}
       </main>
@@ -252,19 +290,31 @@ export function Assistant() {
       )}
 
       <aside className={`drawer ${panel === "menu" ? "open" : ""}`} aria-hidden={panel !== "menu"}>
-        <h2>Workspaces</h2>
+        <h2>Workspace</h2>
         <nav>
-          <Link to="/" onClick={() => setPanel("none")}>
-            Marketing landing
+          <Link to="/home" onClick={() => setPanel("none")}>
+            Assistant
           </Link>
-          <Link to="/app/knowledge/graph" onClick={() => setPanel("none")}>
-            Explore relationships
+          <Link to="/app" onClick={() => setPanel("none")}>
+            Overview
+          </Link>
+          <Link to="/app/ask" onClick={() => setPanel("none")}>
+            Ask console
+          </Link>
+          <Link to="/app/knowledge/connectors" onClick={() => setPanel("none")}>
+            Connectors
           </Link>
           <Link to="/app/knowledge/docs" onClick={() => setPanel("none")}>
             Documents
           </Link>
-          <Link to="/app/connectors" onClick={() => setPanel("none")}>
-            Connectors
+          <Link to="/app/knowledge/graph" onClick={() => setPanel("none")}>
+            Graph
+          </Link>
+          <Link to="/app/knowledge/lineage" onClick={() => setPanel("none")}>
+            Lineage
+          </Link>
+          <Link to="/app/knowledge/workflows" onClick={() => setPanel("none")}>
+            Workflows
           </Link>
           <Link to="/app/actions" onClick={() => setPanel("none")}>
             Actions

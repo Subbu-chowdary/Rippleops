@@ -594,9 +594,7 @@ RETURN a.id, labels(a), a.code, a.name,
 			break
 		}
 	}
-	if len(bundle.Nodes) == 0 {
-		bundle.Nodes = append(bundle.Nodes, Node{ID: seed, Labels: []string{"Entity"}, Properties: map[string]any{"id": seed}})
-	}
+	// Unknown seed → empty bundle (no invented demo nodes).
 	return bundle, nil
 }
 

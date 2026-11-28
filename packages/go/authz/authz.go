@@ -53,7 +53,11 @@ func RequireAPIKeyOrJWT(apiKey, jwtSecret string) func(http.Handler) http.Handle
 				next.ServeHTTP(w, r)
 				return
 			}
-			// Public auth endpoints still need the gateway API key (browser has VITE_API_KEY).
+			// Register / login are public; invite validity is enforced by auth-service.
+			if isPublicAuthPath(r.URL.Path) {
+				next.ServeHTTP(w, r)
+				return
+			}
 			if apiKey != "" && equal(APIKeyFromRequest(r), apiKey) {
 				if tok := BearerToken(r); tok != "" && jwtSecret != "" {
 					if c, err := ParseJWT(jwtSecret, tok); err == nil {
@@ -179,3 +183,12 @@ func ParseCSV(v string) []string {
 }
 
 func equal(got, want string) bool { return Equal(got, want) }
+
+func isPublicAuthPath(path string) bool {
+	switch path {
+	case "/api/auth/register", "/api/auth/login", "/v1/auth/register", "/v1/auth/login":
+		return true
+	default:
+		return false
+	}
+}

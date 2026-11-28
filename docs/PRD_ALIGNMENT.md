@@ -6,6 +6,8 @@ Source of truth for how the hackathon submission differs from PRD v1.0, and how 
 
 **Overall:** Architecture and story remain aligned with the PRD. Go owns Relate (ADR-001), single-node / per-org directory stores, Gemini Live + Embedding, hybrid vector→graph retrieval, propose/confirm actions, P0 languages EN/HI/TE, plant demo specialization.
 
+**Architecture lock (2026-11-28):** [ADR-010](./adr/ADR-010-architecture-lock-2026-11-28.md) — multi-tenant SaaS + per-org Relate; first connectors Drive/Slack/Jira/GitHub/Postgres/MCP; prototype→100k–10M scale path; next build = connector SDK + durable ETL after blueprint. Blueprint: [PRODUCTION_ARCHITECTURE.md](./PRODUCTION_ARCHITECTURE.md) · Diagram: [diagrams/rippleops-production-architecture.html](./diagrams/rippleops-production-architecture.html).
+
 **Deep dive:** [ARCHITECTURE_REVIEW_V2.md](./ARCHITECTURE_REVIEW_V2.md) · Delivery: [SPRINTS.md](./SPRINTS.md) · Tenancy: [TENANCY.md](./TENANCY.md)
 
 **Product pillars (repo):** (1) **Graph DB — Relate** persistent directory store + hybrid retrieval; (2) **Voice agent — Gemini Live** with tool calls into the Go gateway. Logging/tracing correlates every voice turn to graph queries and actions via `trace_id`.

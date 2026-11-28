@@ -7,22 +7,22 @@ import { PageHeader } from "../components/PageHeader";
 const FLOW = [
   {
     step: "01",
-    title: "Ground the graph",
-    body: "Stage docs and run ingest so answers cite real SOPs and tickets.",
-    to: "/app/knowledge/workflows",
-    cta: "Run workflows",
+    title: "Connect sources",
+    body: "Add apps or a custom MCP server so answers cite your real knowledge.",
+    to: "/app/knowledge/connectors",
+    cta: "Open Connectors",
   },
   {
     step: "02",
-    title: "Ask on the floor",
-    body: "Speak or type in Telugu-English. Interrupt for stock. See citations live.",
-    to: "/app/ask",
-    cta: "Open Ask",
+    title: "Ask the assistant",
+    body: "Speak or type. See citations and graph paths from your org data.",
+    to: "/home",
+    cta: "Open Assistant",
   },
   {
     step: "03",
-    title: "Confirm the write",
-    body: "Propose a work order, read it back, confirm once — never silent.",
+    title: "Confirm writes",
+    body: "Propose an action, read it back, confirm once — never silent.",
     to: "/app/actions",
     cta: "Open Actions",
   },
@@ -37,18 +37,24 @@ export function Overview() {
     getLiveStatus().then(setLive).catch(() => null);
   }, []);
 
+  const empty = (schema?.chunk_count ?? 0) === 0;
+
   return (
     <div>
       <PageHeader
         crumbs={[{ label: "Console" }, { label: "Overview" }]}
-        title="What should we do next?"
-        description="A short path to first value: ground knowledge, ask the agent, confirm an action."
+        title={empty ? "Set up your workspace" : "What should we do next?"}
+        description={
+          empty
+            ? "Your graph is empty. Connect a source or upload docs, then ask grounded questions."
+            : "Ground knowledge, ask the agent, confirm an action."
+        }
         actions={
           <Link
-            to="/app/ask"
+            to={empty ? "/app/knowledge/connectors" : "/home"}
             className="pressable curve-md bg-blue px-5 py-2.5 text-[14px] font-semibold text-white shadow-[0_10px_28px_rgba(23,54,239,0.4)]"
           >
-            Try plant demo
+            {empty ? "Connect data" : "Ask assistant"}
           </Link>
         }
       />
@@ -60,7 +66,7 @@ export function Overview() {
       </section>
 
       <section className="mb-8">
-        <p className="caption mb-3 uppercase tracking-[0.18em]">Guided flow</p>
+        <p className="caption mb-3 uppercase tracking-[0.18em]">{empty ? "First-run checklist" : "Guided flow"}</p>
         <div className="grid gap-3 lg:grid-cols-3">
           {FLOW.map((item, i) => (
             <motion.div
@@ -84,25 +90,29 @@ export function Overview() {
         </div>
       </section>
 
-      <section className="curve-xl material p-5 md:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h2 className="font-display text-[18px] font-semibold text-white">Plant demo script</h2>
-            <p className="mt-1 max-w-xl text-[13px] text-white/55">
-              Pressure drop → interrupt for seal stock → propose WO → confirm. Same path as UC-01.
-            </p>
+      {empty && (
+        <section className="curve-xl material p-5 md:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <h2 className="font-display text-[18px] font-semibold text-white">No sources yet</h2>
+              <p className="mt-1 max-w-xl text-[13px] text-white/55">
+                Connect Google Drive, Notion, GitHub, Filesystem, or a custom MCP server — then Sync into your graph.
+              </p>
+            </div>
+            <Link
+              to="/app/knowledge/connectors"
+              className="pressable curve-md bg-blue px-4 py-2.5 text-[13px] font-semibold text-white"
+            >
+              Open Connectors
+            </Link>
           </div>
-          <Link to="/app/ask?demo=1" className="pressable curve-md bg-blue px-4 py-2.5 text-[13px] font-semibold text-white">
-            Run in Ask
-          </Link>
-        </div>
-        <ol className="mt-4 grid gap-2 text-[13px] text-white/70 md:grid-cols-2">
-          <li className="curve-md hairline bg-black/20 px-3 py-2">1. “Line 3 compressor lo pressure drop…”</li>
-          <li className="curve-md hairline bg-black/20 px-3 py-2">2. “Wait — seal stock unda?”</li>
-          <li className="curve-md hairline bg-black/20 px-3 py-2">3. “Work order create cheyyi, Ravi ki…”</li>
-          <li className="curve-md hairline bg-black/20 px-3 py-2">4. “Haan” → WO + ActionEvent</li>
-        </ol>
-      </section>
+          <ol className="mt-4 grid gap-2 text-[13px] text-white/70 md:grid-cols-3">
+            <li className="curve-md hairline bg-black/20 px-3 py-2">1. Add a connector from the catalog</li>
+            <li className="curve-md hairline bg-black/20 px-3 py-2">2. Finish setup → Test → Sync now</li>
+            <li className="curve-md hairline bg-black/20 px-3 py-2">3. Ask a real question on Assistant</li>
+          </ol>
+        </section>
+      )}
     </div>
   );
 }

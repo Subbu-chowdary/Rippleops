@@ -37,18 +37,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(KEY);
-      if (raw) {
+    let cancelled = false;
+    async function boot() {
+      try {
+        const raw = localStorage.getItem(KEY);
+        if (!raw) {
+          if (!cancelled) setLoading(false);
+          return;
+        }
         const parsed = JSON.parse(raw) as { token: string; user: AuthUser; org: AuthState["org"] };
         setToken(parsed.token);
         setUser(parsed.user);
         setOrg(parsed.org);
+        // Refresh org display name from server (e.g. Demo → Workspace rename).
+        try {
+          const r = await fetch(`${API}/api/auth/me`, {
+            headers: { Authorization: `Bearer ${parsed.token}` },
+          });
+          if (r.ok) {
+            const data = await r.json();
+            if (data.user && data.org && !cancelled) {
+              const next = { token: parsed.token, user: data.user as AuthUser, org: data.org as AuthState["org"] };
+              setToken(next.token);
+              setUser(next.user);
+              setOrg(next.org);
+              localStorage.setItem(KEY, JSON.stringify(next));
+            }
+          }
+        } catch {
+          /* keep cached session */
+        }
+      } catch {
+        localStorage.removeItem(KEY);
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-    } catch {
-      localStorage.removeItem(KEY);
     }
-    setLoading(false);
+    void boot();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   function persist(next: { token: string; user: AuthUser; org: AuthState["org"] }) {

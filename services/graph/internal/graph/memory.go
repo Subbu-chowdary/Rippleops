@@ -329,12 +329,13 @@ func (s *MemoryStore) Lineage(ctx context.Context, seed, direction string, hops 
 	for depth := 0; depth < hops; depth++ {
 		next := []string{}
 		for _, id := range frontier {
-			if n, ok := s.nodes[id]; ok && !seenN[id] {
+			n, ok := s.nodes[id]
+			if !ok {
+				continue
+			}
+			if !seenN[id] {
 				seenN[id] = true
 				bundle.Nodes = append(bundle.Nodes, n)
-			} else if !seenN[id] {
-				seenN[id] = true
-				bundle.Nodes = append(bundle.Nodes, Node{ID: id, Labels: []string{"Entity"}, Properties: map[string]any{"id": id}})
 			}
 			for _, e := range s.edges {
 				if (dir == "down" || dir == "both") && e.From == id {
@@ -376,13 +377,7 @@ func (s *MemoryStore) Lineage(ctx context.Context, seed, direction string, hops 
 			bundle.Nodes = append(bundle.Nodes, n)
 		}
 	}
-	if len(bundle.Nodes) == 0 {
-		if n, ok := s.nodes[start]; ok {
-			bundle.Nodes = append(bundle.Nodes, n)
-		} else {
-			bundle.Nodes = append(bundle.Nodes, Node{ID: seed, Labels: []string{"Entity"}, Properties: map[string]any{"id": seed}})
-		}
-	}
+	// Unknown seed → empty bundle (no invented demo nodes).
 	return bundle, nil
 }
 

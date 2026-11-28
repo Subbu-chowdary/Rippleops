@@ -6,7 +6,8 @@ This document folds the PRD v1.0 design review into the **current monorepo** (no
 
 **External landscape + papers:** [research/README.md](./research/README.md) · [research/REPORT.md](./research/REPORT.md) · [research/papers/BIBLIOGRAPHY.md](./research/papers/BIBLIOGRAPHY.md)
 
-**Product architecture diagram:** [diagrams/rippleops-architecture.svg](./diagrams/rippleops-architecture.svg) · [diagrams/rippleops-architecture.html](./diagrams/rippleops-architecture.html)
+**Product architecture diagram:** [diagrams/rippleops-architecture.svg](./diagrams/rippleops-architecture.svg) · [diagrams/rippleops-architecture.html](./diagrams/rippleops-architecture.html)  
+**Production planes (Connect→Act):** [diagrams/rippleops-production-architecture.html](./diagrams/rippleops-production-architecture.html) · lock [ADR-010](./adr/ADR-010-architecture-lock-2026-11-28.md) · [PRODUCTION_ARCHITECTURE.md](./PRODUCTION_ARCHITECTURE.md)
 
 ### Control surfaces (BKN-style wrap)
 

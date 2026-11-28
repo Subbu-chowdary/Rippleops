@@ -12,16 +12,9 @@ type SearchHit = {
   latency_ms?: number;
 };
 
-const CANNED = [
-  "LINE3-COMP pressure drop",
-  "SEAL-DV-22 stock",
-  "MT-1042 seal fix",
-  "Line 3 compressor owner",
-];
-
 export function GraphView() {
   const [schema, setSchema] = useState<Schema | null>(null);
-  const [query, setQuery] = useState(CANNED[0]);
+  const [query, setQuery] = useState("");
   const [hit, setHit] = useState<SearchHit | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -31,8 +24,6 @@ export function GraphView() {
 
   useEffect(() => {
     getSchema().then(setSchema).catch((e) => setError(String(e)));
-    void runSearch(CANNED[0]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function runSearch(q = query) {
@@ -88,21 +79,11 @@ export function GraphView() {
         description="Search-driven subgraph. Select a node for the inspector — context dims, not disappears."
       />
 
-      <div className="mb-3 flex flex-wrap gap-2">
-        {CANNED.map((c) => (
-          <button
-            key={c}
-            type="button"
-            onClick={() => {
-              setQuery(c);
-              void runSearch(c);
-            }}
-            className="pressable curve-sm bg-white/[0.06] px-3 py-1.5 text-[12px] text-white/70 hover:bg-white/10 hover:text-white"
-          >
-            {c}
-          </button>
-        ))}
-      </div>
+      {(schema?.chunk_count ?? 0) === 0 && !Object.keys(schema?.node_counts || {}).length && (
+        <p className="mb-3 text-[13px] text-white/50">
+          Your org graph is empty. Ingest docs or connectors, then search here.
+        </p>
+      )}
 
       <div className="mb-4 flex flex-col gap-2 md:flex-row">
         <input
@@ -110,7 +91,7 @@ export function GraphView() {
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && runSearch()}
           className="curve-md flex-1 border border-white/10 bg-black/30 px-3 py-2 text-white outline-none focus:border-blue"
-          placeholder="Search knowledge graph…"
+          placeholder="Search your org knowledge…"
         />
         <button
           disabled={busy}

@@ -57,16 +57,14 @@ func OpenStore(ctx context.Context, storePath string, log *slog.Logger) (Store, 
 	}
 }
 
-// autoSeed: RIPPLEOPS_AUTO_SEED=true|false overrides.
-// Default: memory backends seed for local tests; relate does not (multi-tenant safe).
-func autoSeed(relateBackend bool) bool {
+// autoSeed: only when RIPPLEOPS_AUTO_SEED=true|1|yes|on.
+// Default is off so every new org starts empty (real multi-tenant).
+func autoSeed(_relateBackend bool) bool {
 	v := strings.ToLower(strings.TrimSpace(os.Getenv("RIPPLEOPS_AUTO_SEED")))
 	switch v {
 	case "1", "true", "yes", "on":
 		return true
-	case "0", "false", "no", "off":
-		return false
 	default:
-		return !relateBackend
+		return false
 	}
 }

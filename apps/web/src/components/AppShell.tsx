@@ -7,6 +7,7 @@ type NavItem = { to: string; label: string; hint?: string };
 type NavGroup = { id: string; label: string; items: NavItem[] };
 
 const PRIMARY: NavItem[] = [
+  { to: "/home", label: "Assistant", hint: "Chat-first home" },
   { to: "/app", label: "Overview", hint: "Next actions" },
   { to: "/app/ask", label: "Ask", hint: "Voice & turns" },
   { to: "/app/actions", label: "Actions", hint: "Stock & WOs" },
@@ -59,7 +60,7 @@ export function AppShell() {
 
   const Sidebar = (
     <aside className="flex h-full w-[240px] flex-col border-r border-white/[0.06] bg-[#0a0f16]/80 px-3 py-4 backdrop-blur-[28px] backdrop-saturate-150">
-      <NavLink to="/" className="mb-6 px-2 font-display text-[17px] font-semibold tracking-tight text-white">
+      <NavLink to="/home" className="mb-6 px-2 font-display text-[17px] font-semibold tracking-tight text-white">
         RippleOps
       </NavLink>
 
@@ -106,7 +107,7 @@ export function AppShell() {
   return (
     <div className="min-h-screen bg-[#070b12] text-steel-100">
       <div className="sticky top-0 z-40 flex items-center justify-between border-b border-white/[0.06] bg-[#070b12]/80 px-4 py-3 backdrop-blur-xl md:hidden">
-        <NavLink to="/" className="font-display text-[16px] font-semibold text-white">
+        <NavLink to="/home" className="font-display text-[16px] font-semibold text-white">
           RippleOps
         </NavLink>
         <button
@@ -137,8 +138,8 @@ export function AppShell() {
 
       <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 gap-1 border-t border-white/[0.08] bg-[#070b12]/90 px-2 py-2 backdrop-blur-xl md:hidden">
         {[
+          { to: "/home", label: "Ask", end: false },
           { to: "/app", label: "Home", end: true },
-          { to: "/app/ask", label: "Ask" },
           { to: "/app/knowledge/graph", label: "Graph" },
           { to: "/app/actions", label: "Actions" },
         ].map((t) => (

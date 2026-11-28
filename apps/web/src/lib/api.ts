@@ -164,22 +164,71 @@ export async function adminCreateJob() {
   return r.json();
 }
 
+export type Connector = {
+  id: string;
+  name: string;
+  kind: string;
+  description?: string;
+  mode?: string;
+  transport?: string;
+  endpoint?: string;
+  status?: string;
+  docs_ingested?: number;
+  last_sync_at?: string | null;
+  last_error?: string | null;
+  capabilities?: { tools?: { name: string; description?: string }[]; resources?: { uri: string; name?: string }[] };
+  metadata?: Record<string, unknown>;
+};
+
+export type CatalogItem = {
+  id: string;
+  name: string;
+  kind: string;
+  category: string;
+  description: string;
+  mode: string;
+  transport: string;
+  fields: string[];
+  capabilities: { indexing?: boolean; tools?: boolean };
+};
+
 export async function listConnectors() {
   const r = await fetch(`${API}/api/connectors`, { headers: authHeaders() });
   if (!r.ok) throw new Error(await r.text());
-  return r.json() as Promise<{ connectors: { id: string; name: string; kind: string; docs_ingested?: number; description?: string }[] }>;
+  return r.json() as Promise<{ connectors: Connector[] }>;
 }
 
-export async function registerConnector(payload: {
-  app_id: string;
-  name: string;
-  kind?: string;
-  description?: string;
-}) {
+export async function getConnectorCatalog() {
+  const r = await fetch(`${API}/api/connectors/catalog`, { headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json() as Promise<{ catalog: CatalogItem[] }>;
+}
+
+export async function registerConnector(payload: Record<string, unknown>) {
   const r = await fetch(`${API}/api/connectors`, {
     method: "POST",
     headers: authHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify(payload),
+  });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+export async function testConnector(id: string) {
+  const r = await fetch(`${API}/api/connectors/${encodeURIComponent(id)}/test`, {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: "{}",
+  });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+export async function syncConnector(id: string) {
+  const r = await fetch(`${API}/api/connectors/${encodeURIComponent(id)}/sync`, {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: "{}",
   });
   if (!r.ok) throw new Error(await r.text());
   return r.json();

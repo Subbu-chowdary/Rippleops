@@ -1,31 +1,30 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { freeVoiceSupported, listenOnce, speak, stopSpeaking, type FreeVoiceLang } from "../freeVoice";
 import { getLiveStatus, getSchema, postTurn, type Schema, type Turn } from "../lib/api";
 import { PageHeader } from "../components/PageHeader";
 
-const DEMO_LINES = [
-  "Line 3 compressor lo pressure drop vastundi, last time em chesaru?",
-  "Wait — seal stock unda?",
-  "Work order create cheyyi, Ravi ki assign cheyyi, today.",
-  "Haan",
-];
-
 const STEPS = ["Ask", "Interrupt", "Propose", "Confirm"];
 
+function speechErrorMessage(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  if (/network|not-allowed|service-not-allowed|speech_error/i.test(raw) || !freeVoiceSupported()) {
+    return "Speech recognition unavailable in this browser — type your question instead.";
+  }
+  return raw;
+}
+
 export function VoiceConsole() {
-  const [params] = useSearchParams();
-  const demoStarted = useRef(false);
   const [schema, setSchema] = useState<Schema | null>(null);
   const [liveStatus, setLiveStatus] = useState<Record<string, unknown> | null>(null);
-  const [query, setQuery] = useState(DEMO_LINES[0]);
+  const [query, setQuery] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [proposalId, setProposalId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [listening, setListening] = useState(false);
   const [step, setStep] = useState(0);
-  const [lang, setLang] = useState<FreeVoiceLang>("te-IN");
+  const [lang, setLang] = useState<FreeVoiceLang>("en-IN");
   const [ttsOn, setTtsOn] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const freeVoiceOk = freeVoiceSupported();
@@ -38,14 +37,6 @@ export function VoiceConsole() {
       window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
     }
   }, []);
-
-  useEffect(() => {
-    if (params.get("demo") === "1" && !demoStarted.current) {
-      demoStarted.current = true;
-      void runDemoScript();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params]);
 
   async function runTurn(text: string, opts?: { interrupted?: boolean; confirm?: boolean; speakReply?: boolean }) {
     setBusy(true);
@@ -61,6 +52,10 @@ export function VoiceConsole() {
       setTurns((t) => [...t, turn]);
       const action = turn.action as { proposal?: { id?: string } } | undefined;
       if (action?.proposal?.id) setProposalId(action.proposal.id);
+      if (turn.needs_confirm) setStep(2);
+      else if (opts?.confirm) setStep(4);
+      else if (opts?.interrupted) setStep(1);
+      else setStep(Math.max(step, 1));
       if (opts?.speakReply !== false && ttsOn && turn.spoken_text) await speak(turn.spoken_text, lang);
       return turn;
     } catch (e) {
@@ -72,7 +67,7 @@ export function VoiceConsole() {
 
   async function micTurn(opts?: { interrupted?: boolean }) {
     if (!freeVoiceOk) {
-      setError("Free voice needs Chrome/Edge with microphone permission.");
+      setError("Speech recognition unavailable in this browser — type your question instead.");
       return;
     }
     stopSpeaking();
@@ -87,32 +82,9 @@ export function VoiceConsole() {
         confirm: /^(haan|haa|yes|confirm)\b/i.test(heard.trim()),
       });
     } catch (e) {
-      setError(String(e));
+      setError(speechErrorMessage(e));
       setListening(false);
     }
-  }
-
-  async function runDemoScript() {
-    setTurns([]);
-    setProposalId("");
-    setStep(0);
-    setError(null);
-    stopSpeaking();
-    const t1 = await runTurn(DEMO_LINES[0], { speakReply: ttsOn });
-    if (!t1) return;
-    setStep(1);
-    const t2 = await runTurn(DEMO_LINES[1], { interrupted: true, speakReply: ttsOn });
-    if (!t2) return;
-    setStep(2);
-    const propose = await runTurn(DEMO_LINES[2], { speakReply: ttsOn });
-    if (!propose) return;
-    setStep(3);
-    const pid =
-      (propose.action as { proposal?: { id?: string } } | undefined)?.proposal?.id || proposalId;
-    if (pid) setProposalId(pid);
-    const t4 = await runTurn(DEMO_LINES[3], { confirm: true, speakReply: ttsOn });
-    if (!t4) return;
-    setStep(4);
   }
 
   return (
@@ -120,16 +92,11 @@ export function VoiceConsole() {
       <PageHeader
         crumbs={[{ label: "Console", to: "/app" }, { label: "Ask" }]}
         title="Ask the agent"
-        description="Primary floor loop: ask → interrupt → propose → confirm. Free mic or text."
+        description="Ask → interrupt → propose → confirm. Prefer typed Ask when mic fails."
         actions={
-          <button
-            type="button"
-            disabled={busy || listening}
-            onClick={runDemoScript}
-            className="pressable curve-md bg-blue px-4 py-2.5 text-[13px] font-semibold text-white disabled:opacity-40"
-          >
-            Run plant demo
-          </button>
+          <Link to="/home" className="pressable curve-md material px-4 py-2.5 text-[13px] font-semibold">
+            Full assistant →
+          </Link>
         }
       />
 
@@ -159,7 +126,7 @@ export function VoiceConsole() {
           {String(liveStatus?.mode ?? "…")}
           {liveStatus?.live_ready ? " · Live" : " · free mic"}
         </Pill>
-        <Pill>{listening ? "Listening…" : freeVoiceOk ? "Mic ready" : "Mic n/a"}</Pill>
+        <Pill>{listening ? "Listening…" : freeVoiceOk ? "Mic ready" : "Mic n/a — type instead"}</Pill>
       </div>
 
       <section className="curve-xl material-elevated p-4 md:p-5">
@@ -186,16 +153,17 @@ export function VoiceConsole() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           rows={3}
+          placeholder="Ask anything about your workspace knowledge…"
           className="curve-md w-full resize-y border border-white/10 bg-black/30 p-3 text-[15px] text-white outline-none focus:border-blue"
         />
         <div className="mt-3 flex flex-wrap gap-2">
           <Btn disabled={busy || listening || !freeVoiceOk} onClick={() => micTurn()}>
             {listening ? "Listening…" : "Mic turn"}
           </Btn>
-          <Btn disabled={busy || listening} onClick={() => runTurn(query)}>
+          <Btn disabled={busy || listening || !query.trim()} onClick={() => runTurn(query)}>
             Send text
           </Btn>
-          <Btn disabled={busy || listening} onClick={() => runTurn(query, { interrupted: true })} variant="ghost">
+          <Btn disabled={busy || listening || !query.trim()} onClick={() => runTurn(query, { interrupted: true })} variant="ghost">
             Interrupt
           </Btn>
           <button
@@ -214,25 +182,18 @@ export function VoiceConsole() {
             <Btn disabled={busy} onClick={() => stopSpeaking()} variant="ghost">
               Stop TTS
             </Btn>
+            <Btn
+              disabled={busy || !proposalId}
+              onClick={() => runTurn("yes", { confirm: true })}
+              variant="ghost"
+            >
+              Confirm proposal
+            </Btn>
           </div>
         )}
       </section>
 
       {error && <pre className="text-sm text-red-400">{error}</pre>}
-
-      {step >= 4 && (
-        <div className="curve-lg border border-emerald-400/25 bg-emerald-500/10 px-4 py-3 text-[13px] text-emerald-100">
-          Demo complete. Review the WO under{" "}
-          <Link className="font-semibold underline underline-offset-2" to="/app/actions">
-            Actions
-          </Link>{" "}
-          or inspect paths in{" "}
-          <Link className="font-semibold underline underline-offset-2" to="/app/knowledge/graph">
-            Graph
-          </Link>
-          .
-        </div>
-      )}
 
       <section className="grid gap-3">
         {turns.map((t, i) => (
@@ -267,7 +228,22 @@ export function VoiceConsole() {
             )}
           </article>
         ))}
-        {!turns.length && <p className="text-[13px] text-white/40">No turns yet. Run the plant demo or send a text turn.</p>}
+        {!turns.length && (
+          <p className="text-[13px] text-white/40">
+            No turns yet. Type a question
+            {(schema?.chunk_count ?? 0) === 0 && (
+              <>
+                {" "}
+                — or{" "}
+                <Link className="underline underline-offset-2" to="/app/knowledge/connectors">
+                  connect a source
+                </Link>{" "}
+                first
+              </>
+            )}
+            .
+          </p>
+        )}
       </section>
     </div>
   );

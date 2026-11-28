@@ -72,6 +72,7 @@ export function App() {
             <Route path="voice" element={<Navigate to="/app/ask" replace />} />
             <Route path="graph" element={<Navigate to="/app/knowledge/graph" replace />} />
             <Route path="docs" element={<Navigate to="/app/knowledge/docs" replace />} />
+            <Route path="connectors" element={<Navigate to="/app/knowledge/connectors" replace />} />
             <Route path="workloads" element={<Navigate to="/app/knowledge/workflows" replace />} />
             <Route path="workflows" element={<Navigate to="/app/knowledge/workflows" replace />} />
           </Route>

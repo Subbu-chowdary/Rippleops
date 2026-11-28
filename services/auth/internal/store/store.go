@@ -126,6 +126,34 @@ func (s *Store) Migrate(ctx context.Context) error {
 		ALTER TABLE orgs ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';
 		UPDATE orgs SET store_key = id WHERE store_key IS NULL;
 	`)
+	// ADR-010 control plane (connectors, cursors, stage runs, outbox).
+	ctrlPath := strings.Replace(path, "001_init.sql", "003_control_plane.sql", 1)
+	if ctrlPath == path {
+		ctrlPath = "migrations/003_control_plane.sql"
+	}
+	if cb, err := os.ReadFile(ctrlPath); err == nil {
+		if _, err = s.pool.Exec(ctx, string(cb)); err != nil {
+			return fmt.Errorf("migrate 003_control_plane: %w", err)
+		}
+	} else {
+		if _, err = s.pool.Exec(ctx, controlPlaneSQL); err != nil {
+			return fmt.Errorf("migrate controlPlaneSQL fallback: %w", err)
+		}
+	}
+	// P2 stage queue leases + DLQ.
+	qPath := strings.Replace(path, "001_init.sql", "004_stage_queue.sql", 1)
+	if qPath == path {
+		qPath = "migrations/004_stage_queue.sql"
+	}
+	if qb, err := os.ReadFile(qPath); err == nil {
+		if _, err = s.pool.Exec(ctx, string(qb)); err != nil {
+			return fmt.Errorf("migrate 004_stage_queue: %w", err)
+		}
+	} else {
+		if _, err = s.pool.Exec(ctx, stageQueueSQL); err != nil {
+			return fmt.Errorf("migrate stageQueueSQL fallback: %w", err)
+		}
+	}
 	return nil
 }
 
@@ -318,6 +346,17 @@ func (s *Store) GetUserByID(ctx context.Context, id string) (*User, error) {
 	return &u, err
 }
 
+func (s *Store) GetOrgByID(ctx context.Context, id string) (*Org, error) {
+	var org Org
+	err := s.pool.QueryRow(ctx, `
+		SELECT id, name, slug, COALESCE(seat_limit,25), COALESCE(store_key, id)
+		FROM orgs WHERE id=$1`, id).Scan(&org.ID, &org.Name, &org.Slug, &org.SeatLimit, &org.StoreKey)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return &org, err
+}
+
 func (s *Store) ListUsers(ctx context.Context, orgID string) ([]User, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, org_id, email, name, role, created_at
@@ -484,6 +523,82 @@ CREATE TABLE IF NOT EXISTS ingest_jobs (
   id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
   workflow_id TEXT, status TEXT NOT NULL DEFAULT 'queued', stage TEXT NOT NULL DEFAULT 'queued',
   detail JSONB NOT NULL DEFAULT '{}', created_by TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+`
+
+// controlPlaneSQL is embedded when 003_control_plane.sql is not on disk.
+const controlPlaneSQL = `
+CREATE TABLE IF NOT EXISTS connectors (
+  id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  provider TEXT NOT NULL, display_name TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'active',
+  config JSONB NOT NULL DEFAULT '{}', capabilities BIGINT NOT NULL DEFAULT 0,
+  last_sync_at TIMESTAMPTZ, last_error TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS connector_credentials (
+  connector_id TEXT PRIMARY KEY REFERENCES connectors(id) ON DELETE CASCADE,
+  secret_ref TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS connector_cursors (
+  connector_id TEXT NOT NULL REFERENCES connectors(id) ON DELETE CASCADE,
+  stream TEXT NOT NULL DEFAULT 'default', token TEXT NOT NULL DEFAULT '',
+  watermark TIMESTAMPTZ, updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (connector_id, stream)
+);
+CREATE TABLE IF NOT EXISTS connector_sync_runs (
+  id TEXT PRIMARY KEY, connector_id TEXT NOT NULL REFERENCES connectors(id) ON DELETE CASCADE,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE, status TEXT NOT NULL DEFAULT 'running',
+  detail JSONB NOT NULL DEFAULT '{}', started_at TIMESTAMPTZ NOT NULL DEFAULT now(), finished_at TIMESTAMPTZ
+);
+CREATE TABLE IF NOT EXISTS source_objects (
+  id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  connector_id TEXT NOT NULL REFERENCES connectors(id) ON DELETE CASCADE,
+  external_id TEXT NOT NULL, source_version TEXT NOT NULL DEFAULT '', content_hash TEXT,
+  uri TEXT, mime_type TEXT, metadata JSONB NOT NULL DEFAULT '{}', deleted_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (org_id, connector_id, external_id)
+);
+CREATE TABLE IF NOT EXISTS ingestion_stage_runs (
+  id BIGSERIAL PRIMARY KEY, job_id TEXT NOT NULL, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  connector_id TEXT, external_id TEXT, source_version TEXT, stage TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'queued', idempotency_key TEXT NOT NULL, attempt INT NOT NULL DEFAULT 1,
+  error TEXT, detail JSONB NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (idempotency_key)
+);
+CREATE TABLE IF NOT EXISTS outbox_events (
+  id BIGSERIAL PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  event_type TEXT NOT NULL, payload JSONB NOT NULL DEFAULT '{}',
+  published_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS permission_policies (
+  id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  source_object_id TEXT, principals JSONB NOT NULL DEFAULT '[]', groups JSONB NOT NULL DEFAULT '[]',
+  deny JSONB NOT NULL DEFAULT '[]', policy_version INT NOT NULL DEFAULT 1,
+  synced_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+`
+
+const stageQueueSQL = `
+ALTER TABLE ingestion_stage_runs ADD COLUMN IF NOT EXISTS available_at TIMESTAMPTZ NOT NULL DEFAULT now();
+ALTER TABLE ingestion_stage_runs ADD COLUMN IF NOT EXISTS leased_until TIMESTAMPTZ;
+ALTER TABLE ingestion_stage_runs ADD COLUMN IF NOT EXISTS lease_owner TEXT;
+ALTER TABLE ingestion_stage_runs ADD COLUMN IF NOT EXISTS max_attempts INT NOT NULL DEFAULT 5;
+ALTER TABLE ingestion_stage_runs ADD COLUMN IF NOT EXISTS next_stage TEXT;
+ALTER TABLE ingestion_stage_runs ADD COLUMN IF NOT EXISTS payload JSONB NOT NULL DEFAULT '{}';
+CREATE TABLE IF NOT EXISTS ingestion_dead_letters (
+  id BIGSERIAL PRIMARY KEY, stage_run_id BIGINT, job_id TEXT NOT NULL,
+  org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE, connector_id TEXT, external_id TEXT,
+  stage TEXT NOT NULL, idempotency_key TEXT NOT NULL, attempts INT NOT NULL DEFAULT 1,
+  last_error TEXT, payload JSONB NOT NULL DEFAULT '{}', detail JSONB NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(), resolved_at TIMESTAMPTZ
+);
+CREATE TABLE IF NOT EXISTS oauth_credential_refs (
+  id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  connector_id TEXT REFERENCES connectors(id) ON DELETE CASCADE, provider TEXT NOT NULL,
+  secret_ref TEXT NOT NULL, scopes TEXT[] NOT NULL DEFAULT '{}', expires_at TIMESTAMPTZ,
+  metadata JSONB NOT NULL DEFAULT '{}',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 `

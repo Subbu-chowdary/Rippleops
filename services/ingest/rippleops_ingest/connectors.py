@@ -1,4 +1,4 @@
-"""File-backed registry of connected apps / data sources (per-org)."""
+"""File-backed registry of connected apps / MCP sources (per-org)."""
 
 from __future__ import annotations
 
@@ -11,6 +11,25 @@ from pathlib import Path
 from typing import Any
 
 _lock = threading.Lock()
+
+ALLOWED_KINDS = {
+    "custom",
+    "jira",
+    "slack",
+    "notion",
+    "confluence",
+    "cmms",
+    "sharepoint",
+    "gdrive",
+    "webhook",
+    "sap",
+    "github",
+    "filesystem",
+    "mcp",
+}
+ALLOWED_MODES = {"inbound_push", "mcp_pull", "manual", "indexing", "tools", "both"}
+ALLOWED_TRANSPORTS = {"stdio", "sse", "streamable-http", "manual", ""}
+STATUS_VALUES = {"not_connected", "setup_incomplete", "syncing", "ready", "error", "connected"}
 
 
 def _slug(s: str) -> str:
@@ -34,7 +53,6 @@ def registry_path(org_id: str | None = None) -> Path:
 def load_registry(org_id: str | None = None) -> dict[str, Any]:
     path = registry_path(org_id)
     if not path.exists():
-        # Migrate legacy global registry once into default org.
         legacy = Path(os.getenv("RIPPLEOPS_CONNECTORS_PATH", "./data/connectors")) / "registry.json"
         if legacy.exists() and _org_id(org_id) == "demo":
             with _lock:
@@ -64,6 +82,10 @@ def get_connector(connector_id: str, org_id: str | None = None) -> dict[str, Any
     return reg.get("connectors", {}).get(_slug(connector_id))
 
 
+def _now() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
 def register_connector(
     *,
     app_id: str,
@@ -72,27 +94,87 @@ def register_connector(
     description: str = "",
     metadata: dict[str, Any] | None = None,
     org_id: str | None = None,
+    mode: str | None = None,
+    transport: str | None = None,
+    endpoint: str | None = None,
+    command: str | None = None,
+    auth_headers: dict[str, str] | None = None,
+    status: str | None = None,
+    template_id: str | None = None,
+    capabilities: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     cid = _slug(app_id)
     if not cid:
         raise ValueError("app_id required")
     kind = _slug(kind) or "custom"
-    allowed = {"custom", "jira", "slack", "notion", "confluence", "cmms", "sharepoint", "gdrive", "webhook", "sap"}
-    if kind not in allowed:
+    if kind not in ALLOWED_KINDS:
         kind = "custom"
+    mode_v = (mode or "inbound_push").strip().lower()
+    if mode_v not in ALLOWED_MODES:
+        mode_v = "inbound_push"
+    transport_v = (transport or ("manual" if mode_v in ("inbound_push", "manual") else "streamable-http")).strip().lower()
+    if transport_v not in ALLOWED_TRANSPORTS:
+        transport_v = "streamable-http"
+    status_v = (status or ("setup_incomplete" if mode_v in ("mcp_pull", "indexing", "tools", "both") else "connected")).strip().lower()
+    if status_v not in STATUS_VALUES:
+        status_v = "setup_incomplete"
+
     reg = load_registry(org_id)
-    existing = reg.setdefault("connectors", {}).get(cid)
+    existing = reg.setdefault("connectors", {}).get(cid) or {}
+    meta = dict(existing.get("metadata") or {})
+    if metadata:
+        meta.update(metadata)
+    if auth_headers:
+        meta["auth_headers"] = {str(k): str(v) for k, v in auth_headers.items()}
+    if template_id:
+        meta["template_id"] = template_id
+
     conn = {
         "id": cid,
         "org_id": _org_id(org_id),
-        "name": name or cid,
+        "name": name or existing.get("name") or cid,
         "kind": kind,
-        "description": description or "",
-        "metadata": metadata or {},
-        "created_at": (existing or {}).get("created_at") or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "docs_ingested": int((existing or {}).get("docs_ingested") or 0),
+        "description": description if description is not None else existing.get("description") or "",
+        "mode": mode_v,
+        "transport": transport_v,
+        "endpoint": endpoint if endpoint is not None else existing.get("endpoint") or "",
+        "command": command if command is not None else existing.get("command") or "",
+        "status": status_v,
+        "capabilities": capabilities if capabilities is not None else existing.get("capabilities") or {"tools": [], "resources": []},
+        "metadata": meta,
+        "created_at": existing.get("created_at") or _now(),
+        "updated_at": _now(),
+        "last_sync_at": existing.get("last_sync_at"),
+        "docs_ingested": int(existing.get("docs_ingested") or 0),
+        "last_error": existing.get("last_error"),
     }
+    reg["connectors"][cid] = conn
+    save_registry(reg, org_id)
+    return conn
+
+
+def update_connector(connector_id: str, patch: dict[str, Any], org_id: str | None = None) -> dict[str, Any]:
+    reg = load_registry(org_id)
+    cid = _slug(connector_id)
+    conn = reg.get("connectors", {}).get(cid)
+    if not conn:
+        raise ValueError(f"connector not found: {cid}")
+    for key in ("name", "description", "mode", "transport", "endpoint", "command", "status", "last_error", "last_sync_at"):
+        if key in patch and patch[key] is not None:
+            conn[key] = patch[key]
+    if "capabilities" in patch and isinstance(patch["capabilities"], dict):
+        conn["capabilities"] = patch["capabilities"]
+    if "metadata" in patch and isinstance(patch["metadata"], dict):
+        meta = dict(conn.get("metadata") or {})
+        meta.update(patch["metadata"])
+        conn["metadata"] = meta
+    if "auth_headers" in patch and isinstance(patch["auth_headers"], dict):
+        meta = dict(conn.get("metadata") or {})
+        meta["auth_headers"] = {str(k): str(v) for k, v in patch["auth_headers"].items()}
+        conn["metadata"] = meta
+    if "docs_ingested" in patch:
+        conn["docs_ingested"] = int(patch["docs_ingested"])
+    conn["updated_at"] = _now()
     reg["connectors"][cid] = conn
     save_registry(reg, org_id)
     return conn
@@ -105,6 +187,111 @@ def bump_docs(connector_id: str, n: int = 1, org_id: str | None = None) -> None:
     if not conn:
         return
     conn["docs_ingested"] = int(conn.get("docs_ingested") or 0) + n
-    conn["updated_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    conn["updated_at"] = _now()
     reg["connectors"][cid] = conn
     save_registry(reg, org_id)
+
+
+def catalog_templates() -> list[dict[str, Any]]:
+    """Curated connector catalog (ADR-010 first-connector set + local/MCP escape hatches)."""
+    return [
+        {
+            "id": "gdrive",
+            "name": "Google Drive",
+            "kind": "gdrive",
+            "category": "Docs",
+            "description": "Connect Drive via MCP host or push documents (SharePoint next).",
+            "mode": "both",
+            "transport": "streamable-http",
+            "fields": ["endpoint"],
+            "capabilities": {"indexing": True, "tools": True},
+        },
+        {
+            "id": "sharepoint",
+            "name": "SharePoint",
+            "kind": "sharepoint",
+            "category": "Docs",
+            "description": "Document knowledge via MCP or inbound push; delta sync planned.",
+            "mode": "both",
+            "transport": "streamable-http",
+            "fields": ["endpoint"],
+            "capabilities": {"indexing": True, "tools": True},
+        },
+        {
+            "id": "slack",
+            "name": "Slack",
+            "kind": "slack",
+            "category": "Chat",
+            "description": "Index Slack knowledge via MCP or inbound push.",
+            "mode": "both",
+            "transport": "streamable-http",
+            "fields": ["endpoint"],
+            "capabilities": {"indexing": True, "tools": True},
+        },
+        {
+            "id": "jira",
+            "name": "Jira",
+            "kind": "jira",
+            "category": "Workflow",
+            "description": "Delta-sync issues via Jira Cloud REST (watermark JQL). Set base_url, email, secret_ref.",
+            "mode": "mcp_pull",
+            "transport": "manual",
+            "fields": ["base_url", "email", "project", "secret_ref"],
+            "capabilities": {"indexing": True, "tools": False, "delta": True},
+        },
+        {
+            "id": "github",
+            "name": "GitHub",
+            "kind": "github",
+            "category": "Code",
+            "description": "Connect a GitHub MCP endpoint to index issues/docs and list tools.",
+            "mode": "both",
+            "transport": "streamable-http",
+            "fields": ["endpoint", "auth_headers"],
+            "capabilities": {"indexing": True, "tools": True},
+        },
+        {
+            "id": "postgres",
+            "name": "PostgreSQL",
+            "kind": "custom",
+            "category": "Database",
+            "description": "Structured enterprise records via MCP/API adapter (CDC later).",
+            "mode": "both",
+            "transport": "streamable-http",
+            "fields": ["endpoint", "auth_headers"],
+            "capabilities": {"indexing": True, "tools": True},
+        },
+        {
+            "id": "custom-mcp",
+            "name": "Custom MCP server",
+            "kind": "mcp",
+            "category": "Custom MCP",
+            "description": "Connect any MCP server (streamable-http or SSE) and pull tools/resources.",
+            "mode": "both",
+            "transport": "streamable-http",
+            "fields": ["endpoint", "auth_headers"],
+            "capabilities": {"indexing": True, "tools": True},
+        },
+        {
+            "id": "filesystem",
+            "name": "Filesystem",
+            "kind": "filesystem",
+            "category": "Docs",
+            "description": "Sync markdown/text files from a local folder into your org graph.",
+            "mode": "mcp_pull",
+            "transport": "manual",
+            "fields": ["path"],
+            "capabilities": {"indexing": True, "tools": False},
+        },
+        {
+            "id": "inbound",
+            "name": "RippleOps inbound MCP",
+            "kind": "mcp",
+            "category": "Custom MCP",
+            "description": "Accept pushes from Cursor/Claude via services/mcp (inbound FastMCP).",
+            "mode": "inbound_push",
+            "transport": "manual",
+            "fields": [],
+            "capabilities": {"indexing": True, "tools": False},
+        },
+    ]

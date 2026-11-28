@@ -50,8 +50,8 @@ wait_http "http://127.0.0.1:8084/healthz"
 wait_http "http://127.0.0.1:8085/healthz" || log warn "auth not healthy — is Postgres up? (docker compose up -d postgres)"
 wait_http "http://127.0.0.1:8080/healthz"
 
-curl -sf -X POST -H "X-RippleOps-Service-Token: ${RIPPLEOPS_SERVICE_TOKEN}" \
-  "http://127.0.0.1:8081/v1/seed" >/dev/null || true
+# Demo plant seed is opt-in only (RIPPLEOPS_AUTO_SEED=true or POST /v1/seed).
+# New orgs start empty — real multi-tenant.
 
 if [[ "$NO_WEB" -eq 0 ]]; then
   if [[ ! -d "$ROOT/apps/web/node_modules" ]]; then
@@ -72,7 +72,7 @@ RippleOps DEV is up  (profile=development · env=${RIPPLEOPS_ENV_FILE:-.env.dev}
   Auth      http://127.0.0.1:8085/healthz
   Web UI    http://127.0.0.1:5173
 
-Register:  http://127.0.0.1:5173/register  (referral: ${RIPPLEOPS_REFERRAL_CODE:-LETMEIN})
+Register:  http://127.0.0.1:5173/register  (invite from RIPPLEOPS_REFERRAL_CODE)
 After admin register you receive an invite code to share with teammates.
 Pipeline:  data → llm → ontology → semantics → graph (Temporal when TEMPORAL_HOST set)
 
