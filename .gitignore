@@ -77,6 +77,8 @@ data/rippleops-store*/
 data/rippleops-store/**
 !data/rippleops-store/.gitkeep
 data/rippleops-store-*/
+data/proposals/**
+!data/proposals/.gitkeep
 
 # Service venvs
 services/ingest/.venv/

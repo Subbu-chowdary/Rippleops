@@ -18,10 +18,19 @@ curl -sf "$API/healthz" >/dev/null || curl -sf "$API/v1/schema" >/dev/null || {
 echo "== register/login (or reuse) =="
 EMAIL="e2e-$(date +%s)@rippleops.local"
 INVITE="${RIPPLEOPS_BOOTSTRAP_INVITE:-${BOOTSTRAP_INVITE:-RIPPLE-DEMO}}"
+AUTH_UP=0
+curl -sf "${AUTH_URL:-http://127.0.0.1:8085}/healthz" >/dev/null 2>&1 && AUTH_UP=1 || true
 REG=$(curl -sf "$API/api/auth/register" "${HDR[@]}" -d "{\"email\":\"$EMAIL\",\"password\":\"e2e-pass-12\",\"name\":\"E2E\",\"invite_code\":\"$INVITE\"}" || true)
 TOKEN=$(echo "$REG" | python3 -c "import sys,json; print(json.load(sys.stdin).get('token',''))" 2>/dev/null || true)
 if [[ -z "$TOKEN" ]]; then
+  if [[ "$AUTH_UP" -eq 1 || "${E2E_REQUIRE_JWT:-0}" == "1" ]]; then
+    echo "register failed but auth is up (invite=$INVITE) — JWT e2e required" >&2
+    echo "$REG" >&2
+    exit 1
+  fi
   echo "register without token (invite=$INVITE) — continuing with API key + default org" >&2
+else
+  echo "JWT ok (email=$EMAIL)"
 fi
 AUTH=(-H "Content-Type: application/json" -H "X-API-Key: $KEY")
 if [[ -n "$TOKEN" ]]; then

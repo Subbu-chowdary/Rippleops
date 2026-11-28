@@ -68,8 +68,14 @@ func TestRunnerSearchAndInventory(t *testing.T) {
 	if err != nil || out.Intent != "confirm_action" {
 		t.Fatalf("confirm %#v err=%v", out, err)
 	}
-	_, err = r.Handle(TurnRequest{Text: "Haan", Confirm: true})
-	if err == nil {
-		t.Fatal("confirm without proposal_id must fail")
+	out, err = r.Handle(TurnRequest{Text: "Haan", Confirm: true})
+	if err != nil || out.SpokenText == "" || !out.NeedsConfirm {
+		t.Fatalf("confirm without proposal_id should clarify, got %#v err=%v", out, err)
+	}
+	if ClassifyIntent("shaadi celebration", false, "") == "confirm_action" {
+		t.Fatal("haa substring must not force confirm")
+	}
+	if ClassifyIntent("who is assigned to line 3", false, "") != "search_knowledge" {
+		t.Fatal("assigned-to alone must not propose")
 	}
 }

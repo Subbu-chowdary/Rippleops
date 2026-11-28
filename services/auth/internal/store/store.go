@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -243,9 +244,15 @@ func (s *Store) Register(ctx context.Context, in RegisterInput) (*RegisterResult
 		}
 	}
 
-	_, _ = tx.Exec(ctx, `
+	// Pass JSON as a bound param — nested $N inside jsonb_build_object can abort the
+	// tx while a discarded Exec error surfaces only as "commit unexpectedly resulted in rollback".
+	detail, _ := json.Marshal(map[string]string{"email": in.Email})
+	if _, err := tx.Exec(ctx, `
 		INSERT INTO audit_events (org_id, user_id, action, detail)
-		VALUES ($1,$2,'user.register', jsonb_build_object('email',$3))`, org.ID, userID, in.Email)
+		VALUES ($1,$2,'user.register',$3::jsonb)`,
+		org.ID, userID, detail); err != nil {
+		return nil, fmt.Errorf("audit register: %w", err)
+	}
 
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err

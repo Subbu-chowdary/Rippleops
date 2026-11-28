@@ -49,12 +49,27 @@ class Handler(BaseHTTPRequestHandler):
         return json.loads(self.rfile.read(length) or b"{}")
 
     def _org_id(self, body: dict | None = None) -> str | None:
+        # Header always wins — body org_id cannot override an authenticated tenant header.
         h = (self.headers.get("X-RippleOps-Org") or "").strip()
         if h:
             return h
         if body and body.get("org_id"):
             return str(body["org_id"]).strip() or None
         return (os.getenv("RIPPLEOPS_ORG_ID") or "").strip() or None
+
+    def _authorized(self) -> bool:
+        expected = (os.getenv("RIPPLEOPS_SERVICE_TOKEN") or "").strip()
+        if not expected:
+            env = (os.getenv("RIPPLEOPS_ENV") or "").strip().lower()
+            if env in ("development", "dev", "test"):
+                return True
+            self._json(503, {"error": "RIPPLEOPS_SERVICE_TOKEN not configured"})
+            return False
+        got = (self.headers.get("X-RippleOps-Service-Token") or "").strip()
+        if got != expected:
+            self._json(401, {"error": "unauthorized"})
+            return False
+        return True
 
     def do_GET(self) -> None:  # noqa: N802
         path = self.path.split("?", 1)[0]
@@ -73,6 +88,8 @@ class Handler(BaseHTTPRequestHandler):
             )
             return
         if path.startswith("/v1/connectors"):
+            if not self._authorized():
+                return
             from rippleops_ingest.connectors import list_connectors
 
             org = self._org_id(None)
@@ -83,6 +100,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         path = self.path.split("?", 1)[0]
         if path.startswith("/v1/workers/run") or path.startswith("/v1/run"):
+            if not self._authorized():
+                return
             try:
                 body = self._read_json()
                 job_id = body.get("job_id")
@@ -105,6 +124,8 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path.rstrip("/") == "/v1/connectors":
+            if not self._authorized():
+                return
             try:
                 body = self._read_json()
                 from rippleops_ingest.connectors import register_connector
@@ -127,6 +148,8 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path.startswith("/v1/connectors/documents") or path.startswith("/v1/mcp/ingest"):
+            if not self._authorized():
+                return
             try:
                 body = self._read_json()
                 from rippleops_ingest.connectors import bump_docs, get_connector, register_connector

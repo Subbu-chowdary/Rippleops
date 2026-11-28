@@ -23,7 +23,8 @@ type TurnRequest struct {
 	Interrupted bool   `json:"interrupted"`
 	Confirm     bool   `json:"confirm"`
 	ProposalID  string `json:"proposal_id"`
-	OrgID       string `json:"org_id,omitempty"` // tenant — set from X-RippleOps-Org
+	OrgID       string `json:"org_id,omitempty"`    // tenant — set from X-RippleOps-Org
+	StoreKey    string `json:"store_key,omitempty"` // Relate dir — set from X-RippleOps-Store-Key
 }
 
 // TurnResponse is the grounded agent reply + evidence/action payload.
@@ -67,9 +68,14 @@ func (r *Runner) client() *http.Client {
 	return &http.Client{Timeout: 60 * time.Second}
 }
 
-func (r *Runner) setOrg(req *http.Request, orgID string) {
+func (r *Runner) setTenant(req *http.Request, orgID, storeKey string) {
 	if orgID != "" {
 		req.Header.Set(authz.HeaderOrgID, orgID)
+	}
+	if storeKey != "" {
+		req.Header.Set(authz.HeaderStoreKey, storeKey)
+	} else if orgID != "" {
+		req.Header.Set(authz.HeaderStoreKey, orgID)
 	}
 }
 
@@ -83,13 +89,21 @@ func ClassifyIntent(text string, confirm bool, proposalID string) string {
 	if confirm || proposalID != "" {
 		return "confirm_action"
 	}
-	t := strings.ToLower(text)
+	t := strings.ToLower(strings.TrimSpace(text))
+	if t == "" {
+		return "search_knowledge"
+	}
 	switch {
-	case strings.Contains(t, "haan") || strings.Contains(t, "haa") || t == "yes" || strings.Contains(t, "confirm"):
+	// Word-boundary confirm — avoid "haa" matching inside shaadi/mahaan.
+	case t == "haan" || t == "haa" || t == "haan confirm" || t == "yes" || t == "y" ||
+		t == "confirm" || strings.HasPrefix(t, "haan ") || strings.HasPrefix(t, "yes ") ||
+		strings.HasPrefix(t, "confirm "):
 		return "confirm_action"
-	case strings.Contains(t, "stock") || strings.Contains(t, "unda") || strings.Contains(t, "inventory") || strings.Contains(t, "bin"):
+	case strings.Contains(t, "stock") || strings.Contains(t, "unda") || strings.Contains(t, "inventory") ||
+		(strings.Contains(t, "bin") && (strings.Contains(t, "seal") || strings.Contains(t, "spare") || strings.Contains(t, "qty"))):
 		return "check_inventory"
-	case strings.Contains(t, "work order") || strings.Contains(t, "create cheyy") || strings.Contains(t, "assign"):
+	case strings.Contains(t, "work order") || strings.Contains(t, "create cheyy") ||
+		strings.Contains(t, "assign to") || strings.Contains(t, " ki assign"):
 		return "propose_work_order"
 	case strings.Contains(t, "learn this") || strings.Contains(t, "learn:") || strings.Contains(t, "dictate") ||
 		strings.Contains(t, "fix cheyy") || strings.HasPrefix(t, "fix "):
@@ -133,7 +147,7 @@ func (r *Runner) Handle(req TurnRequest) (TurnResponse, error) {
 	default:
 		err = r.search(&out, req)
 	}
-	out.LatencyMS = time.Since(start).Milliseconds()
+	out.LatencyMS = elapsedMS(start)
 	return out, err
 }
 
@@ -180,21 +194,31 @@ func (r *Runner) fastIntent(text string) (string, bool) {
 }
 
 func (r *Runner) resolveSlots(req TurnRequest) llm.SlotResult {
-	defaults := llm.SlotResult{
-		MachineCode: "LINE3-COMP",
-		PartCode:    "SEAL-DV-22",
-		Assignee:    "Ravi",
-		Due:         "today",
-		Fault:       "pressure drop",
-	}
+	// Prefer IDs/names grounded in the utterance; fill gaps with plant defaults.
+	slots := applySlotDefaults(ExtractSlotsFromText(req.Text))
 	if !(r.UseLLM && r.LLM != nil && r.LLM.Enabled()) {
-		return defaults
+		return slots
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	slots, err := r.LLM.ExtractSlots(ctx, req.Text, req.Language)
+	llmSlots, err := r.LLM.ExtractSlots(ctx, req.Text, req.Language)
 	if err != nil {
-		return defaults
+		return slots
+	}
+	if llmSlots.MachineCode != "" {
+		slots.MachineCode = llmSlots.MachineCode
+	}
+	if llmSlots.PartCode != "" {
+		slots.PartCode = llmSlots.PartCode
+	}
+	if llmSlots.Assignee != "" {
+		slots.Assignee = llmSlots.Assignee
+	}
+	if llmSlots.Due != "" {
+		slots.Due = llmSlots.Due
+	}
+	if llmSlots.Fault != "" {
+		slots.Fault = llmSlots.Fault
 	}
 	return slots
 }
@@ -207,7 +231,7 @@ func (r *Runner) search(out *TurnResponse, req TurnRequest) error {
 		return err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
-	r.setOrg(httpReq, req.OrgID)
+	r.setTenant(httpReq, req.OrgID, req.StoreKey)
 	ctx, cancel := context.WithTimeout(context.Background(), searchTimeout())
 	defer cancel()
 	httpReq = httpReq.WithContext(ctx)
@@ -222,7 +246,7 @@ func (r *Runner) search(out *TurnResponse, req TurnRequest) error {
 	}
 	var evidence map[string]any
 	_ = json.Unmarshal(raw, &evidence)
-	out.RetrieveMS = time.Since(retrieveStart).Milliseconds()
+	out.RetrieveMS = elapsedMS(retrieveStart)
 	if hit, ok := evidence["cache_hit"].(bool); ok {
 		out.CacheHit = hit
 	}
@@ -255,6 +279,15 @@ func searchTimeout() time.Duration {
 	return 300 * time.Millisecond
 }
 
+// elapsedMS returns elapsed milliseconds with a 1ms floor when work completed (sub-ms clocks).
+func elapsedMS(start time.Time) int64 {
+	ms := time.Since(start).Milliseconds()
+	if ms <= 0 {
+		return 1
+	}
+	return ms
+}
+
 // Prefetch warms the org semantic cache from a Live partial transcript (non-blocking caller).
 func (r *Runner) Prefetch(orgID, query string) {
 	query = strings.TrimSpace(query)
@@ -267,7 +300,7 @@ func (r *Runner) Prefetch(orgID, query string) {
 		return
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
-	r.setOrg(httpReq, orgID)
+	r.setTenant(httpReq, orgID, "")
 	ctx, cancel := context.WithTimeout(context.Background(), searchTimeout())
 	defer cancel()
 	httpReq = httpReq.WithContext(ctx)
@@ -288,7 +321,7 @@ func (r *Runner) inventory(out *TurnResponse, req TurnRequest, slots llm.SlotRes
 	if err != nil {
 		return err
 	}
-	r.setOrg(httpReq, req.OrgID)
+	r.setTenant(httpReq, req.OrgID, req.StoreKey)
 	resp, err := r.client().Do(httpReq)
 	if err != nil {
 		return err
@@ -317,7 +350,7 @@ func (r *Runner) propose(out *TurnResponse, req TurnRequest, slots llm.SlotResul
 		return err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
-	r.setOrg(httpReq, req.OrgID)
+	r.setTenant(httpReq, req.OrgID, req.StoreKey)
 	r.setServiceAuth(httpReq)
 	resp, err := r.client().Do(httpReq)
 	if err != nil {
@@ -342,7 +375,10 @@ func (r *Runner) propose(out *TurnResponse, req TurnRequest, slots llm.SlotResul
 
 func (r *Runner) confirm(out *TurnResponse, req TurnRequest) error {
 	if req.ProposalID == "" {
-		return fmt.Errorf("proposal_id required to confirm")
+		// Soft clarify — "Haan" without a pending proposal must not 502 the turn.
+		out.NeedsConfirm = true
+		out.SpokenText = speakConfirmClarify(req.Language)
+		return nil
 	}
 	payload := map[string]any{
 		"confirm":         true,
@@ -355,7 +391,7 @@ func (r *Runner) confirm(out *TurnResponse, req TurnRequest) error {
 		return err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
-	r.setOrg(httpReq, req.OrgID)
+	r.setTenant(httpReq, req.OrgID, req.StoreKey)
 	r.setServiceAuth(httpReq)
 	resp, err := r.client().Do(httpReq)
 	if err != nil {
@@ -388,7 +424,7 @@ func (r *Runner) captureFix(out *TurnResponse, req TurnRequest, slots llm.SlotRe
 	if r.ServiceToken != "" {
 		httpReq.Header.Set(authz.HeaderServiceToken, r.ServiceToken)
 	}
-	r.setOrg(httpReq, req.OrgID)
+	r.setTenant(httpReq, req.OrgID, req.StoreKey)
 	resp, err := r.client().Do(httpReq)
 	if err != nil {
 		return err

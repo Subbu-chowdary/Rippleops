@@ -1,4 +1,4 @@
-.PHONY: help build dev stop restart status prod-up prod-down workers tidy test test-relate fast test-fast e2e
+.PHONY: help build dev stop restart status prod-up prod-down workers tidy test test-relate fast test-fast e2e e2e-edge
 
 help:
 	@echo "RippleOps make targets:"
@@ -6,6 +6,7 @@ help:
 	@echo "  make test         - unit tests (memory + API + product flow)"
 	@echo "  make test-relate  - + Relate integration tests"
 	@echo "  make e2e          - smoke against running gateway (./dev.sh first)"
+	@echo "  make e2e-edge     - mutation/spoof/clarify edge probes"
 	@echo "  make fast         - build+run Rust fast-path (:8087)"
 	@echo "  make test-fast    - Rust unit tests"
 	@echo "  make dev          - start local microservices + web"
@@ -51,6 +52,9 @@ test-fast:
 
 e2e:
 	./scripts/e2e-smoke.sh
+
+e2e-edge:
+	./scripts/e2e-edge.sh
 
 tidy:
 	cd packages/go && go mod tidy
