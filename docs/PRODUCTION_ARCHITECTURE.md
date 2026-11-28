@@ -128,11 +128,11 @@ Extend beyond current auth/jobs toward: `connectors`, `connector_cursors`, `conn
 | P0 | Go API, auth, Postgres, Relate owner | Safe graph API, multi-tenant stores | **Largely done** |
 | P1 | Connector SDK + sync | Repeatable ingest w/ provenance | **Done** — Go connector SDK, contracts, FS adapter, `003_control_plane` |
 | P2 | Durable ETL stages | Retry/resume/reconcile | **Done foundations** — queue/DLQ + Jira/Slack/Drive delta + stage handlers |
-| P3 | Ontology + claim/evidence writes | Evidence-backed graph | **In progress** — `enterprise-v1` ontology, Claim + DocumentVersion in ingest batch |
-| P4 | Hybrid retrieval + ACL | Grounded cited answers | **In progress** — `PrincipalAllowed` + `RetrieveACL` / search principals |
-| P5 | Voice multilingual | EN/HI/TE workflows | Text turn + Live path |
-| P6 | Workflow discovery | Evidence-backed workflows | Stretch |
-| P7 | Action execution harden | Idempotency + UNKNOWN_OUTCOME | Propose/confirm done |
+| P3 | Ontology + claim/evidence writes | Evidence-backed graph | **Done foundations** — Claim + DocumentVersion + SUPPORTS |
+| P4 | Hybrid retrieval + ACL | Grounded cited answers | **Done foundations** — principal filter before model context |
+| P5 | Voice multilingual | EN/HI/TE workflows | **Done foundations** — `scripts/eval_multilingual_intent.py` 20/20 |
+| P6 | Workflow discovery | Evidence-backed workflows | **Done foundations** — candidate workflow mining (not executable) |
+| P7 | Action execution harden | Idempotency + UNKNOWN_OUTCOME | **Done foundations** — uncertain outcome + reconcile API |
 | P8 | Enterprise harden | Isolation, recovery, benches | Ongoing |
 
 ## Current → target mapping (no rewrite)

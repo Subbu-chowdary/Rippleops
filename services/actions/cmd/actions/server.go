@@ -15,14 +15,27 @@ import (
 	"github.com/rippleops/rippleops/services/actions/internal/exec"
 )
 
+const (
+	statusProposed        = "PROPOSED"
+	statusExecuting       = "EXECUTING"
+	statusSucceeded       = "SUCCEEDED"
+	statusFailed          = "FAILED"
+	statusUnknownOutcome  = "UNKNOWN_OUTCOME"
+	statusCompensationReq = "COMPENSATION_REQUIRED"
+)
+
 type proposal struct {
-	ID          string `json:"id"`
-	OrgID       string `json:"org_id"`
-	MachineCode string `json:"machine_code"`
-	Assignee    string `json:"assignee"`
-	Due         string `json:"due"`
-	Description string `json:"description"`
-	Confirmed   bool   `json:"confirmed"`
+	ID             string `json:"id"`
+	OrgID          string `json:"org_id"`
+	MachineCode    string `json:"machine_code"`
+	Assignee       string `json:"assignee"`
+	Due            string `json:"due"`
+	Description    string `json:"description"`
+	Confirmed      bool   `json:"confirmed"`
+	Status         string `json:"status,omitempty"`
+	IdempotencyKey string `json:"idempotency_key,omitempty"`
+	ExternalID     string `json:"external_id,omitempty"`
+	LastError      string `json:"last_error,omitempty"`
 }
 
 type workOrderReq struct {
@@ -99,7 +112,70 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("POST /v1/actions/propose", safe.ServiceOrJWT(s.ServiceToken, s.JWTSecret, s.propose))
 	mux.HandleFunc("POST /v1/work-orders", safe.ServiceOrJWT(s.ServiceToken, s.JWTSecret, s.confirmWO))
+	mux.HandleFunc("GET /v1/actions/proposals/{id}", safe.ServiceOrJWT(s.ServiceToken, s.JWTSecret, s.getProposal))
+	mux.HandleFunc("POST /v1/actions/proposals/{id}/reconcile", safe.ServiceOrJWT(s.ServiceToken, s.JWTSecret, s.reconcileProposal))
 	return mux
+}
+
+func (s *Server) getProposal(w http.ResponseWriter, r *http.Request) {
+	orgID := requestOrg(r)
+	p, ok := s.Store.Get(r.PathValue("id"))
+	if !ok {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if p.OrgID != "" && orgID != "" && p.OrgID != orgID {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	writeJSON(w, map[string]any{"proposal": p})
+}
+
+func (s *Server) reconcileProposal(w http.ResponseWriter, r *http.Request) {
+	orgID := requestOrg(r)
+	id := r.PathValue("id")
+	p, ok := s.Store.Get(id)
+	if !ok {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	if p.OrgID != "" && orgID != "" && p.OrgID != orgID {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	var body struct {
+		Outcome    string `json:"outcome"` // SUCCEEDED | FAILED | COMPENSATION_REQUIRED
+		ExternalID string `json:"external_id"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	switch body.Outcome {
+	case statusSucceeded:
+		_ = s.Store.Patch(id, func(pr *proposal) {
+			pr.Status = statusSucceeded
+			pr.Confirmed = true
+			pr.ExternalID = body.ExternalID
+			pr.LastError = ""
+		})
+	case statusFailed:
+		_ = s.Store.Patch(id, func(pr *proposal) {
+			pr.Status = statusFailed
+			pr.Confirmed = false
+			pr.LastError = "reconciled as failed"
+		})
+	case statusCompensationReq:
+		_ = s.Store.Patch(id, func(pr *proposal) {
+			pr.Status = statusCompensationReq
+			pr.LastError = "compensation required"
+		})
+	default:
+		http.Error(w, "outcome must be SUCCEEDED, FAILED, or COMPENSATION_REQUIRED", http.StatusBadRequest)
+		return
+	}
+	p, _ = s.Store.Get(id)
+	if s.Exec != nil {
+		s.Exec.Record("reconcile", orgID, id, exec.ToolConfirmWO, map[string]any{"outcome": body.Outcome})
+	}
+	writeJSON(w, map[string]any{"proposal": p, "reconciled": true})
 }
 
 func (s *Server) propose(w http.ResponseWriter, r *http.Request) {
@@ -119,6 +195,7 @@ func (s *Server) propose(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	p.OrgID = orgID
 	p.Confirmed = false
+	p.Status = statusProposed
 	if err := s.Store.Put(p); err != nil {
 		http.Error(w, "proposal persist failed", http.StatusInternalServerError)
 		return
@@ -163,6 +240,11 @@ func (s *Server) confirmWO(w http.ResponseWriter, r *http.Request) {
 	if req.IdempotencyKey == "" {
 		req.IdempotencyKey = "wo-" + time.Now().UTC().Format("20060102T150405")
 	}
+	_ = s.Store.Patch(req.ProposalID, func(p *proposal) {
+		p.Status = statusExecuting
+		p.IdempotencyKey = req.IdempotencyKey
+		p.LastError = ""
+	})
 
 	body, _ := json.Marshal(map[string]any{
 		"machine_code":    req.MachineCode,
@@ -174,6 +256,10 @@ func (s *Server) confirmWO(w http.ResponseWriter, r *http.Request) {
 	httpReq, err := http.NewRequest(http.MethodPost, s.GraphURL+"/v1/work-orders", bytes.NewReader(body))
 	if err != nil {
 		_ = s.Store.SetConfirmed(req.ProposalID, false)
+		_ = s.Store.Patch(req.ProposalID, func(p *proposal) {
+			p.Status = statusFailed
+			p.LastError = err.Error()
+		})
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
@@ -185,22 +271,56 @@ func (s *Server) confirmWO(w http.ResponseWriter, r *http.Request) {
 	}
 	resp, err := s.HTTP.Do(httpReq)
 	if err != nil {
-		_ = s.Store.SetConfirmed(req.ProposalID, false)
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		// Request may have been accepted by graph — do not unconfirm / retry blindly.
+		_ = s.Store.Patch(req.ProposalID, func(p *proposal) {
+			p.Status = statusUnknownOutcome
+			p.LastError = err.Error()
+			p.Confirmed = true
+		})
+		if s.Exec != nil {
+			s.Exec.Record("confirm", orgID, req.ProposalID, exec.ToolConfirmWO, map[string]any{
+				"status": statusUnknownOutcome, "error": err.Error(),
+			})
+		}
+		writeJSON(w, map[string]any{
+			"status":           statusUnknownOutcome,
+			"proposal_id":      req.ProposalID,
+			"idempotency_key":  req.IdempotencyKey,
+			"message":          "provider outcome uncertain; reconcile before retry",
+			"reconcile_hint":   "/v1/actions/proposals/" + req.ProposalID + "/reconcile",
+		})
 		return
 	}
 	defer resp.Body.Close()
+	respBody, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		_ = s.Store.SetConfirmed(req.ProposalID, false)
+		_ = s.Store.Patch(req.ProposalID, func(p *proposal) {
+			p.Status = statusFailed
+			p.LastError = string(respBody)
+		})
+	} else {
+		extID := ""
+		var parsed map[string]any
+		if json.Unmarshal(respBody, &parsed) == nil {
+			if id, ok := parsed["id"].(string); ok {
+				extID = id
+			}
+		}
+		_ = s.Store.Patch(req.ProposalID, func(p *proposal) {
+			p.Status = statusSucceeded
+			p.ExternalID = extID
+			p.LastError = ""
+		})
+		if s.Exec != nil {
+			s.Exec.Record("confirm", orgID, req.ProposalID, exec.ToolConfirmWO, map[string]any{
+				"machine_code": req.MachineCode, "assignee": req.Assignee, "status": resp.StatusCode,
+			})
+		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(resp.StatusCode)
-	_, _ = io.Copy(w, resp.Body)
-	if resp.StatusCode >= 200 && resp.StatusCode < 300 && s.Exec != nil {
-		s.Exec.Record("confirm", orgID, req.ProposalID, exec.ToolConfirmWO, map[string]any{
-			"machine_code": req.MachineCode, "assignee": req.Assignee, "status": resp.StatusCode,
-		})
-	}
+	_, _ = w.Write(respBody)
 	s.Log.Info("work order executed", "machine", req.MachineCode, "assignee", req.Assignee, "proposal_id", req.ProposalID, "org_id", orgID, "status", resp.StatusCode)
 }
 
@@ -224,6 +344,12 @@ func authorizeConfirmStore(req workOrderReq, store ProposalStore, orgID string) 
 	p, ok := store.Get(req.ProposalID)
 	if !ok {
 		return req, http.StatusBadRequest, "unknown proposal_id"
+	}
+	if p.Status == statusUnknownOutcome {
+		return req, http.StatusConflict, "proposal has UNKNOWN_OUTCOME — reconcile before retry"
+	}
+	if p.Status == statusSucceeded {
+		return req, http.StatusConflict, "proposal already succeeded"
 	}
 	if p.Confirmed {
 		return req, http.StatusConflict, "proposal already confirmed"
