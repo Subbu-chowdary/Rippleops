@@ -20,8 +20,21 @@ func OpenStore(ctx context.Context, storePath string, log *slog.Logger) (Store, 
 	case "relate":
 		s, err := OpenRelate(ctx, storePath, log)
 		if err != nil {
-			log.Error("Relate backend failed", "error", err)
-			return nil, err
+			// Soft-fail for local/dev: a corrupt on-disk store should not take down the process.
+			if strings.EqualFold(os.Getenv("RIPPLEOPS_RELATE_REQUIRED"), "1") ||
+				strings.EqualFold(os.Getenv("RIPPLEOPS_RELATE_REQUIRED"), "true") {
+				log.Error("Relate backend failed", "error", err)
+				return nil, err
+			}
+			log.Warn("Relate backend failed — falling back to memory", "error", err, "path", storePath)
+			ms := NewMemoryStore(storePath)
+			if autoSeed(false) {
+				if err := ms.SeedDemo(ctx); err != nil {
+					return nil, err
+				}
+				log.Info("memory graph seeded with demo plant data (relate fallback)")
+			}
+			return ms, nil
 		}
 		// Seed only when explicitly enabled (avoid polluting every tenant dir).
 		sum, _ := s.Schema(ctx)

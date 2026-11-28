@@ -209,3 +209,40 @@ mod tests {
         assert_eq!(voice_intent("pressure drop vastundi"), "search_knowledge");
     }
 }
+
+#[cfg(test)]
+mod throughput {
+    use super::*;
+    use std::time::Instant;
+
+    #[test]
+    fn throughput_hash_and_rank() {
+        let texts: Vec<String> = (0..256)
+            .map(|i| format!("compressor pressure drop seal inventory sample {i}"))
+            .collect();
+        let t0 = Instant::now();
+        let n = 500;
+        for _ in 0..n {
+            let _ = hash_embed("pressure drop seal LINE3", 768);
+        }
+        let embed_elapsed = t0.elapsed();
+        let q = hash_embed("pressure drop seal", 768);
+        let embs: Vec<Vec<f32>> = texts.iter().map(|t| hash_embed(t, 768)).collect();
+        let t1 = Instant::now();
+        let m = 200;
+        for _ in 0..m {
+            let _ = hybrid_rank("pressure drop seal", &texts, Some(&q), Some(&embs), 10);
+        }
+        let rank_elapsed = t1.elapsed();
+        eprintln!(
+            "hash_embed: n={n} elapsed={embed_elapsed:?} avg={:?} qps={:.0}",
+            embed_elapsed / n,
+            n as f64 / embed_elapsed.as_secs_f64()
+        );
+        eprintln!(
+            "hybrid_rank(256 docs): n={m} elapsed={rank_elapsed:?} avg={:?} qps={:.0}",
+            rank_elapsed / m,
+            m as f64 / rank_elapsed.as_secs_f64()
+        );
+    }
+}

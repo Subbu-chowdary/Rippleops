@@ -88,6 +88,10 @@ func speakConfirm(lang string, wo map[string]any) string {
 	return localized(lang, "confirm", map[string]string{"id": id})
 }
 
+func speakConfirmClarify(lang string) string {
+	return localized(lang, "confirm_clarify", nil)
+}
+
 func speakFix(lang string, n map[string]any) string {
 	id := firstNonEmpty(fmt.Sprint(n["id"]), "Fix")
 	return localized(lang, "fix", map[string]string{"id": id})
@@ -173,6 +177,14 @@ func localized(lang, kind string, args map[string]string) string {
 			return "Work order " + args["id"] + " create ho gaya. Graph mein ActionEvent update hua."
 		}
 		return "Work order " + args["id"] + " created and recorded on the graph."
+	case "confirm_clarify":
+		if te {
+			return "Confirm cheyadaniki pending proposal ledu. Mundu work order propose cheyyandi."
+		}
+		if hi {
+			return "Confirm karne ke liye koi pending proposal nahi hai. Pehle work order propose karein."
+		}
+		return "Nothing to confirm yet — propose a work order first."
 	case "fix":
 		if te {
 			return "Fix " + args["id"] + " capture ayyindi — next technician ki useful avutundi."

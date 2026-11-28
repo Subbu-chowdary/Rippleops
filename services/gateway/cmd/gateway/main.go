@@ -28,6 +28,7 @@ func main() {
 	authURL := env("AUTH_SERVICE_URL", "http://127.0.0.1:8085")
 	apiKey := env("RIPPLEOPS_API_KEY", "")
 	jwtSecret := env("RIPPLEOPS_JWT_SECRET", "rippleops-jwt-dev-change-me")
+	serviceToken := env("RIPPLEOPS_SERVICE_TOKEN", "")
 	corsOrigins := authz.ParseCSV(env("GATEWAY_CORS_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:8080,http://localhost:8080"))
 
 	log := logging.New(logging.Config{
@@ -69,86 +70,89 @@ func main() {
 
 	// Public reads + voice/actions through gateway. Graph WO is NOT proxied —
 	// writes must go through actions confirm.
-	mux.Handle("/v1/auth/", proxy(authURL, "", ""))
-	mux.Handle("/v1/admin/", proxy(authURL, "", ""))
-	mux.Handle("/v1/graph/", proxy(graphURL, "/v1/graph", ""))
-	mux.Handle("/v1/search", proxy(graphURL, "", ""))
-	mux.Handle("/v1/search/", proxy(graphURL, "", ""))
-	mux.Handle("/v1/schema", proxy(graphURL, "", ""))
-	mux.Handle("/v1/lineage", proxy(graphURL, "", ""))
-	mux.Handle("/v1/seed", proxy(graphURL, "", ""))
-	mux.Handle("/v1/ingest/", proxy(graphURL, "", ""))
-	mux.Handle("/v1/inventory/", proxy(graphURL, "", ""))
-	mux.Handle("/v1/work-orders", proxy(actionsURL, "", ""))
-	mux.Handle("/v1/work-orders/", proxy(actionsURL, "", ""))
-	mux.Handle("/v1/fixes", proxy(graphURL, "", ""))
-	mux.Handle("/v1/voice/", proxy(voiceURL, "/v1/voice", "/v1"))
-	mux.Handle("/v1/actions/", proxy(actionsURL, "/v1/actions", "/v1"))
-	mux.Handle("/v1/workers/", proxy(ingestURL, "/v1/workers", "/v1"))
-	mux.Handle("/v1/connectors", proxy(ingestURL, "", ""))
-	mux.Handle("/v1/connectors/", proxy(ingestURL, "", ""))
-	mux.Handle("/v1/mcp/", proxy(ingestURL, "/v1/mcp", "/v1/mcp"))
-	mux.Handle("/v1/live/", proxy(voiceURL, "", ""))
+	mux.Handle("/v1/auth/", proxy(authURL, "", "", ""))
+	mux.Handle("/v1/admin/", proxy(authURL, "", "", ""))
+	mux.Handle("/v1/graph/", proxy(graphURL, "/v1/graph", "", ""))
+	mux.Handle("/v1/search", proxy(graphURL, "", "", ""))
+	mux.Handle("/v1/search/", proxy(graphURL, "", "", ""))
+	mux.Handle("/v1/schema", proxy(graphURL, "", "", ""))
+	mux.Handle("/v1/lineage", proxy(graphURL, "", "", ""))
+	mut := func(h http.Handler) http.Handler {
+		return authz.RequireJWTOrServiceToken(jwtSecret, serviceToken, h)
+	}
+	mux.Handle("/v1/seed", mut(proxy(graphURL, "", "", serviceToken)))
+	mux.Handle("/v1/ingest/", mut(proxy(graphURL, "", "", serviceToken)))
+	mux.Handle("/v1/inventory/", proxy(graphURL, "", "", ""))
+	mux.Handle("/v1/work-orders", mut(proxy(actionsURL, "", "", "")))
+	mux.Handle("/v1/work-orders/", mut(proxy(actionsURL, "", "", "")))
+	mux.Handle("/v1/fixes", mut(proxy(graphURL, "", "", serviceToken)))
+	mux.Handle("/v1/voice/", proxy(voiceURL, "/v1/voice", "/v1", ""))
+	mux.Handle("/v1/actions/", mut(proxy(actionsURL, "/v1/actions", "/v1", "")))
+	mux.Handle("/v1/workers/", mut(proxy(ingestURL, "/v1/workers", "/v1", serviceToken)))
+	mux.Handle("/v1/connectors", mut(proxy(ingestURL, "", "", serviceToken)))
+	mux.Handle("/v1/connectors/", mut(proxy(ingestURL, "", "", serviceToken)))
+	mux.Handle("/v1/mcp/", mut(proxy(ingestURL, "/v1/mcp", "/v1/mcp", serviceToken)))
+	mux.Handle("/v1/live/", proxy(voiceURL, "", "", ""))
 	mux.Handle("POST /v1/turn", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forward(w, r, voiceURL+"/v1/turn")
+		forward(w, r, voiceURL+"/v1/turn", "")
 	}))
 
 	mux.Handle("POST /api/auth/register", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forward(w, r, authURL+"/v1/auth/register")
+		forward(w, r, authURL+"/v1/auth/register", "")
 	}))
 	mux.Handle("POST /api/auth/login", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forward(w, r, authURL+"/v1/auth/login")
+		forward(w, r, authURL+"/v1/auth/login", "")
 	}))
 	mux.Handle("GET /api/auth/me", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forward(w, r, authURL+"/v1/auth/me")
+		forward(w, r, authURL+"/v1/auth/me", "")
 	}))
 	mux.Handle("POST /api/search", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forward(w, r, graphURL+"/v1/search")
+		forward(w, r, graphURL+"/v1/search", "")
 	}))
 	mux.Handle("POST /api/search/prefetch", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forward(w, r, graphURL+"/v1/search/prefetch")
+		forward(w, r, graphURL+"/v1/search/prefetch", "")
 	}))
 	mux.Handle("GET /api/schema", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forward(w, r, graphURL+"/v1/schema")
+		forward(w, r, graphURL+"/v1/schema", "")
 	}))
 	mux.Handle("GET /api/lineage", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forward(w, r, graphURL+"/v1/lineage?"+r.URL.RawQuery)
+		forward(w, r, graphURL+"/v1/lineage?"+r.URL.RawQuery, "")
 	}))
 	mux.Handle("GET /api/inventory/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		code := strings.TrimPrefix(r.URL.Path, "/api/inventory/")
-		forward(w, r, graphURL+"/v1/inventory/"+code)
+		forward(w, r, graphURL+"/v1/inventory/"+code, "")
 	}))
-	mux.Handle("POST /api/work-orders", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forward(w, r, actionsURL+"/v1/work-orders")
-	}))
-	mux.Handle("POST /api/actions/propose", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forward(w, r, actionsURL+"/v1/actions/propose")
-	}))
+	mux.Handle("POST /api/work-orders", mut(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, actionsURL+"/v1/work-orders", "")
+	})))
+	mux.Handle("POST /api/actions/propose", mut(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, actionsURL+"/v1/actions/propose", "")
+	})))
 	mux.Handle("POST /api/turn", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forward(w, r, voiceURL+"/v1/turn")
+		forward(w, r, voiceURL+"/v1/turn", "")
 	}))
 	mux.Handle("POST /api/llm/intent", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forward(w, r, voiceURL+"/v1/llm/intent")
+		forward(w, r, voiceURL+"/v1/llm/intent", "")
 	}))
 	mux.Handle("POST /api/llm/speak", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forward(w, r, voiceURL+"/v1/llm/speak")
+		forward(w, r, voiceURL+"/v1/llm/speak", "")
 	}))
 	mux.Handle("POST /api/llm/slots", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forward(w, r, voiceURL+"/v1/llm/slots")
+		forward(w, r, voiceURL+"/v1/llm/slots", "")
 	}))
-	mux.Handle("/v1/llm/", proxy(voiceURL, "", ""))
+	mux.Handle("/v1/llm/", proxy(voiceURL, "", "", ""))
 	mux.Handle("GET /api/live/status", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forward(w, r, voiceURL+"/v1/live/status")
+		forward(w, r, voiceURL+"/v1/live/status", "")
 	}))
-	mux.Handle("GET /api/connectors", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forward(w, r, ingestURL+"/v1/connectors")
-	}))
-	mux.Handle("POST /api/connectors", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forward(w, r, ingestURL+"/v1/connectors")
-	}))
-	mux.Handle("POST /api/connectors/documents", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forward(w, r, ingestURL+"/v1/connectors/documents")
-	}))
+	mux.Handle("GET /api/connectors", mut(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, ingestURL+"/v1/connectors", serviceToken)
+	})))
+	mux.Handle("POST /api/connectors", mut(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, ingestURL+"/v1/connectors", serviceToken)
+	})))
+	mux.Handle("POST /api/connectors/documents", mut(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, ingestURL+"/v1/connectors/documents", serviceToken)
+	})))
 
 	handler := authz.RequireAPIKeyOrJWT(apiKey, jwtSecret)(authz.CORS(corsOrigins)(mux))
 	httpServer := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
@@ -173,7 +177,7 @@ func main() {
 
 var httpClient = &http.Client{Timeout: 60 * time.Second}
 
-func proxy(target, strip, add string) http.Handler {
+func proxy(target, strip, add, serviceToken string) http.Handler {
 	u, err := url.Parse(target)
 	if err != nil {
 		panic(err)
@@ -184,6 +188,7 @@ func proxy(target, strip, add string) http.Handler {
 		original(r)
 		r.Host = u.Host
 		injectOrgHeader(r)
+		injectServiceToken(r, serviceToken)
 		if strip != "" && strings.HasPrefix(r.URL.Path, strip) {
 			r.URL.Path = strings.TrimPrefix(r.URL.Path, strip)
 			if r.URL.Path == "" {
@@ -201,6 +206,10 @@ func proxy(target, strip, add string) http.Handler {
 }
 
 func injectOrgHeader(r *http.Request) {
+	injectOrgHeaderWithDefault(r, env("RIPPLEOPS_DEFAULT_ORG", "demo"))
+}
+
+func injectOrgHeaderWithDefault(r *http.Request, defaultOrg string) {
 	// JWT org/store always win — never trust client-supplied tenant headers when authenticated.
 	if c, ok := authz.ClaimsFromContext(r.Context()); ok && c.OrgID != "" {
 		r.Header.Set(authz.HeaderOrgID, c.OrgID)
@@ -209,10 +218,32 @@ func injectOrgHeader(r *http.Request) {
 			sk = c.OrgID
 		}
 		r.Header.Set(authz.HeaderStoreKey, sk)
+		return
+	}
+	// API-key-only: strip spoofed tenant headers (service-token callers keep them).
+	authz.StripClientTenantHeaders(r)
+	if r.Header.Get(authz.HeaderOrgID) != "" {
+		return
+	}
+	if defaultOrg == "" {
+		return
+	}
+	// Demo / API-key traffic lands on the default org (cannot spoof another).
+	r.Header.Set(authz.HeaderOrgID, defaultOrg)
+	if r.Header.Get(authz.HeaderStoreKey) == "" {
+		r.Header.Set(authz.HeaderStoreKey, defaultOrg)
 	}
 }
 
-func forward(w http.ResponseWriter, r *http.Request, target string) {
+func injectServiceToken(r *http.Request, token string) {
+	if token == "" {
+		return
+	}
+	// Gateway injects the internal token for trusted upstream mutations (ingest/graph writes).
+	r.Header.Set(authz.HeaderServiceToken, token)
+}
+
+func forward(w http.ResponseWriter, r *http.Request, target, serviceToken string) {
 	req, err := http.NewRequestWithContext(r.Context(), r.Method, target, r.Body)
 	if err != nil {
 		http.Error(w, "bad gateway", http.StatusBadGateway)
@@ -220,6 +251,7 @@ func forward(w http.ResponseWriter, r *http.Request, target string) {
 	}
 	req.Header = r.Header.Clone()
 	injectOrgHeader(req)
+	injectServiceToken(req, serviceToken)
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		http.Error(w, "bad gateway", http.StatusBadGateway)

@@ -8,8 +8,10 @@ cd "$ROOT"
 export RIPPLEOPS_ROOT="$ROOT"
 export RIPPLEOPS_LOG_FORMAT="${RIPPLEOPS_LOG_FORMAT:-json}"
 export RIPPLEOPS_LOG_LEVEL="${RIPPLEOPS_LOG_LEVEL:-info}"
+# Default memory for local demos (Relate store corruption / FFI issues shouldn't block e2e).
 export RIPPLEOPS_GRAPH_BACKEND="${RIPPLEOPS_GRAPH_BACKEND:-memory}"
 export RIPPLEOPS_STORE_PATH="${RIPPLEOPS_STORE_PATH:-$ROOT/data/rippleops-store}"
+export RIPPLEOPS_DEFAULT_ORG="${RIPPLEOPS_DEFAULT_ORG:-demo}"
 export RIPPLEOPS_CORPUS_PATH="${RIPPLEOPS_CORPUS_PATH:-$ROOT/data/corpus}"
 export RIPPLEOPS_METADATA_DSN="${RIPPLEOPS_METADATA_DSN:-sqlite://$ROOT/data/metadata.db}"
 export GRAPH_HTTP_ADDR="${GRAPH_HTTP_ADDR:-:8081}"
@@ -26,6 +28,8 @@ export VITE_API_KEY="${VITE_API_KEY:-${RIPPLEOPS_API_KEY:-rippleops-dev-key}}"
 export RIPPLEOPS_API_KEY="${RIPPLEOPS_API_KEY:-rippleops-dev-key}"
 export RIPPLEOPS_SERVICE_TOKEN="${RIPPLEOPS_SERVICE_TOKEN:-rippleops-svc-dev}"
 export RIPPLEOPS_JWT_SECRET="${RIPPLEOPS_JWT_SECRET:-rippleops-jwt-dev-change-me}"
+export RIPPLEOPS_PROPOSALS_PATH="${RIPPLEOPS_PROPOSALS_PATH:-$ROOT/data/proposals}"
+mkdir -p "$RIPPLEOPS_PROPOSALS_PATH"
 export RIPPLEOPS_BOOTSTRAP_INVITE="${RIPPLEOPS_BOOTSTRAP_INVITE:-RIPPLE-DEMO}"
 export DATABASE_URL="${DATABASE_URL:-postgres://rippleops:rippleops@127.0.0.1:5432/rippleops?sslmode=disable}"
 export RIPPLEOPS_METADATA_DSN="${RIPPLEOPS_METADATA_DSN:-$DATABASE_URL}"
@@ -84,8 +88,10 @@ start_bg() {
     return 0
   fi
   log starting "$name"
+  # disown so Cursor/agent shell teardown does not SIGTERM the stack
   nohup "$@" >"$LOG_DIR/$name.log" 2>&1 &
   echo $! >"$pf"
+  disown $! 2>/dev/null || true
   log started "$name pid=$(cat "$pf") log=$LOG_DIR/$name.log"
 }
 

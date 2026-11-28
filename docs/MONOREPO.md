@@ -13,6 +13,7 @@ Canonical code lives under `apps/`, `services/`, and `packages/`.
 | `apps/web` | Operator UI (:5173) |
 | `packages/go` | Shared logging / OTel / authz |
 
-Legacy folders `server/` and `workers/` (if present) are superseded by `services/*` and can be deleted locally.
+Legacy folders live under `archive/server/` and `archive/workers/` — superseded by `services/*`; do not run them for demos.
 
-**Product docs:** [ARCHITECTURE_REVIEW_V2.md](./ARCHITECTURE_REVIEW_V2.md) · [SPRINTS.md](./SPRINTS.md) · [PRD_ALIGNMENT.md](./PRD_ALIGNMENT.md) · [TENANCY.md](./TENANCY.md)
+**Product docs:** [ARCHITECTURE_REVIEW_V2.md](./ARCHITECTURE_REVIEW_V2.md) · [SPRINTS.md](./SPRINTS.md) · [PRD_ALIGNMENT.md](./PRD_ALIGNMENT.md) · [TENANCY.md](./TENANCY.md) · [PERFORMANCE.md](./PERFORMANCE.md)  
+**Research (KG / Relate / voice / papers):** [research/README.md](./research/README.md)

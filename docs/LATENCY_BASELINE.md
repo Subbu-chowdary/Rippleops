@@ -18,4 +18,6 @@ Instrument fields on `TurnResponse`: `intent_ms`, `retrieve_ms`, `speak_ms`, `la
 2. `POST /api/turn` with plant queries; read breakdown in UI Ask meta chips.
 3. Repeat same query twice — second should show `cache_hit` when graph cache is warm.
 
+Measured benches (ingest + retrieve QPS): [PERFORMANCE.md](./PERFORMANCE.md).
+
 See [SPRINTS.md](./SPRINTS.md) S0–S7.

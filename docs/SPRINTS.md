@@ -2,7 +2,7 @@
 
 **Product rule:** evidence-grounded enterprise intelligence; voice is the interface — not a chatbot with a graph bolted on.  
 **Architecture rule:** Go owns Relate; Python enriches offline; Rust accelerates embed/rank/intent; writes need confirm.  
-**Full review:** [ARCHITECTURE_REVIEW_V2.md](./ARCHITECTURE_REVIEW_V2.md) · Tenancy: [TENANCY.md](./TENANCY.md)
+**Full review:** [ARCHITECTURE_REVIEW_V2.md](./ARCHITECTURE_REVIEW_V2.md) · Tenancy: [TENANCY.md](./TENANCY.md) · Research: [research/README.md](./research/README.md)
 
 Each sprint ships **code + tests + a quality gate**. Do not advance on “it works once.”
 
@@ -23,9 +23,11 @@ Each sprint ships **code + tests + a quality gate**. Do not advance on “it wor
 | **S8** | Cross-language framing + multilingual eval | **Done** |
 | **S9** | E2E product (Ask UI + smoke + isolation) | **Done** |
 | **S10–S12** | Claims / ACL / ingest durability | Deferred (post product) |
+| **S13** | Production hardening (mutations, durable propose, isolation) | **Done** |
 
 **Product delivery path complete:** S0 → S6 → S7 → S8 → S9.  
-**Gap-close (re-audit):** actions JWT + org confirm, per-org connectors, `store_key` binding, seat tests, multilingual CI, compose `fast` auto-wire — see [AUDIT_2026-03-28.md](./AUDIT_2026-03-28.md).
+**Production-grade gate:** S13 (JWT mutation gates, durable proposals, slot hardening, legacy archived).  
+**Gap-close (re-audit):** actions JWT + org confirm, per-org connectors, `store_key` binding, seat tests, multilingual CI, compose `fast` auto-wire — see [AUDIT_2026-11-28.md](./AUDIT_2026-11-28.md).
 
 ---
 
@@ -96,13 +98,29 @@ Each sprint ships **code + tests + a quality gate**. Do not advance on “it wor
 
 ---
 
-## Deferred (not required for e2e product)
+### S13 — Production hardening (done)
 
-S10 claims/conflicts · S11 document ACL · S12 ingest checkpoints · workflow discovery · impact analysis — see [ARCHITECTURE_REVIEW_V2.md](./ARCHITECTURE_REVIEW_V2.md).
+Ships the production-grade control plane without waiting on S10–S12 claims/ACL depth.
+
+- [x] Durable propose→confirm store (`RIPPLEOPS_PROPOSALS_PATH`; memory fallback)
+- [x] Gateway JWT-or-service-token on mutations (seed/ingest/WO/actions/connectors/workers)
+- [x] Strip client `X-RippleOps-Org` / store-key spoof on API-key-only traffic
+- [x] Voice slot extraction from utterance IDs before defaults (`ExtractSlotsFromText`)
+- [x] Legacy `server/` + `workers/` moved under `archive/`
+- [x] Compose: graph/actions private (`expose`); proposals volume on actions
+- [x] Tests: authz mutate, gateway strip, dir store restart, voice slots
+
+**Production gate:** mutations require JWT (or svc token); proposals survive restart; tenant headers cannot be spoofed with API key alone.
 
 ---
 
-## Evaluation matrix (run at S6–S9 gates)
+## Deferred (post-product depth)
+
+S10 claims/conflicts · S11 document ACL · S12 ingest checkpoints · workflow discovery · impact analysis — see [ARCHITECTURE_REVIEW_V2.md](./ARCHITECTURE_REVIEW_V2.md) and [research/README.md](./research/README.md).
+
+---
+
+## Evaluation matrix (run at S6–S9 / S13 gates)
 
 | Category | Measure |
 |---|---|
@@ -116,12 +134,12 @@ S10 claims/conflicts · S11 document ACL · S12 ingest checkpoints · workflow d
 
 ---
 
-## S4 / S5 legacy checklist (fold into S9)
+## S4 / S5 legacy checklist (folded into S9 / S13)
 
 ### S4 UI
-- [ ] Voice console: evidence, latency, confirm-action
-- [ ] Progressive disclosure (path only when multi-hop)
+- [x] Voice console: evidence, latency, confirm-action (S9)
+- [x] Progressive disclosure (path only when multi-hop)
 
 ### S5 Hardening
-- [ ] Mutation coverage; compose prod profile
-- [ ] Eval harness scaffolding under `evaluations/` (start minimal)
+- [x] Mutation coverage + JWT gates (S13)
+- [x] Eval harness scaffolding under `evaluations/` (S8 multilingual)

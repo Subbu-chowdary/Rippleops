@@ -4,6 +4,8 @@
 
 This document folds the PRD v1.0 design review into the **current monorepo** (not a greenfield rewrite). Preserve: Go owns Relate, Python enriches offline, hybrid vector+graph retrieval, propose→confirm writes, multi-tenant per-org stores.
 
+**External landscape + papers:** [research/README.md](./research/README.md) · [research/REPORT.md](./research/REPORT.md) · [research/papers/BIBLIOGRAPHY.md](./research/papers/BIBLIOGRAPHY.md)
+
 ---
 
 ## 1. Verdict on current codebase

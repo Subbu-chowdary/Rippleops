@@ -43,6 +43,7 @@ func main() {
 
 	llmClient := llm.NewFromEnv()
 	useLLM := envBool("RIPPLEOPS_VOICE_LLM", llmClient.Enabled())
+	defaultOrg := env("RIPPLEOPS_DEFAULT_ORG", "demo")
 
 	runner := &agent.Runner{
 		GraphURL:     strings.TrimRight(env("GRAPH_SERVICE_URL", "http://127.0.0.1:8081"), "/"),
@@ -83,7 +84,16 @@ func main() {
 		if req.OrgID == "" {
 			req.OrgID = r.Header.Get(authz.HeaderOrgID)
 		}
-		log.Info("voice_turn", "trace_id", req.TraceID, "interrupted", req.Interrupted, "text", req.Text, "mode", mode, "org_id", req.OrgID)
+		if req.OrgID == "" {
+			req.OrgID = defaultOrg
+		}
+		if req.StoreKey == "" {
+			req.StoreKey = r.Header.Get(authz.HeaderStoreKey)
+		}
+		if req.StoreKey == "" {
+			req.StoreKey = req.OrgID
+		}
+		log.Info("voice_turn", "trace_id", req.TraceID, "interrupted", req.Interrupted, "text", req.Text, "mode", mode, "org_id", req.OrgID, "store_key", req.StoreKey)
 		out, err := runner.Handle(req)
 		if err != nil {
 			log.Error("voice_turn_failed", "error", err)
