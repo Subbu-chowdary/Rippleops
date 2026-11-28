@@ -11,22 +11,6 @@
     --ink: #e5e7eb;
     --muted: #94a3b8;
     --grid: rgba(148, 163, 184, 0.08);
-    --frontend: #22d3ee;
-    --frontend-fill: rgba(8, 51, 68, 0.45);
-    --backend: #34d399;
-    --backend-fill: rgba(6, 78, 59, 0.4);
-    --db: #a78bfa;
-    --db-fill: rgba(76, 29, 149, 0.4);
-    --cache: #38bdf8;
-    --cache-fill: rgba(8, 51, 68, 0.4);
-    --queue: #fb923c;
-    --queue-fill: rgba(251, 146, 60, 0.3);
-    --cloud: #fbbf24;
-    --cloud-fill: rgba(120, 53, 15, 0.3);
-    --sec: #fb7185;
-    --sec-fill: rgba(136, 19, 55, 0.4);
-    --ext: #94a3b8;
-    --ext-fill: rgba(30, 41, 59, 0.55);
   }
   * { box-sizing: border-box; }
   body {
@@ -37,7 +21,7 @@
     min-height: 100vh;
   }
   .page {
-    max-width: 1280px;
+    max-width: 960px;
     margin: 0 auto;
     padding: 28px 24px 48px;
   }
@@ -77,16 +61,34 @@
     overflow: auto;
     padding: 12px;
   }
-  svg.diagram {
+  .stage svg {
     display: block;
     width: 100%;
     height: auto;
-    background-image:
-      linear-gradient(var(--grid) 1px, transparent 1px),
-      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-    background-size: 24px 24px;
-    background-color: #0a101c;
     border-radius: 8px;
+  }
+  .map {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 10px;
+    margin-top: 16px;
+  }
+  .map .cell {
+    background: #0f172a;
+    border: 1px solid #1e293b;
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .map .cell h3 {
+    margin: 0 0 6px;
+    font-size: 12px;
+    color: #e2e8f0;
+  }
+  .map .cell p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.5;
   }
   .cards {
     display: grid;
@@ -119,16 +121,18 @@
     color: #64748b;
     font-size: 11px;
   }
+  a { color: #38bdf8; }
 </style>
 </head>
 <body>
   <div class="page">
     <header>
-      <h1>RippleOps — runtime architecture</h1>
+      <h1>RippleOps — product architecture</h1>
       <p>
-        Evidence-grounded plant agent: Web Speech / optional Gemini Live → gateway tools →
-        per-org Relate (Go) + Rust hot rank → confirm-gated writes. Python enrich offline.
-        S10–S12 (claims / doc ACL / ingest checkpoints) deferred.
+        BKN-style control wrap: <strong>Ripple Safe</strong> (authz) and <strong>Ripple Trace</strong> (evidence)
+        rail the engine. Context Loader retrieves; the plant knowledge graph maps into Graph Plane + Exec Factory
+        (confirm-gated actions / MCP / ingest). Standalone SVG:
+        <a href="./rippleops-architecture.svg">rippleops-architecture.svg</a>
       </p>
     </header>
 
@@ -139,228 +143,157 @@
     </div>
 
     <div class="stage" id="capture">
-      <svg class="diagram" viewBox="0 0 1180 780" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="RippleOps architecture diagram">
+      <!-- Product architecture (Safe / Trace wrap) -->
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 800" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" role="img" aria-label="RippleOps product architecture">
+        <rect width="760" height="800" fill="#020617" rx="12"/>
         <defs>
-          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" fill="#64748b" />
+          <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#64748b" />
           </marker>
-          <marker id="arrow-strong" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" fill="#94a3b8" />
-          </marker>
+          <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/>
+          </pattern>
         </defs>
+        <rect width="100%" height="100%" fill="url(#grid)" />
 
-        <!-- Regions -->
-        <rect x="24" y="24" width="220" height="200" rx="12" fill="none" stroke="#334155" stroke-dasharray="6 5" />
-        <text x="40" y="46" fill="#64748b" font-size="11">OPERATOR EDGE</text>
+        <line x1="235" y1="124" x2="235" y2="206" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <line x1="444" y1="124" x2="444" y2="150" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <line x1="444" y1="194" x2="444" y2="206" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <line x1="235" y1="254" x2="235" y2="300" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <line x1="444" y1="254" x2="444" y2="300" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <line x1="380" y1="448" x2="380" y2="466" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <line x1="235" y1="592" x2="235" y2="636" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <line x1="444" y1="592" x2="444" y2="636" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <line x1="235" y1="700" x2="235" y2="744" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <line x1="444" y1="700" x2="444" y2="744" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
 
-        <rect x="270" y="24" width="620" height="200" rx="12" fill="none" stroke="#334155" stroke-dasharray="6 5" />
-        <text x="286" y="46" fill="#64748b" font-size="11">API / CONTROL PLANE</text>
+        <rect x="138" y="80" width="195" height="44" rx="6" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1.5"/>
+        <text x="235" y="107" fill="white" font-size="12" font-weight="600" text-anchor="middle">Operator</text>
 
-        <rect x="920" y="24" width="236" height="200" rx="12" fill="none" stroke="#334155" stroke-dasharray="6 5" />
-        <text x="936" y="46" fill="#64748b" font-size="11">EXTERNAL</text>
+        <rect x="347" y="80" width="195" height="44" rx="6" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1.5"/>
+        <text x="444" y="107" fill="white" font-size="12" font-weight="600" text-anchor="middle">App / Agent</text>
 
-        <rect x="24" y="250" width="866" height="300" rx="12" fill="none" stroke="#334155" stroke-dasharray="6 5" />
-        <text x="40" y="272" fill="#64748b" font-size="11">KNOWLEDGE + ACTION PLANE</text>
+        <rect x="347" y="150" width="195" height="44" rx="6" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="444" y="170" fill="white" font-size="12" font-weight="600" text-anchor="middle">Voice Skill</text>
+        <text x="444" y="185" fill="#94a3b8" font-size="8" text-anchor="middle">Turn · slots · intent · speak</text>
 
-        <rect x="920" y="250" width="236" height="300" rx="12" fill="none" stroke="#334155" stroke-dasharray="6 5" />
-        <text x="936" y="272" fill="#64748b" font-size="11">HOT PATH</text>
+        <rect x="138" y="206" width="195" height="48" rx="6" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="235" y="227" fill="white" font-size="12" font-weight="600" text-anchor="middle">Ask Console</text>
+        <text x="235" y="242" fill="#94a3b8" font-size="8" text-anchor="middle">Web Speech · evidence · confirm</text>
 
-        <rect x="24" y="580" width="1132" height="160" rx="12" fill="none" stroke="#334155" stroke-dasharray="6 5" />
-        <text x="40" y="602" fill="#64748b" font-size="11">OFFLINE ENRICHMENT (Python) · T0→T1→T2</text>
+        <rect x="347" y="206" width="195" height="48" rx="6" fill="rgba(244, 114, 182, 0.2)" stroke="#f472b6" stroke-width="1.5"/>
+        <text x="444" y="227" fill="white" font-size="12" font-weight="600" text-anchor="middle">Gateway · API</text>
+        <text x="444" y="242" fill="#94a3b8" font-size="8" text-anchor="middle">JWT · API key · org inject</text>
 
-        <!-- Arrows (behind boxes) -->
-        <!-- 1 Web -> Gateway -->
-        <path d="M 220 110 H 290" stroke="#94a3b8" stroke-width="1.6" fill="none" marker-end="url(#arrow-strong)" />
-        <text x="240" y="102" fill="#94a3b8" font-size="10">1 JWT</text>
+        <rect x="20" y="300" width="68" height="462" rx="10" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1.5"/>
+        <text x="48" y="520" fill="white" font-size="12" font-weight="600" text-anchor="middle" transform="rotate(-90 48 520)">Ripple Safe</text>
+        <text x="66" y="520" fill="#94a3b8" font-size="8" text-anchor="middle" transform="rotate(-90 66 520)">Authz · JWT · seats</text>
 
-        <!-- 2 Gateway -> Auth -->
-        <path d="M 470 110 H 560" stroke="#94a3b8" stroke-width="1.6" fill="none" marker-end="url(#arrow-strong)" />
-        <text x="500" y="102" fill="#94a3b8" font-size="10">2 seats</text>
+        <rect x="672" y="300" width="68" height="462" rx="10" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="700" y="520" fill="white" font-size="12" font-weight="600" text-anchor="middle" transform="rotate(-90 700 520)">Ripple Trace</text>
+        <text x="718" y="520" fill="#94a3b8" font-size="8" text-anchor="middle" transform="rotate(-90 718 520)">Evidence · confirm</text>
 
-        <!-- Auth -> Postgres -->
-        <path d="M 660 150 V 190" stroke="#94a3b8" stroke-width="1.6" fill="none" marker-end="url(#arrow)" />
+        <rect x="108" y="300" width="544" height="298" rx="12" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+        <text x="128" y="326" fill="white" font-size="13" font-weight="700">Ripple Engine</text>
+        <text x="128" y="343" fill="#cbb6f7" font-size="9">Evidence-grounded plant intelligence</text>
 
-        <!-- Gateway -> Voice -->
-        <path d="M 380 184 V 300" stroke="#94a3b8" stroke-width="1.6" fill="none" marker-end="url(#arrow-strong)" />
-        <text x="388" y="250" fill="#94a3b8" font-size="10">3 turn</text>
+        <rect x="128" y="360" width="504" height="88" rx="8" fill="#0f172a"/>
+        <rect x="128" y="360" width="504" height="88" rx="8" fill="rgba(8, 51, 68, 0.55)" stroke="#22d3ee" stroke-width="1.5"/>
+        <text x="148" y="384" fill="white" font-size="12" font-weight="600">Context Loader</text>
+        <text x="148" y="400" fill="#94a3b8" font-size="9">Hybrid retrieve · org cache · prefetch</text>
+        <rect x="386" y="392" width="110" height="42" rx="6" fill="rgba(6, 78, 59, 0.5)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="441" y="418" fill="white" font-size="11" font-weight="600" text-anchor="middle">Retrieval</text>
+        <rect x="506" y="392" width="110" height="42" rx="6" fill="rgba(6, 78, 59, 0.5)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="561" y="418" fill="white" font-size="11" font-weight="600" text-anchor="middle">Rust Rank</text>
 
-        <!-- Gateway -> Graph (direct tools) -->
-        <path d="M 420 184 C 420 230 520 240 560 300" stroke="#64748b" stroke-width="1.4" fill="none" marker-end="url(#arrow)" />
+        <rect x="128" y="466" width="504" height="120" rx="8" fill="#0f172a"/>
+        <rect x="128" y="466" width="504" height="120" rx="8" fill="rgba(6, 78, 59, 0.45)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="380" y="492" fill="white" font-size="13" font-weight="700" text-anchor="middle">Plant Knowledge Graph</text>
+        <text x="380" y="509" fill="#9fe6c8" font-size="9" text-anchor="middle">Go-owned Relate · per-org TenantStores</text>
+        <rect x="162" y="528" width="96" height="42" rx="6" fill="rgba(120, 53, 15, 0.4)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="210" y="554" fill="white" font-size="11" font-weight="600" text-anchor="middle">Data</text>
+        <rect x="270" y="528" width="96" height="42" rx="6" fill="rgba(120, 53, 15, 0.4)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="318" y="554" fill="white" font-size="11" font-weight="600" text-anchor="middle">Logic</text>
+        <rect x="394" y="528" width="96" height="42" rx="6" fill="rgba(120, 53, 15, 0.4)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="442" y="554" fill="white" font-size="11" font-weight="600" text-anchor="middle">Risk</text>
+        <rect x="502" y="528" width="96" height="42" rx="6" fill="rgba(120, 53, 15, 0.4)" stroke="#fbbf24" stroke-width="1.5"/>
+        <text x="550" y="554" fill="white" font-size="11" font-weight="600" text-anchor="middle">Action</text>
 
-        <!-- Voice -> Graph -->
-        <path d="M 280 360 H 500" stroke="#94a3b8" stroke-width="1.6" fill="none" marker-end="url(#arrow-strong)" />
-        <text x="350" y="352" fill="#94a3b8" font-size="10">4 retrieve</text>
+        <text x="196" y="620" fill="#94a3b8" font-size="9" text-anchor="middle">mapping</text>
+        <text x="444" y="620" fill="#94a3b8" font-size="9" text-anchor="middle">confirm gate</text>
 
-        <!-- Graph -> Fast -->
-        <path d="M 740 360 H 940" stroke="#94a3b8" stroke-width="1.6" fill="none" marker-end="url(#arrow-strong)" />
-        <text x="800" y="352" fill="#94a3b8" font-size="10">5 rank</text>
+        <rect x="148" y="636" width="174" height="54" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="235" y="660" fill="white" font-size="12" font-weight="600" text-anchor="middle">Graph Plane</text>
+        <text x="235" y="676" fill="#94a3b8" font-size="8" text-anchor="middle">Inventory · lineage · WO</text>
 
-        <!-- Voice -> Actions -->
-        <path d="M 200 420 V 460 H 500" stroke="#94a3b8" stroke-width="1.6" fill="none" marker-end="url(#arrow-strong)" />
-        <text x="300" y="452" fill="#94a3b8" font-size="10">6 propose/confirm</text>
+        <rect x="357" y="636" width="174" height="54" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+        <text x="444" y="660" fill="white" font-size="12" font-weight="600" text-anchor="middle">Exec Factory</text>
+        <text x="444" y="676" fill="#94a3b8" font-size="8" text-anchor="middle">Actions · MCP · Ingest</text>
 
-        <!-- Actions -> Graph -->
-        <path d="M 620 480 V 420" stroke="#94a3b8" stroke-width="1.6" fill="none" marker-end="url(#arrow)" />
-        <text x="628" y="450" fill="#94a3b8" font-size="10">7 WO</text>
-
-        <!-- Graph -> Relate dirs -->
-        <path d="M 620 400 V 460 H 760 V 500" stroke="#a78bfa" stroke-width="1.6" fill="none" marker-end="url(#arrow)" />
-
-        <!-- optional Gemini -->
-        <path d="M 200 160 C 200 80 980 60 1020 100" stroke="#64748b" stroke-width="1.3" stroke-dasharray="5 4" fill="none" marker-end="url(#arrow)" />
-        <text x="560" y="72" fill="#64748b" font-size="10">optional Live / embed</text>
-
-        <!-- Ingest -> Graph -->
-        <path d="M 420 620 V 540" stroke="#94a3b8" stroke-width="1.6" fill="none" marker-end="url(#arrow-strong)" />
-        <text x="428" y="580" fill="#94a3b8" font-size="10">8 T2 batch</text>
-
-        <!-- Temporal dashed -->
-        <path d="M 620 680 H 520" stroke="#fb923c" stroke-width="1.4" stroke-dasharray="5 4" fill="none" marker-end="url(#arrow)" />
-        <text x="540" y="672" fill="#fb923c" font-size="10">async</text>
-
-        <!-- MCP -> Ingest -->
-        <path d="M 860 680 H 520" stroke="#64748b" stroke-width="1.3" stroke-dasharray="5 4" fill="none" marker-end="url(#arrow)" />
-
-        <!-- Corpus -> Ingest -->
-        <path d="M 200 700 H 280" stroke="#64748b" stroke-width="1.3" fill="none" marker-end="url(#arrow)" />
-
-        <!-- Boxes: Operator -->
-        <rect x="48" y="70" width="160" height="70" rx="8" fill="rgba(8,51,68,0.45)" stroke="#22d3ee" stroke-width="1.6" />
-        <text x="128" y="98" text-anchor="middle" fill="#e2e8f0" font-size="13">Web console</text>
-        <text x="128" y="118" text-anchor="middle" fill="#94a3b8" font-size="10">Ask · evidence · confirm</text>
-
-        <rect x="48" y="150" width="160" height="50" rx="8" fill="rgba(8,51,68,0.45)" stroke="#22d3ee" stroke-width="1.6" />
-        <text x="128" y="180" text-anchor="middle" fill="#e2e8f0" font-size="12">Web Speech / TTS</text>
-
-        <!-- Gateway -->
-        <rect x="300" y="80" width="160" height="90" rx="8" fill="rgba(136,19,55,0.4)" stroke="#fb7185" stroke-width="1.6" />
-        <text x="380" y="112" text-anchor="middle" fill="#e2e8f0" font-size="13">Gateway :8080</text>
-        <text x="380" y="132" text-anchor="middle" fill="#94a3b8" font-size="10">API key + JWT</text>
-        <text x="380" y="148" text-anchor="middle" fill="#94a3b8" font-size="10">oid / store_key inject</text>
-
-        <!-- Auth -->
-        <rect x="560" y="70" width="160" height="70" rx="8" fill="rgba(136,19,55,0.4)" stroke="#fb7185" stroke-width="1.6" />
-        <text x="640" y="98" text-anchor="middle" fill="#e2e8f0" font-size="13">Auth :8085</text>
-        <text x="640" y="118" text-anchor="middle" fill="#94a3b8" font-size="10">users · invites · seats</text>
-
-        <!-- Postgres -->
-        <rect x="560" y="155" width="160" height="48" rx="8" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.6" />
-        <text x="640" y="184" text-anchor="middle" fill="#e2e8f0" font-size="12">Postgres control plane</text>
-
-        <!-- Gemini -->
-        <rect x="950" y="80" width="180" height="70" rx="8" fill="rgba(30,41,59,0.55)" stroke="#94a3b8" stroke-width="1.6" />
-        <text x="1040" y="108" text-anchor="middle" fill="#e2e8f0" font-size="13">Gemini (optional)</text>
-        <text x="1040" y="128" text-anchor="middle" fill="#94a3b8" font-size="10">Live · Flash · Embed</text>
-
-        <!-- Voice -->
-        <rect x="60" y="300" width="200" height="100" rx="8" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.6" />
-        <text x="160" y="336" text-anchor="middle" fill="#e2e8f0" font-size="13">Voice :8083</text>
-        <text x="160" y="356" text-anchor="middle" fill="#94a3b8" font-size="10">intent · turn runner</text>
-        <text x="160" y="374" text-anchor="middle" fill="#94a3b8" font-size="10">template speak default</text>
-
-        <!-- Graph -->
-        <rect x="520" y="300" width="220" height="100" rx="8" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.6" />
-        <text x="630" y="332" text-anchor="middle" fill="#e2e8f0" font-size="13">Graph :8081</text>
-        <text x="630" y="352" text-anchor="middle" fill="#94a3b8" font-size="10">Go owns Relate · TenantStores</text>
-        <text x="630" y="370" text-anchor="middle" fill="#94a3b8" font-size="10">hybrid retrieve · no Cypher</text>
-
-        <!-- Actions -->
-        <rect x="520" y="460" width="220" height="70" rx="8" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.6" />
-        <text x="630" y="488" text-anchor="middle" fill="#e2e8f0" font-size="13">Actions :8082</text>
-        <text x="630" y="508" text-anchor="middle" fill="#94a3b8" font-size="10">propose → confirm · org-bound</text>
-
-        <!-- Relate store -->
-        <rect x="760" y="500" width="110" height="48" rx="8" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.6" />
-        <text x="815" y="522" text-anchor="middle" fill="#e2e8f0" font-size="11">Relate dirs</text>
-        <text x="815" y="538" text-anchor="middle" fill="#94a3b8" font-size="9">{store_key}/</text>
-
-        <!-- Fast -->
-        <rect x="950" y="320" width="180" height="90" rx="8" fill="rgba(8,51,68,0.4)" stroke="#38bdf8" stroke-width="1.6" />
-        <text x="1040" y="352" text-anchor="middle" fill="#e2e8f0" font-size="13">Rust fast :8087</text>
-        <text x="1040" y="372" text-anchor="middle" fill="#94a3b8" font-size="10">hash embed · hybrid_rank</text>
-        <text x="1040" y="390" text-anchor="middle" fill="#94a3b8" font-size="10">tenant cache assist</text>
-
-        <!-- Cache note -->
-        <rect x="950" y="430" width="180" height="56" rx="8" fill="rgba(8,51,68,0.4)" stroke="#38bdf8" stroke-width="1.4" />
-        <text x="1040" y="455" text-anchor="middle" fill="#e2e8f0" font-size="12">Org semantic cache</text>
-        <text x="1040" y="473" text-anchor="middle" fill="#94a3b8" font-size="10">prefetch on voice turn</text>
-
-        <!-- Corpus -->
-        <rect x="48" y="640" width="150" height="70" rx="8" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.6" />
-        <text x="123" y="668" text-anchor="middle" fill="#e2e8f0" font-size="12">Corpus T0/T1</text>
-        <text x="123" y="688" text-anchor="middle" fill="#94a3b8" font-size="10">data/corpus/{org}</text>
-
-        <!-- Ingest -->
-        <rect x="280" y="630" width="220" height="90" rx="8" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.6" />
-        <text x="390" y="662" text-anchor="middle" fill="#e2e8f0" font-size="13">Ingest :8084</text>
-        <text x="390" y="682" text-anchor="middle" fill="#94a3b8" font-size="10">parse · embed · ontology</text>
-        <text x="390" y="700" text-anchor="middle" fill="#94a3b8" font-size="10">relevance T2 → graph</text>
-
-        <!-- Temporal -->
-        <rect x="560" y="645" width="180" height="60" rx="8" fill="rgba(251,146,60,0.3)" stroke="#fb923c" stroke-width="1.6" />
-        <text x="650" y="672" text-anchor="middle" fill="#e2e8f0" font-size="12">Temporal (opt)</text>
-        <text x="650" y="690" text-anchor="middle" fill="#94a3b8" font-size="10">ingest worker queue</text>
-
-        <!-- MCP -->
-        <rect x="800" y="645" width="180" height="60" rx="8" fill="rgba(6,78,59,0.4)" stroke="#34d399" stroke-width="1.6" />
-        <text x="890" y="672" text-anchor="middle" fill="#e2e8f0" font-size="12">MCP connectors</text>
-        <text x="890" y="690" text-anchor="middle" fill="#94a3b8" font-size="10">per-org registry</text>
-
-        <!-- Legend -->
-        <rect x="1000" y="620" width="140" height="100" rx="8" fill="#0f172a" stroke="#1e293b" />
-        <text x="1012" y="640" fill="#94a3b8" font-size="10">LEGEND</text>
-        <rect x="1012" y="650" width="12" height="12" rx="2" fill="rgba(136,19,55,0.4)" stroke="#fb7185" />
-        <text x="1030" y="660" fill="#cbd5e1" font-size="10">security</text>
-        <rect x="1012" y="670" width="12" height="12" rx="2" fill="rgba(6,78,59,0.4)" stroke="#34d399" />
-        <text x="1030" y="680" fill="#cbd5e1" font-size="10">service</text>
-        <rect x="1012" y="690" width="12" height="12" rx="2" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" />
-        <text x="1030" y="700" fill="#cbd5e1" font-size="10">store</text>
-        <line x1="1012" y1="718" x2="1030" y2="718" stroke="#64748b" stroke-dasharray="4 3" />
-        <text x="1036" y="722" fill="#cbd5e1" font-size="10">async / optional</text>
+        <rect x="148" y="744" width="384" height="40" rx="6" fill="rgba(30, 41, 59, 0.55)" stroke="#94a3b8" stroke-width="1.5"/>
+        <text x="340" y="769" fill="#cbd5e1" font-size="11" font-weight="600" text-anchor="middle">Corpus · Postgres seats · Relate dirs · proposals</text>
       </svg>
+    </div>
+
+    <div class="map">
+      <div class="cell">
+        <h3>Ripple Safe ≈ BKN Safe</h3>
+        <p>Gateway JWT mutation gates, service tokens, seat limits, strip spoofed org headers, TenantStores isolation.</p>
+      </div>
+      <div class="cell">
+        <h3>Ripple Trace ≈ BKN Trace</h3>
+        <p>EvidenceBundle + citations on every turn, propose→confirm WOs, durable proposals, audit register events.</p>
+      </div>
+      <div class="cell">
+        <h3>Context Loader</h3>
+        <p>Graph hybrid search, Rust hybrid_rank, org semantic cache, Live prefetch hints.</p>
+      </div>
+      <div class="cell">
+        <h3>Data · Logic · Risk · Action</h3>
+        <p>Chunks/parts/tickets · ontology/fixes · confirm/conflict posture · propose WO / capture fix.</p>
+      </div>
+      <div class="cell">
+        <h3>Graph Plane ≈ VEGA</h3>
+        <p>Go graph service virtualizes per-org Relate for inventory, lineage, search, WO writes.</p>
+      </div>
+      <div class="cell">
+        <h3>Exec Factory</h3>
+        <p>Actions propose/confirm, MCP connectors, ingest pipeline — tools, not free Cypher.</p>
+      </div>
     </div>
 
     <div class="cards">
       <div class="card">
         <h3>Key decisions</h3>
         <ul>
-          <li>Go graph is sole Relate writer; Python never opens writable store.</li>
-          <li>One Relate directory per org via <code>store_key</code> (JWT <code>sk</code>).</li>
-          <li>Writes are propose → confirm; service token or user JWT.</li>
-          <li>Free Web Speech path is product default; Gemini Live optional.</li>
+          <li>Safe/Trace wrap every path — not bolt-on after retrieval.</li>
+          <li>Go graph is sole Relate writer; Python enrich offline.</li>
+          <li>One Relate directory per org via <code>store_key</code>.</li>
+          <li>Writes are propose → confirm with durable proposals.</li>
         </ul>
       </div>
       <div class="card">
-        <h3>Request path (voice WO)</h3>
+        <h3>Voice WO path</h3>
         <ul>
-          <li>1–2 Authn/z at gateway; org + store_key injected.</li>
-          <li>3–5 Voice turn → hybrid retrieve (+ Rust rank).</li>
-          <li>6–7 Propose WO → spoken read-back → confirm → graph ActionEvent.</li>
-          <li>8 Offline ingest promotes T2 chunks only.</li>
+          <li>Safe: JWT/org at gateway → voice tenant headers.</li>
+          <li>Loader: hybrid retrieve (+ Rust rank) → Trace citations.</li>
+          <li>Action: propose → spoken read-back → confirm → graph WO.</li>
+          <li>Exec: MCP/ingest promote T2 evidence offline.</li>
         </ul>
       </div>
       <div class="card">
         <h3>Trade-offs</h3>
         <ul>
-          <li>Single-writer Relate → scale by org shards, not shared write.</li>
-          <li>No document ACL / claim conflict layer yet (S10–S12).</li>
-          <li>Hash embed when mock; Gemini vector space guarded.</li>
+          <li>Single-writer Relate → scale by org shards.</li>
+          <li>Claims/doc ACL still deferred (S10–S12) deepen Trace/Safe.</li>
           <li>Template speak keeps latency SLO without Live TTS.</li>
-        </ul>
-      </div>
-      <div class="card">
-        <h3>Trust boundaries</h3>
-        <ul>
-          <li>Browser never talks Cypher or Relate FFI.</li>
-          <li>Mutations need service token or valid JWT.</li>
-          <li>Cross-org retrieval blocked by TenantStores isolation.</li>
-          <li>Connectors registry is per-org on disk.</li>
         </ul>
       </div>
     </div>
 
     <footer>
-      RippleOps architecture · demo-hardened product path · see docs/ARCHITECTURE_REVIEW_V2.md · docs/TENANCY.md
+      RippleOps product architecture · inspired by openbkn-ai/bkn-foundry control wrap ·
+      see docs/ARCHITECTURE_REVIEW_V2.md
     </footer>
   </div>
 
@@ -394,7 +327,7 @@
         const canvas = await toCanvas();
         const img = canvas.toDataURL('image/png');
         const { jsPDF } = window.jspdf;
-        const pdf = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+        const pdf = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
         const pageW = pdf.internal.pageSize.getWidth();
         const pageH = pdf.internal.pageSize.getHeight();
         const ratio = Math.min(pageW / canvas.width, pageH / canvas.height);

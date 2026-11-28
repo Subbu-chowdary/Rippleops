@@ -2,6 +2,7 @@
 
 **Product rule:** evidence-grounded enterprise intelligence; voice is the interface — not a chatbot with a graph bolted on.  
 **Architecture rule:** Go owns Relate; Python enriches offline; Rust accelerates embed/rank/intent; writes need confirm.  
+**Control wrap:** **Ripple Safe** (authz) + **Ripple Trace** (evidence) rail Context Loader → Plant KG → Graph Plane / Exec Factory — [diagram](./diagrams/rippleops-architecture.svg).  
 **Full review:** [ARCHITECTURE_REVIEW_V2.md](./ARCHITECTURE_REVIEW_V2.md) · Tenancy: [TENANCY.md](./TENANCY.md) · Research: [research/README.md](./research/README.md)
 
 Each sprint ships **code + tests + a quality gate**. Do not advance on “it works once.”
