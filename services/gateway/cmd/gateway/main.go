@@ -201,12 +201,12 @@ func proxy(target, strip, add string) http.Handler {
 }
 
 func injectOrgHeader(r *http.Request) {
-	if r.Header.Get(authz.HeaderOrgID) != "" {
-		return
-	}
+	// JWT org always wins — never trust a client-supplied X-RippleOps-Org when authenticated.
 	if c, ok := authz.ClaimsFromContext(r.Context()); ok && c.OrgID != "" {
 		r.Header.Set(authz.HeaderOrgID, c.OrgID)
+		return
 	}
+	// Unauthenticated service paths may already carry a trusted org header from upstream.
 }
 
 func forward(w http.ResponseWriter, r *http.Request, target string) {

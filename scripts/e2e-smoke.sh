@@ -17,11 +17,11 @@ curl -sf "$API/healthz" >/dev/null || curl -sf "$API/v1/schema" >/dev/null || {
 
 echo "== register/login (or reuse) =="
 EMAIL="e2e-$(date +%s)@rippleops.local"
-REG=$(curl -sf "$API/api/auth/register" "${HDR[@]}" -d "{\"email\":\"$EMAIL\",\"password\":\"e2e-pass-12\",\"name\":\"E2E\",\"invite_code\":\"${BOOTSTRAP_INVITE:-DEMO-INVITE}\"}" || true)
+INVITE="${RIPPLEOPS_BOOTSTRAP_INVITE:-${BOOTSTRAP_INVITE:-RIPPLE-DEMO}}"
+REG=$(curl -sf "$API/api/auth/register" "${HDR[@]}" -d "{\"email\":\"$EMAIL\",\"password\":\"e2e-pass-12\",\"name\":\"E2E\",\"invite_code\":\"$INVITE\"}" || true)
 TOKEN=$(echo "$REG" | python3 -c "import sys,json; print(json.load(sys.stdin).get('token',''))" 2>/dev/null || true)
 if [[ -z "$TOKEN" ]]; then
-  LOGIN=$(curl -sf "$API/api/auth/login" "${HDR[@]}" -d "{\"email\":\"demo@rippleops.local\",\"password\":\"${DEMO_PASSWORD:-demo-demo-12}\"}" || true)
-  TOKEN=$(echo "$LOGIN" | python3 -c "import sys,json; print(json.load(sys.stdin).get('token',''))" 2>/dev/null || true)
+  echo "register without token (invite=$INVITE) — continuing with API key + default org" >&2
 fi
 AUTH=(-H "Content-Type: application/json" -H "X-API-Key: $KEY")
 if [[ -n "$TOKEN" ]]; then

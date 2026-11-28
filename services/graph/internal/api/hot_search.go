@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/rippleops/rippleops/services/graph/internal/graph"
@@ -24,7 +26,9 @@ func (s *Server) hotRetrieve(ctx context.Context, store graph.Store, orgID, quer
 	emb := embedding
 	ranker := "builtin"
 
-	if len(emb) == 0 && s.Fast != nil && s.Fast.Enabled() {
+	// Only auto hash-embed when chunk vectors are also hash-space (mock).
+	// Gemini-stored embeddings must not be queried with hash vectors.
+	if len(emb) == 0 && s.Fast != nil && s.Fast.Enabled() && useHashQueryEmbed() {
 		t0 := time.Now()
 		vecs, err := s.Fast.HashEmbed(ctx, []string{query})
 		embedMS = time.Since(t0).Milliseconds()
@@ -72,4 +76,14 @@ func (s *Server) hotRetrieve(ctx context.Context, store graph.Store, orgID, quer
 		s.Cache.Put(orgID, query, bundle)
 	}
 	return bundle, nil
+}
+
+func useHashQueryEmbed() bool {
+	mode := strings.ToLower(strings.TrimSpace(os.Getenv("RIPPLEOPS_EMBEDDING_MODE")))
+	switch mode {
+	case "gemini", "google":
+		return false
+	default:
+		return true // mock / auto / empty — hash path matches MockEmbedder
+	}
 }

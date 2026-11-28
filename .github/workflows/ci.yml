@@ -25,13 +25,14 @@ jobs:
         run: |
           cd services/graph && go test ./... -count=1
 
-      - name: Gateway / actions / voice
+      - name: Gateway / actions / voice / auth
         env:
           OTEL_SDK_DISABLED: "true"
         run: |
           cd services/gateway && go test ./... -count=1
           cd ../actions && go test ./... -count=1
           cd ../voice && go test ./... -count=1
+          cd ../auth && go test ./... -count=1
 
       - uses: actions/setup-python@v5
         with:
