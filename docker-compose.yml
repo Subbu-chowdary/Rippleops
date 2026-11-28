@@ -118,6 +118,7 @@ services:
       DATABASE_URL: postgres://rippleops:rippleops@postgres:5432/rippleops?sslmode=disable
       RIPPLEOPS_JWT_SECRET: ${RIPPLEOPS_JWT_SECRET:-rippleops-jwt-dev-change-me}
       RIPPLEOPS_BOOTSTRAP_INVITE: ${RIPPLEOPS_BOOTSTRAP_INVITE:-RIPPLE-DEMO}
+      RIPPLEOPS_REFERRAL_CODE: ${RIPPLEOPS_REFERRAL_CODE:-LETMEIN}
       RIPPLEOPS_SERVICE_TOKEN: ${RIPPLEOPS_SERVICE_TOKEN:-rippleops-svc-dev}
       AUTH_MIGRATIONS_PATH: /app/migrations/001_init.sql
     expose:

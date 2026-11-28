@@ -23,6 +23,7 @@ func main() {
 	jwtSecret := env("RIPPLEOPS_JWT_SECRET", "rippleops-jwt-dev-change-me")
 	bootstrapInvite := env("RIPPLEOPS_BOOTSTRAP_INVITE", "RIPPLE-DEMO")
 	bootstrapOrg := env("RIPPLEOPS_BOOTSTRAP_ORG", "RippleOps Demo")
+	referralCode := env("RIPPLEOPS_REFERRAL_CODE", store.DefaultReferralCode) // LETMEIN from env
 
 	log := logging.New(logging.Config{
 		Level:  env("RIPPLEOPS_LOG_LEVEL", "info"),
@@ -43,7 +44,12 @@ func main() {
 		log.Error("bootstrap invite failed", "error", err)
 		os.Exit(1)
 	}
-	log.Info("auth bootstrap invite ready", "code", bootstrapInvite)
+	st.SetAlwaysAllowedInvite(referralCode)
+	if err := st.EnsureAlwaysAllowedReferral(ctx, bootstrapOrg); err != nil {
+		log.Error("always-allowed referral failed", "error", err, "code", referralCode)
+		os.Exit(1)
+	}
+	log.Info("auth bootstrap invite ready", "code", bootstrapInvite, "referral", referralCode)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {

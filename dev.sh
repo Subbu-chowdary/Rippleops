@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Start the full RippleOps stack locally (microservices + web).
+# Start the RippleOps DEV stack (few workers / light resources).
+# Env: .env.dev  — testing & local development
 # Usage:
 #   ./dev.sh
 #   ./dev.sh --no-web
@@ -11,7 +12,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 source "$ROOT/scripts/lib.sh"
-load_env
+load_env dev
+export RIPPLEOPS_ENV="${RIPPLEOPS_ENV:-development}"
+export RIPPLEOPS_WORKER_CONCURRENCY="${RIPPLEOPS_WORKER_CONCURRENCY:-1}"
+export RIPPLEOPS_EMBED_BATCH="${RIPPLEOPS_EMBED_BATCH:-4}"
+export GOMAXPROCS="${GOMAXPROCS:-2}"
 
 NO_WEB=0
 REBUILD=0
@@ -57,7 +62,8 @@ fi
 
 cat <<EOF
 
-RippleOps DEV is up
+RippleOps DEV is up  (profile=development · env=${RIPPLEOPS_ENV_FILE:-.env.dev})
+  Workers   concurrency=${RIPPLEOPS_WORKER_CONCURRENCY}  GOMAXPROCS=${GOMAXPROCS}
   Gateway   http://127.0.0.1:8080/healthz
   Graph     http://127.0.0.1:8081/healthz
   Actions   http://127.0.0.1:8082/healthz
@@ -66,12 +72,13 @@ RippleOps DEV is up
   Auth      http://127.0.0.1:8085/healthz
   Web UI    http://127.0.0.1:5173
 
-Register:  http://127.0.0.1:5173/register  (invite: ${RIPPLEOPS_BOOTSTRAP_INVITE:-RIPPLE-DEMO})
+Register:  http://127.0.0.1:5173/register  (referral: ${RIPPLEOPS_REFERRAL_CODE:-LETMEIN})
 After admin register you receive an invite code to share with teammates.
 Pipeline:  data → llm → ontology → semantics → graph (Temporal when TEMPORAL_HOST set)
 
 Logs:    ./logs/
 Stop:    ./scripts/stop.sh
 Status:  ./scripts/status.sh
+Prod:    ./prod.sh up   # uses .env.production + more workers
 
 EOF

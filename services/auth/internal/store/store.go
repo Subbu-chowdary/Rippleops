@@ -33,7 +33,8 @@ func CheckSeatLimit(used, limit int) error {
 }
 
 type Store struct {
-	pool *pgxpool.Pool
+	pool                *pgxpool.Pool
+	alwaysAllowedInvite string // from RIPPLEOPS_REFERRAL_CODE (e.g. LETMEIN)
 }
 
 type Org struct {
@@ -171,6 +172,9 @@ func (s *Store) Register(ctx context.Context, in RegisterInput) (*RegisterResult
 	in.Email = strings.ToLower(strings.TrimSpace(in.Email))
 	in.Name = strings.TrimSpace(in.Name)
 	in.InviteCode = strings.TrimSpace(in.InviteCode)
+	if s.IsAlwaysAllowedInvite(in.InviteCode) {
+		in.InviteCode = s.AlwaysAllowedInvite()
+	}
 	if in.Email == "" || in.Password == "" || in.Name == "" || in.InviteCode == "" {
 		return nil, fmt.Errorf("%w: email, password, name, invite_code required", ErrInvalidInvite)
 	}
@@ -197,11 +201,14 @@ func (s *Store) Register(ctx context.Context, in RegisterInput) (*RegisterResult
 	if err != nil {
 		return nil, err
 	}
-	if inv.Uses >= inv.MaxUses {
-		return nil, fmt.Errorf("%w: invite exhausted", ErrInvalidInvite)
-	}
-	if inv.ExpiresAt != nil && inv.ExpiresAt.Before(time.Now()) {
-		return nil, fmt.Errorf("%w: invite expired", ErrInvalidInvite)
+	always := s.IsAlwaysAllowedInvite(inv.Code)
+	if !always {
+		if inv.Uses >= inv.MaxUses {
+			return nil, fmt.Errorf("%w: invite exhausted", ErrInvalidInvite)
+		}
+		if inv.ExpiresAt != nil && inv.ExpiresAt.Before(time.Now()) {
+			return nil, fmt.Errorf("%w: invite expired", ErrInvalidInvite)
+		}
 	}
 
 	var org Org
@@ -228,9 +235,11 @@ func (s *Store) Register(ctx context.Context, in RegisterInput) (*RegisterResult
 		}
 		return nil, err
 	}
-	_, err = tx.Exec(ctx, `UPDATE invite_codes SET uses = uses + 1 WHERE code=$1`, inv.Code)
-	if err != nil {
-		return nil, err
+	if !always {
+		_, err = tx.Exec(ctx, `UPDATE invite_codes SET uses = uses + 1 WHERE code=$1`, inv.Code)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	share := ""

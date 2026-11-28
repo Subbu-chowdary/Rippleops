@@ -13,10 +13,10 @@ import (
 var orgIDPattern = regexp.MustCompile(`^[a-zA-Z0-9._-]{2,64}$`)
 
 // TenantStores keeps one embedded Relate/memory store per org (distributive multi-tenant).
-// Hot orgs stay open in an LRU; cold orgs are closed to bound RAM.
+// MaxOpen > 0 enables an LRU cap; MaxOpen <= 0 keeps all opened tenants (no eviction).
 type TenantStores struct {
 	Root    string
-	MaxOpen int
+	MaxOpen int // 0 = unlimited
 	Log     *slog.Logger
 
 	mu   sync.Mutex
@@ -30,12 +30,13 @@ type tenantEntry struct {
 }
 
 // NewTenantStores manages per-org embedded graph directories under root/{org_id}.
+// Pass maxOpen <= 0 for no concurrent-open limit.
 func NewTenantStores(root string, maxOpen int, log *slog.Logger) *TenantStores {
-	if maxOpen <= 0 {
-		maxOpen = 32
-	}
 	if log == nil {
 		log = slog.Default()
+	}
+	if maxOpen < 0 {
+		maxOpen = 0
 	}
 	return &TenantStores{
 		Root:    root,
@@ -99,6 +100,9 @@ func (t *TenantStores) Stats() map[string]any {
 }
 
 func (t *TenantStores) evictLocked() {
+	if t.MaxOpen <= 0 {
+		return
+	}
 	for len(t.open) >= t.MaxOpen {
 		var oldest string
 		var oldestAt time.Time

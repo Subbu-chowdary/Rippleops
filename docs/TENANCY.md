@@ -20,7 +20,7 @@ RIPPLEOPS_STORE_PATH/
   {org_id}/
 ```
 
-- Graph service opens stores via `TenantStores` (LRU, `RIPPLEOPS_TENANT_MAX_OPEN`, default 32).
+- Graph service opens stores via `TenantStores` (no open limit by default; optional LRU via `RIPPLEOPS_TENANT_MAX_OPEN`).
 - Every request carries `X-RippleOps-Org` (gateway injects from JWT `oid`).
 - Voice / actions / ingest forward the same header to graph.
 
@@ -44,7 +44,7 @@ Ingest runs `relevance.filter_batch` before `POST /v1/ingest/batch` so wide org 
 |---|---|
 | `RIPPLEOPS_STORE_PATH` | Root for `{org_id}` dirs |
 | `RIPPLEOPS_DEFAULT_ORG` | Fallback org when header missing (dev) |
-| `RIPPLEOPS_TENANT_MAX_OPEN` | Concurrent open tenant stores |
+| `RIPPLEOPS_TENANT_MAX_OPEN` | Optional LRU cap; `0` / unset = unlimited |
 | `RIPPLEOPS_ORG_ID` | Default org for ingest workers |
 | `RIPPLEOPS_RELEVANCE_MIN_CHARS` / `_MAX_CHUNKS` | T2 gate knobs |
 

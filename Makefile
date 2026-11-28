@@ -9,9 +9,9 @@ help:
 	@echo "  make e2e-edge     - mutation/spoof/clarify edge probes"
 	@echo "  make fast         - build+run Rust fast-path (:8087)"
 	@echo "  make test-fast    - Rust unit tests"
-	@echo "  make dev          - start local microservices + web"
+	@echo "  make dev          - local stack via .env.dev (few workers)"
 	@echo "  make stop|restart|status"
-	@echo "  make prod-up|prod-down"
+	@echo "  make prod-up|prod-down  - compose via .env.production (more workers)"
 	@echo "  make workers      - one-shot ingest"
 
 build:
