@@ -12,6 +12,7 @@ type ProposalStore interface {
 	Put(p proposal) error
 	Get(id string) (proposal, bool)
 	SetConfirmed(id string, confirmed bool) error
+	Patch(id string, fn func(*proposal)) error
 	Count() int
 }
 
@@ -46,6 +47,18 @@ func (s *memoryStore) SetConfirmed(id string, confirmed bool) error {
 		return errNotFound
 	}
 	p.Confirmed = confirmed
+	s.data[id] = p
+	return nil
+}
+
+func (s *memoryStore) Patch(id string, fn func(*proposal)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, ok := s.data[id]
+	if !ok {
+		return errNotFound
+	}
+	fn(&p)
 	s.data[id] = p
 	return nil
 }
@@ -144,6 +157,25 @@ func (s *dirStore) SetConfirmed(id string, confirmed bool) error {
 		return err
 	}
 	p.Confirmed = confirmed
+	return s.write(p)
+}
+
+func (s *dirStore) Patch(id string, fn func(*proposal)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	path := s.findPath(id)
+	if path == "" {
+		return errNotFound
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var p proposal
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return err
+	}
+	fn(&p)
 	return s.write(p)
 }
 
