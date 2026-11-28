@@ -24,10 +24,13 @@ def _headers() -> dict[str, str]:
     h: dict[str, str] = {"Content-Type": "application/json"}
     api_key = os.getenv("RIPPLEOPS_API_KEY", "").strip()
     token = os.getenv("RIPPLEOPS_SERVICE_TOKEN", "").strip()
+    org = os.getenv("RIPPLEOPS_ORG_ID", "").strip()
     if api_key:
         h["X-API-Key"] = api_key
     if token:
         h["X-RippleOps-Service-Token"] = token
+    if org:
+        h["X-RippleOps-Org"] = org
     return h
 
 
