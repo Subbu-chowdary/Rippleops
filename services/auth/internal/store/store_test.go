@@ -2,12 +2,13 @@ package store
 
 import (
 	"errors"
+	"strings"
 	"testing"
 )
 
 func TestSlugify(t *testing.T) {
-	s := slugify("RippleOps Demo")
-	if s == "" || s[:9] != "rippleops" {
+	s := slugify("Workspace")
+	if s == "" || !strings.HasPrefix(s, "workspace-") {
 		t.Fatalf("slug=%q", s)
 	}
 }

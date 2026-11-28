@@ -12,9 +12,6 @@ export default defineConfig({
     "import.meta.env.VITE_API_KEY": JSON.stringify(
       process.env.VITE_API_KEY || process.env.RIPPLEOPS_API_KEY || "rippleops-dev-key",
     ),
-    "import.meta.env.VITE_REFERRAL_CODE": JSON.stringify(
-      process.env.VITE_REFERRAL_CODE || process.env.RIPPLEOPS_REFERRAL_CODE || "LETMEIN",
-    ),
   },
   server: {
     host: true,

@@ -34,6 +34,18 @@ def _headers() -> dict[str, str]:
     return h
 
 
+def list_connectors() -> dict[str, Any]:
+    r = httpx.get(f"{_ingest()}/v1/connectors", headers=_headers(), timeout=30.0)
+    r.raise_for_status()
+    return r.json()
+
+
+def register_connector(payload: dict[str, Any]) -> dict[str, Any]:
+    r = httpx.post(f"{_ingest()}/v1/connectors", json=payload, headers=_headers(), timeout=30.0)
+    r.raise_for_status()
+    return r.json()
+
+
 def ingest_document(payload: dict[str, Any]) -> dict[str, Any]:
     r = httpx.post(f"{_ingest()}/v1/connectors/documents", json=payload, headers=_headers(), timeout=120.0)
     r.raise_for_status()

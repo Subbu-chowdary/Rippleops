@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -22,7 +23,7 @@ func main() {
 	dsn := firstNonEmpty(os.Getenv("DATABASE_URL"), os.Getenv("RIPPLEOPS_METADATA_DSN"))
 	jwtSecret := env("RIPPLEOPS_JWT_SECRET", "rippleops-jwt-dev-change-me")
 	bootstrapInvite := env("RIPPLEOPS_BOOTSTRAP_INVITE", "RIPPLE-DEMO")
-	bootstrapOrg := env("RIPPLEOPS_BOOTSTRAP_ORG", "RippleOps Demo")
+	bootstrapOrg := env("RIPPLEOPS_BOOTSTRAP_ORG", "Workspace")
 	referralCode := env("RIPPLEOPS_REFERRAL_CODE", store.DefaultReferralCode) // LETMEIN from env
 
 	log := logging.New(logging.Config{
@@ -135,9 +136,14 @@ func main() {
 			writeStoreErr(w, err)
 			return
 		}
+		org, err := st.GetOrgByID(r.Context(), c.OrgID)
+		if err != nil {
+			writeStoreErr(w, err)
+			return
+		}
 		used, limit, storeKey, _ := st.SeatUsage(r.Context(), c.OrgID)
 		writeJSON(w, map[string]any{
-			"user": u, "claims": c,
+			"user": u, "org": org, "claims": c,
 			"seats": map[string]any{"used": used, "limit": limit, "store_key": storeKey},
 		})
 	})
@@ -255,6 +261,286 @@ func main() {
 		writeJSON(w, map[string]any{"status": "ok"})
 	})
 
+	// ADR-010 control plane: stage runs (service token or admin).
+	mux.HandleFunc("POST /v1/internal/stage-runs", func(w http.ResponseWriter, r *http.Request) {
+		if err := requireServiceOrAdmin(r, jwtSecret); err != nil {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		var body struct {
+			JobID          string          `json:"job_id"`
+			OrgID          string          `json:"org_id"`
+			ConnectorID    string          `json:"connector_id"`
+			ExternalID     string          `json:"external_id"`
+			SourceVersion  string          `json:"source_version"`
+			Stage          string          `json:"stage"`
+			Status         string          `json:"status"`
+			IdempotencyKey string          `json:"idempotency_key"`
+			Attempt        int             `json:"attempt"`
+			Error          *string         `json:"error"`
+			Detail         json.RawMessage `json:"detail"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if body.JobID == "" || body.OrgID == "" || body.Stage == "" || body.IdempotencyKey == "" {
+			http.Error(w, "job_id, org_id, stage, idempotency_key required", http.StatusBadRequest)
+			return
+		}
+		if body.Status == "" {
+			body.Status = "running"
+		}
+		run, err := st.RecordStageRun(r.Context(), body.OrgID, body.JobID, body.ConnectorID, body.ExternalID,
+			body.SourceVersion, body.Stage, body.Status, body.IdempotencyKey, body.Attempt, body.Error, body.Detail)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, map[string]any{"stage_run": run})
+	})
+
+	mux.HandleFunc("GET /v1/admin/ingest-jobs/{id}/stages", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := requireAdmin(r, jwtSecret); err != nil {
+			http.Error(w, err.Error(), statusFor(err))
+			return
+		}
+		runs, err := st.ListStageRunsForJob(r.Context(), r.PathValue("id"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, map[string]any{"stages": runs})
+	})
+
+	mux.HandleFunc("PUT /v1/internal/connectors/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if err := requireServiceOrAdmin(r, jwtSecret); err != nil {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		var body struct {
+			OrgID        string          `json:"org_id"`
+			Provider     string          `json:"provider"`
+			DisplayName  string          `json:"display_name"`
+			Status       string          `json:"status"`
+			Capabilities int64           `json:"capabilities"`
+			Config       json.RawMessage `json:"config"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if body.OrgID == "" || body.Provider == "" {
+			http.Error(w, "org_id and provider required", http.StatusBadRequest)
+			return
+		}
+		if err := st.UpsertConnector(r.Context(), body.OrgID, r.PathValue("id"), body.Provider, body.DisplayName, body.Status, body.Capabilities, body.Config); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, map[string]any{"status": "ok"})
+	})
+
+	mux.HandleFunc("PUT /v1/internal/connectors/{id}/cursor", func(w http.ResponseWriter, r *http.Request) {
+		if err := requireServiceOrAdmin(r, jwtSecret); err != nil {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		var body struct {
+			Stream    string     `json:"stream"`
+			Token     string     `json:"token"`
+			Watermark *time.Time `json:"watermark"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if err := st.SetCursor(r.Context(), r.PathValue("id"), body.Stream, body.Token, body.Watermark); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, map[string]any{"status": "ok"})
+	})
+
+	mux.HandleFunc("POST /v1/internal/source-objects", func(w http.ResponseWriter, r *http.Request) {
+		if err := requireServiceOrAdmin(r, jwtSecret); err != nil {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		var body struct {
+			OrgID         string          `json:"org_id"`
+			ConnectorID   string          `json:"connector_id"`
+			ExternalID    string          `json:"external_id"`
+			SourceVersion string          `json:"source_version"`
+			ContentHash   string          `json:"content_hash"`
+			URI           string          `json:"uri"`
+			MIMEType      string          `json:"mime_type"`
+			Metadata      json.RawMessage `json:"metadata"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if body.OrgID == "" || body.ConnectorID == "" || body.ExternalID == "" {
+			http.Error(w, "org_id, connector_id, external_id required", http.StatusBadRequest)
+			return
+		}
+		if err := st.UpsertSourceObject(r.Context(), body.OrgID, body.ConnectorID, body.ExternalID,
+			body.SourceVersion, body.ContentHash, body.URI, body.MIMEType, body.Metadata); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, map[string]any{"status": "ok"})
+	})
+
+	// P2: durable stage queue — enqueue / claim / complete / fail / DLQ
+	mux.HandleFunc("POST /v1/internal/stage-queue/enqueue", func(w http.ResponseWriter, r *http.Request) {
+		if err := requireServiceOrAdmin(r, jwtSecret); err != nil {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		var body struct {
+			JobID          string          `json:"job_id"`
+			OrgID          string          `json:"org_id"`
+			ConnectorID    string          `json:"connector_id"`
+			ExternalID     string          `json:"external_id"`
+			SourceVersion  string          `json:"source_version"`
+			Stage          string          `json:"stage"`
+			IdempotencyKey string          `json:"idempotency_key"`
+			NextStage      string          `json:"next_stage"`
+			MaxAttempts    int             `json:"max_attempts"`
+			Payload        json.RawMessage `json:"payload"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if body.JobID == "" || body.OrgID == "" || body.Stage == "" || body.IdempotencyKey == "" {
+			http.Error(w, "job_id, org_id, stage, idempotency_key required", http.StatusBadRequest)
+			return
+		}
+		run, err := st.EnqueueStage(r.Context(), body.OrgID, body.JobID, body.ConnectorID, body.ExternalID,
+			body.SourceVersion, body.Stage, body.IdempotencyKey, body.Payload, body.NextStage, body.MaxAttempts)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, map[string]any{"stage_run": run})
+	})
+
+	mux.HandleFunc("POST /v1/internal/stage-queue/claim", func(w http.ResponseWriter, r *http.Request) {
+		if err := requireServiceOrAdmin(r, jwtSecret); err != nil {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		var body struct {
+			Stage       string `json:"stage"`
+			Owner       string `json:"owner"`
+			Limit       int    `json:"limit"`
+			LeaseSeconds int   `json:"lease_seconds"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		if body.Stage == "" {
+			http.Error(w, "stage required", http.StatusBadRequest)
+			return
+		}
+		lease := time.Duration(body.LeaseSeconds) * time.Second
+		runs, err := st.ClaimStages(r.Context(), body.Stage, body.Owner, body.Limit, lease)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		if runs == nil {
+			runs = []store.StageRun{}
+		}
+		writeJSON(w, map[string]any{"stages": runs})
+	})
+
+	mux.HandleFunc("POST /v1/internal/stage-queue/{id}/complete", func(w http.ResponseWriter, r *http.Request) {
+		if err := requireServiceOrAdmin(r, jwtSecret); err != nil {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		id, err := parseInt64(r.PathValue("id"))
+		if err != nil {
+			http.Error(w, "invalid id", http.StatusBadRequest)
+			return
+		}
+		var body struct {
+			Detail json.RawMessage `json:"detail"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		run, err := st.CompleteStage(r.Context(), id, body.Detail)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, map[string]any{"stage_run": run})
+	})
+
+	mux.HandleFunc("POST /v1/internal/stage-queue/{id}/fail", func(w http.ResponseWriter, r *http.Request) {
+		if err := requireServiceOrAdmin(r, jwtSecret); err != nil {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		id, err := parseInt64(r.PathValue("id"))
+		if err != nil {
+			http.Error(w, "invalid id", http.StatusBadRequest)
+			return
+		}
+		var body struct {
+			Error          string          `json:"error"`
+			Detail         json.RawMessage `json:"detail"`
+			BackoffSeconds int             `json:"backoff_seconds"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		backoff := time.Duration(body.BackoffSeconds) * time.Second
+		run, dead, err := st.FailStage(r.Context(), id, body.Error, body.Detail, backoff)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, map[string]any{"stage_run": run, "dead_lettered": dead})
+	})
+
+	mux.HandleFunc("GET /v1/admin/dead-letters", func(w http.ResponseWriter, r *http.Request) {
+		c, err := requireAdmin(r, jwtSecret)
+		if err != nil {
+			http.Error(w, err.Error(), statusFor(err))
+			return
+		}
+		items, err := st.ListDeadLetters(r.Context(), c.OrgID, 50)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, map[string]any{"dead_letters": items})
+	})
+
+	mux.HandleFunc("POST /v1/admin/dead-letters/{id}/requeue", func(w http.ResponseWriter, r *http.Request) {
+		c, err := requireAdmin(r, jwtSecret)
+		if err != nil {
+			http.Error(w, err.Error(), statusFor(err))
+			return
+		}
+		id, err := parseInt64(r.PathValue("id"))
+		if err != nil {
+			http.Error(w, "invalid id", http.StatusBadRequest)
+			return
+		}
+		if err := st.RequeueDeadLetter(r.Context(), c.OrgID, id); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, map[string]any{"status": "ok"})
+	})
+
 	httpServer := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		log.Info("auth-service listening", "addr", addr)
@@ -267,6 +553,20 @@ func main() {
 	c, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = httpServer.Shutdown(c)
+}
+
+func parseInt64(s string) (int64, error) {
+	return strconv.ParseInt(s, 10, 64)
+}
+
+func requireServiceOrAdmin(r *http.Request, jwtSecret string) error {
+	svc := env("RIPPLEOPS_SERVICE_TOKEN", "")
+	tok := r.Header.Get(authz.HeaderServiceToken)
+	if svc != "" && authz.Equal(tok, svc) {
+		return nil
+	}
+	_, err := requireAdmin(r, jwtSecret)
+	return err
 }
 
 func claimsFrom(r *http.Request, secret string) (*authz.Claims, error) {

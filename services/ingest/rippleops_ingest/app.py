@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from rippleops_ingest.logging_setup import configure_logging, get_logger
@@ -49,7 +50,6 @@ class Handler(BaseHTTPRequestHandler):
         return json.loads(self.rfile.read(length) or b"{}")
 
     def _org_id(self, body: dict | None = None) -> str | None:
-        # Header always wins — body org_id cannot override an authenticated tenant header.
         h = (self.headers.get("X-RippleOps-Org") or "").strip()
         if h:
             return h
@@ -84,16 +84,33 @@ class Handler(BaseHTTPRequestHandler):
                     "pipeline": "data→llm→ontology→semantics→graph",
                     "temporal": temporal_enabled(),
                     "mcp_ingest": True,
+                    "mcp_outbound": True,
                 },
             )
             return
-        if path.startswith("/v1/connectors"):
-            if not self._authorized():
-                return
+        if not self._authorized() and path.startswith("/v1/"):
+            return
+        if path.rstrip("/") == "/v1/connectors/catalog":
+            from rippleops_ingest.connectors import catalog_templates
+
+            self._json(200, {"catalog": catalog_templates()})
+            return
+        if path.rstrip("/") == "/v1/connectors":
             from rippleops_ingest.connectors import list_connectors
 
             org = self._org_id(None)
             self._json(200, {"connectors": list_connectors(org), "org_id": org})
+            return
+        m = re.fullmatch(r"/v1/connectors/([^/]+)", path)
+        if m and m.group(1) not in ("catalog", "documents"):
+            from rippleops_ingest.connectors import get_connector
+
+            org = self._org_id(None)
+            conn = get_connector(m.group(1), org)
+            if not conn:
+                self._json(404, {"error": "not found"})
+                return
+            self._json(200, {"connector": conn, "org_id": org})
             return
         self._json(404, {"error": "not found"})
 
@@ -131,19 +148,86 @@ class Handler(BaseHTTPRequestHandler):
                 from rippleops_ingest.connectors import register_connector
 
                 org = self._org_id(body)
+                template_id = str(body.get("template_id") or body.get("catalog_id") or "")
+                app_id = str(body.get("app_id") or body.get("id") or template_id or "")
+                kind = str(body.get("kind") or "custom")
+                mode = body.get("mode")
+                transport = body.get("transport")
+                endpoint = body.get("endpoint")
+                command = body.get("command")
+                metadata = body.get("metadata") if isinstance(body.get("metadata"), dict) else {}
+                metadata = dict(metadata or {})
+                for key in ("path", "base_url", "email", "project", "secret_ref", "api_token_ref"):
+                    if body.get(key):
+                        metadata[key] = str(body[key])
+                if body.get("base_url") and not endpoint:
+                    endpoint = body.get("base_url")
+                if template_id:
+                    metadata = dict(metadata or {})
+                    metadata["template_id"] = template_id
+                    if not mode or not kind or kind == "custom":
+                        from rippleops_ingest.connectors import catalog_templates
+
+                        tmpl = next((t for t in catalog_templates() if t["id"] == template_id), None)
+                        if tmpl:
+                            kind = tmpl["kind"]
+                            mode = mode or tmpl["mode"]
+                            transport = transport or tmpl["transport"]
+                auth_headers = body.get("auth_headers") if isinstance(body.get("auth_headers"), dict) else None
                 conn = register_connector(
-                    app_id=str(body.get("app_id") or body.get("id") or ""),
-                    name=str(body.get("name") or body.get("app_id") or ""),
-                    kind=str(body.get("kind") or "custom"),
+                    app_id=app_id,
+                    name=str(body.get("name") or body.get("app_id") or template_id or app_id),
+                    kind=kind,
                     description=str(body.get("description") or ""),
-                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else None,
+                    metadata=metadata or None,
                     org_id=org,
+                    mode=str(mode) if mode else None,
+                    transport=str(transport) if transport else None,
+                    endpoint=str(endpoint) if endpoint is not None else None,
+                    command=str(command) if command is not None else None,
+                    auth_headers=auth_headers,
+                    template_id=template_id or None,
+                    status=str(body["status"]) if body.get("status") else None,
                 )
                 self._json(200, {"status": "ok", "connector": conn, "org_id": org})
             except ValueError as e:
                 self._json(400, {"error": str(e)})
             except Exception as e:  # noqa: BLE001
                 log.exception("connector_register_failed")
+                self._json(500, {"error": str(e)})
+            return
+
+        m_test = re.fullmatch(r"/v1/connectors/([^/]+)/test", path)
+        if m_test:
+            if not self._authorized():
+                return
+            try:
+                from rippleops_ingest.mcp_client import test_connector
+
+                org = self._org_id(self._read_json())
+                result = test_connector(m_test.group(1), org_id=org)
+                self._json(200, result)
+            except ValueError as e:
+                self._json(400, {"error": str(e)})
+            except Exception as e:  # noqa: BLE001
+                log.exception("connector_test_failed")
+                self._json(500, {"error": str(e)})
+            return
+
+        m_sync = re.fullmatch(r"/v1/connectors/([^/]+)/sync", path)
+        if m_sync:
+            if not self._authorized():
+                return
+            try:
+                from rippleops_ingest.mcp_client import sync_connector
+
+                org = self._org_id(self._read_json())
+                result = sync_connector(m_sync.group(1), org_id=org)
+                self._json(200, result)
+            except ValueError as e:
+                self._json(400, {"error": str(e)})
+            except Exception as e:  # noqa: BLE001
+                log.exception("connector_sync_failed")
                 self._json(500, {"error": str(e)})
             return
 

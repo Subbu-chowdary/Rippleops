@@ -190,7 +190,12 @@ export function listenOnce(
       }
       settled = true;
       clearTimeout(timer);
-      reject(new Error(ev.error || "speech_error"));
+      const code = ev.error || "speech_error";
+      if (code === "network" || code === "service-not-allowed" || code === "not-allowed") {
+        reject(new Error("Speech recognition unavailable in this browser — type your question instead."));
+        return;
+      }
+      reject(new Error(code));
     };
     rec.onend = () => {
       if (settled) return;

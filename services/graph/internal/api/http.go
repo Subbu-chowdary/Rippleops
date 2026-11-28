@@ -304,9 +304,10 @@ func (s *Server) lineage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	seed := q.Get("seed")
+	seed := strings.TrimSpace(q.Get("seed"))
 	if seed == "" {
-		seed = "LINE3-COMP"
+		http.Error(w, "seed query param required", http.StatusBadRequest)
+		return
 	}
 	dir := q.Get("dir")
 	if dir == "" {

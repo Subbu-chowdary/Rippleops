@@ -1,4 +1,4 @@
-"""MCP server: connect apps and ingest their data into RippleOps."""
+"""MCP server: connect apps and ingest their data into RippleOps (via ingest HTTP — no local registry writes)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
-from rippleops_mcp import connectors
 from rippleops_mcp import client as ro
 
 mcp = FastMCP("RippleOps")
@@ -23,7 +22,7 @@ def rippleops_health() -> str:
 @mcp.tool()
 def rippleops_list_connectors() -> str:
     """List registered app connectors (Jira, Slack, CMMS, custom, …)."""
-    return json.dumps({"connectors": connectors.list_connectors()}, indent=2)
+    return json.dumps(ro.list_connectors(), indent=2)
 
 
 @mcp.tool()
@@ -35,15 +34,18 @@ def rippleops_register_connector(
 ) -> str:
     """Register or update an app connector so its data can be ingested.
 
-    kind: custom | jira | slack | notion | confluence | cmms | sharepoint | gdrive | webhook | sap
+    kind: custom | jira | slack | notion | confluence | cmms | sharepoint | gdrive | webhook | sap | github | filesystem | mcp
     """
-    conn = connectors.register_connector(
-        app_id=app_id,
-        name=name,
-        kind=kind,
-        description=description,
+    result = ro.register_connector(
+        {
+            "app_id": app_id,
+            "name": name,
+            "kind": kind,
+            "description": description,
+            "mode": "inbound_push",
+        }
     )
-    return json.dumps({"status": "ok", "connector": conn}, indent=2)
+    return json.dumps(result, indent=2)
 
 
 @mcp.tool()
@@ -57,11 +59,9 @@ def rippleops_ingest_document(
 ) -> str:
     """Ingest one document from a connected app into the knowledge graph.
 
-    Stages under data/corpus/connectors/<app>/ and runs embed→extract→ontology→graph.
-    Auto-registers the connector if missing.
+    Stages under data/corpus/{org}/connectors/<app>/ and runs embed→extract→ontology→graph.
+    Auto-registers the connector if missing (ingest owns the registry).
     """
-    if not connectors.get_connector(connector_id):
-        connectors.register_connector(app_id=connector_id, name=connector_id, kind="custom")
     payload: dict[str, Any] = {
         "connector_id": connector_id,
         "title": title,
@@ -73,7 +73,6 @@ def rippleops_ingest_document(
     if doc_id:
         payload["doc_id"] = doc_id
     result = ro.ingest_document(payload)
-    connectors.bump_docs(connector_id, 1)
     return json.dumps(result, indent=2)
 
 
@@ -89,8 +88,6 @@ def rippleops_ingest_records(
     except json.JSONDecodeError as e:
         return json.dumps({"error": f"invalid JSON: {e}"})
     text = json.dumps(data, indent=2) if not isinstance(data, str) else data
-    if not connectors.get_connector(connector_id):
-        connectors.register_connector(app_id=connector_id, name=connector_id, kind="custom")
     result = ro.ingest_document(
         {
             "connector_id": connector_id,
@@ -101,7 +98,6 @@ def rippleops_ingest_records(
             "metadata": {"source": "mcp_records"},
         }
     )
-    connectors.bump_docs(connector_id, 1)
     return json.dumps(result, indent=2)
 
 
@@ -114,7 +110,7 @@ def rippleops_run_ingest(job_id: str = "") -> str:
 
 @mcp.tool()
 def rippleops_search(query: str, top_k: int = 5) -> str:
-    """Hybrid search over the plant knowledge graph (chunks + graph expansion)."""
+    """Hybrid search over the org knowledge graph (chunks + graph expansion)."""
     bundle = ro.search_knowledge(query, top_k=top_k)
     return json.dumps(bundle, indent=2)
 
@@ -128,7 +124,6 @@ def rippleops_schema() -> str:
 def main() -> None:
     mode = os.getenv("MCP_MODE", "stdio").lower()
     if mode in ("sse", "http", "streamable-http"):
-        # Remote MCP for connecting apps / automation hosts.
         host = os.getenv("MCP_HTTP_HOST", "0.0.0.0")
         port = int(os.getenv("MCP_HTTP_PORT", "8086"))
         if hasattr(mcp, "settings"):

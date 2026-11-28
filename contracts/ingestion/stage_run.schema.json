@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rippleops.dev/contracts/ingestion/stage_run.schema.json",
+  "title": "IngestionStageRun",
+  "description": "Durable per-stage execution record for ETL workers.",
+  "type": "object",
+  "required": ["job_id", "org_id", "stage", "status", "idempotency_key"],
+  "properties": {
+    "job_id": { "type": "string" },
+    "org_id": { "type": "string" },
+    "source_id": { "type": "string" },
+    "external_id": { "type": "string" },
+    "source_version": { "type": "string" },
+    "stage": {
+      "type": "string",
+      "enum": [
+        "connector-discovery",
+        "connector-fetch",
+        "document-parse",
+        "document-chunk",
+        "embedding-generate",
+        "knowledge-extract",
+        "entity-resolve",
+        "knowledge-validate",
+        "graph-write",
+        "reconciliation"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": ["queued", "running", "completed", "failed", "dead_letter", "skipped"]
+    },
+    "idempotency_key": { "type": "string" },
+    "attempt": { "type": "integer", "minimum": 1 },
+    "error": { "type": "string" },
+    "detail": { "type": "object" }
+  },
+  "additionalProperties": false
+}

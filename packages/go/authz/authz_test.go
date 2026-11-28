@@ -64,6 +64,12 @@ func TestRequireAPIKeyOrJWT(t *testing.T) {
 	}
 
 	rr = httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest(http.MethodPost, "/api/auth/register", nil))
+	if rr.Code != http.StatusNoContent {
+		t.Fatalf("public register %d", rr.Code)
+	}
+
+	rr = httptest.NewRecorder()
 	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/v1/search", nil))
 	if rr.Code != http.StatusUnauthorized {
 		t.Fatalf("no auth want 401 got %d", rr.Code)

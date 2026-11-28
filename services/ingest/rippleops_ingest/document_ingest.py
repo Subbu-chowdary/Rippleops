@@ -36,11 +36,13 @@ def stage_document(
     corpus_dir: str | Path | None = None,
     doc_id: str | None = None,
     metadata: dict[str, Any] | None = None,
+    org_id: str | None = None,
 ) -> Path:
-    """Write a connector document under data/corpus/connectors/<app>/ for pipeline pickup."""
+    """Write a connector document under data/corpus/{org}/connectors/<app>/ for pipeline pickup."""
     corpus = Path(corpus_dir or os.getenv("RIPPLEOPS_CORPUS_PATH", "./data/corpus"))
     app = _slug(connector_id)
-    out_dir = corpus / "connectors" / app
+    org = _slug(org_id or os.getenv("RIPPLEOPS_ORG_ID", "") or "") if (org_id or os.getenv("RIPPLEOPS_ORG_ID")) else ""
+    out_dir = (corpus / org / "connectors" / app) if org else (corpus / "connectors" / app)
     out_dir.mkdir(parents=True, exist_ok=True)
     if not doc_id:
         digest = hashlib.sha1(f"{title}\n{text[:200]}".encode()).hexdigest()[:10]
@@ -97,6 +99,7 @@ def ingest_text_document(
             content_type=content_type,
             doc_id=doc_id,
             metadata=metadata,
+            org_id=org,
         )
 
     digest = hashlib.sha1(f"{connector_id}:{title}:{text[:120]}".encode()).hexdigest()[:12]
@@ -203,6 +206,25 @@ def ingest_text_document(
     }
     retries = max(1, int(os.getenv("RIPPLEOPS_INGEST_RETRIES", "3")))
     _post_with_retries(f"{api}/v1/ingest/batch", payload, _headers(org), retries)
+
+    if org:
+        from rippleops_ingest.control_plane import STAGE_GRAPH_WRITE, idempotency_key, record_stage_run
+
+        meta = metadata or {}
+        ext = str(meta.get("external_id") or resolved_id)
+        ver = str(meta.get("source_version") or "1")
+        record_stage_run(
+            job_id=f"doc-{resolved_id}",
+            org_id=org,
+            stage=STAGE_GRAPH_WRITE,
+            status="completed",
+            idempotency_key=idempotency_key(org, connector_id, ext, ver, STAGE_GRAPH_WRITE),
+            connector_id=connector_id,
+            external_id=ext,
+            source_version=ver,
+            detail={"doc_id": resolved_id, "chunks": len(chunks_t2)},
+        )
+
     result = {
         "status": "ok",
         "connector_id": connector_id,

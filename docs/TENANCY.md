@@ -66,4 +66,5 @@ Relate keeps graph + indexes **in process memory**, with **one writer per store*
 - Measure: RSS per open tenant, peak RSS during ingest, reopen time, backup size.
 - Soft cap: prefer relevance-gated T2 graphs over dumping whole org dumps into Relate.
 
-Full review: [ARCHITECTURE_REVIEW_V2.md](./ARCHITECTURE_REVIEW_V2.md).
+Full review: [ARCHITECTURE_REVIEW_V2.md](./ARCHITECTURE_REVIEW_V2.md).  
+Architecture lock: [ADR-010](./adr/ADR-010-architecture-lock-2026-11-28.md) · [PRODUCTION_ARCHITECTURE.md](./PRODUCTION_ARCHITECTURE.md).
