@@ -47,7 +47,7 @@ def test_ingest_text_document(tmp_path: Path, monkeypatch):
     result = ingest_text_document(
         connector_id="jira",
         title="Seal ticket",
-        text="LINE3-COMP pressure drop fixed with SEAL-DV-22",
+        text="LINE3-COMP pressure drop fixed with SEAL-DV-22 after compressor seal leak on discharge valve.",
         embedder=MockEmbedder(768),
         stage=True,
     )

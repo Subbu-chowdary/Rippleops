@@ -11,6 +11,7 @@ const (
 	HeaderAPIKey       = "X-API-Key"
 	HeaderServiceToken = "X-RippleOps-Service-Token"
 	HeaderOrgID        = "X-RippleOps-Org"
+	HeaderStoreKey     = "X-RippleOps-Store-Key"
 )
 
 // APIKeyFromRequest reads X-API-Key or Authorization: Bearer.
@@ -93,6 +94,34 @@ func RequireServiceToken(expected string, next http.HandlerFunc) http.HandlerFun
 	}
 }
 
+// RequireServiceTokenOrJWT allows internal service token or a valid user JWT.
+// When JWT is present, claims are attached and org header is set from oid.
+func RequireServiceTokenOrJWT(serviceToken, jwtSecret string, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if tok := BearerToken(r); tok != "" && jwtSecret != "" {
+			if c, err := ParseJWT(jwtSecret, tok); err == nil {
+				if c.OrgID != "" {
+					r.Header.Set(HeaderOrgID, c.OrgID)
+				}
+				if c.StoreKey != "" {
+					r.Header.Set(HeaderStoreKey, c.StoreKey)
+				}
+				next(w, r.WithContext(WithClaims(r.Context(), c)))
+				return
+			}
+		}
+		if serviceToken != "" && Equal(strings.TrimSpace(r.Header.Get(HeaderServiceToken)), serviceToken) {
+			next(w, r)
+			return
+		}
+		if serviceToken == "" && jwtSecret == "" {
+			http.Error(w, "auth not configured", http.StatusServiceUnavailable)
+			return
+		}
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	}
+}
+
 // CORS wraps a handler with an origin allowlist (never "*").
 // Empty allowlist defaults to local Vite origins.
 func CORS(allowlist []string) func(http.Handler) http.Handler {
@@ -122,7 +151,7 @@ func CORS(allowlist []string) func(http.Handler) http.Handler {
 					w.Header().Set("Access-Control-Allow-Credentials", "true")
 				}
 			}
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key, X-Trace-Id, X-RippleOps-Service-Token, X-RippleOps-Org")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key, X-Trace-Id, X-RippleOps-Service-Token, X-RippleOps-Org, X-RippleOps-Store-Key")
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 			if r.Method == http.MethodOptions {
 				w.WriteHeader(http.StatusNoContent)

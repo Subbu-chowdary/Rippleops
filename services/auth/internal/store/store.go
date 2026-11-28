@@ -23,6 +23,14 @@ var (
 	ErrSeatLimit     = errors.New("seat limit reached")
 )
 
+// CheckSeatLimit returns ErrSeatLimit when used >= limit (limit<=0 means unlimited).
+func CheckSeatLimit(used, limit int) error {
+	if limit > 0 && used >= limit {
+		return fmt.Errorf("%w: %d/%d", ErrSeatLimit, used, limit)
+	}
+	return nil
+}
+
 type Store struct {
 	pool *pgxpool.Pool
 }
@@ -205,8 +213,8 @@ func (s *Store) Register(ctx context.Context, in RegisterInput) (*RegisterResult
 	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM users WHERE org_id=$1`, org.ID).Scan(&seatCount); err != nil {
 		return nil, err
 	}
-	if org.SeatLimit > 0 && seatCount >= org.SeatLimit {
-		return nil, fmt.Errorf("%w: %d/%d", ErrSeatLimit, seatCount, org.SeatLimit)
+	if err := CheckSeatLimit(seatCount, org.SeatLimit); err != nil {
+		return nil, err
 	}
 
 	userID := "usr-" + shortID(8)

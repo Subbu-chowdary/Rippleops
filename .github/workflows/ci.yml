@@ -34,6 +34,12 @@ jobs:
           cd ../voice && go test ./... -count=1
           cd ../auth && go test ./... -count=1
 
+      - name: Multilingual intent eval
+        env:
+          OTEL_SDK_DISABLED: "true"
+        run: |
+          cd services/voice && go test ./internal/agent/ -run TestMultilingualIntentEval -count=1 -v
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"

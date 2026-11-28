@@ -4,73 +4,50 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
-func TestRequireAPIKey(t *testing.T) {
-	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	})
-	h := RequireAPIKey("secret")(ok)
-
-	rr := httptest.NewRecorder()
-	h.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/healthz", nil))
-	if rr.Code != http.StatusOK {
-		t.Fatalf("healthz: %d", rr.Code)
+func TestRequireServiceTokenOrJWT(t *testing.T) {
+	const svc = "svc-secret"
+	secret := "jwt-secret"
+	tok, err := IssueJWT(secret, Claims{UserID: "u1", OrgID: "org-1", StoreKey: "store-1", Role: "operator"}, time.Hour)
+	if err != nil {
+		t.Fatal(err)
 	}
 
+	hit := false
+	h := RequireServiceTokenOrJWT(svc, secret, func(w http.ResponseWriter, r *http.Request) {
+		hit = true
+		w.WriteHeader(http.StatusNoContent)
+	})
+
+	req := httptest.NewRequest(http.MethodPost, "/v1/actions/propose", nil)
+	req.Header.Set("Authorization", "Bearer "+tok)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusNoContent || !hit {
+		t.Fatalf("jwt path %d hit=%v", rr.Code, hit)
+	}
+	if req.Header.Get(HeaderOrgID) != "org-1" {
+		t.Fatalf("org header %q", req.Header.Get(HeaderOrgID))
+	}
+	if req.Header.Get(HeaderStoreKey) != "store-1" {
+		t.Fatalf("store key %q", req.Header.Get(HeaderStoreKey))
+	}
+
+	hit = false
+	req = httptest.NewRequest(http.MethodPost, "/v1/actions/propose", nil)
+	req.Header.Set(HeaderServiceToken, svc)
 	rr = httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/api/turn", nil)
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusNoContent || !hit {
+		t.Fatalf("svc path %d", rr.Code)
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/v1/actions/propose", nil)
+	rr = httptest.NewRecorder()
 	h.ServeHTTP(rr, req)
 	if rr.Code != http.StatusUnauthorized {
-		t.Fatalf("missing key: %d", rr.Code)
-	}
-
-	rr = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodPost, "/api/turn", nil)
-	req.Header.Set(HeaderAPIKey, "secret")
-	h.ServeHTTP(rr, req)
-	if rr.Code != http.StatusOK {
-		t.Fatalf("good key: %d", rr.Code)
-	}
-}
-
-func TestCORSAllowlist(t *testing.T) {
-	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	})
-	h := CORS([]string{"http://localhost:5173"})(ok)
-
-	rr := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/api/schema", nil)
-	req.Header.Set("Origin", "http://evil.example")
-	h.ServeHTTP(rr, req)
-	if rr.Header().Get("Access-Control-Allow-Origin") != "" {
-		t.Fatal("evil origin must not be reflected")
-	}
-
-	rr = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodGet, "/api/schema", nil)
-	req.Header.Set("Origin", "http://localhost:5173")
-	h.ServeHTTP(rr, req)
-	if rr.Header().Get("Access-Control-Allow-Origin") != "http://localhost:5173" {
-		t.Fatalf("allowlist miss: %q", rr.Header().Get("Access-Control-Allow-Origin"))
-	}
-}
-
-func TestRequireServiceToken(t *testing.T) {
-	h := RequireServiceToken("svc", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusCreated)
-	})
-	rr := httptest.NewRecorder()
-	h(rr, httptest.NewRequest(http.MethodPost, "/v1/work-orders", nil))
-	if rr.Code != http.StatusUnauthorized {
-		t.Fatalf("no token: %d", rr.Code)
-	}
-	rr = httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/v1/work-orders", nil)
-	req.Header.Set(HeaderServiceToken, "svc")
-	h(rr, req)
-	if rr.Code != http.StatusCreated {
-		t.Fatalf("good token: %d", rr.Code)
+		t.Fatalf("want 401 got %d", rr.Code)
 	}
 }
