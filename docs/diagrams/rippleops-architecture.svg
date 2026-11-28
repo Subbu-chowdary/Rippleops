@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 800" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+  <rect width="760" height="800" fill="#020617" rx="12"/>
+  <defs>
+    <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#64748b" />
+    </marker>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/>
+    </pattern>
+  </defs>
+  <rect width="100%" height="100%" fill="url(#grid)" />
+
+  <!-- Arrows -->
+  <line x1="235" y1="124" x2="235" y2="206" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+  <line x1="444" y1="124" x2="444" y2="150" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+  <line x1="444" y1="194" x2="444" y2="206" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+  <line x1="235" y1="254" x2="235" y2="300" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+  <line x1="444" y1="254" x2="444" y2="300" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+  <line x1="380" y1="448" x2="380" y2="466" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+  <line x1="235" y1="592" x2="235" y2="636" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+  <line x1="444" y1="592" x2="444" y2="636" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+  <line x1="235" y1="700" x2="235" y2="744" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+  <line x1="444" y1="700" x2="444" y2="744" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+
+  <!-- Access -->
+  <rect x="138" y="80" width="195" height="44" rx="6" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1.5"/>
+  <text x="235" y="107" fill="white" font-size="12" font-weight="600" text-anchor="middle">Operator</text>
+
+  <rect x="347" y="80" width="195" height="44" rx="6" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1.5"/>
+  <text x="444" y="107" fill="white" font-size="12" font-weight="600" text-anchor="middle">App / Agent</text>
+
+  <rect x="347" y="150" width="195" height="44" rx="6" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+  <text x="444" y="170" fill="white" font-size="12" font-weight="600" text-anchor="middle">Voice Skill</text>
+  <text x="444" y="185" fill="#94a3b8" font-size="8" text-anchor="middle">Turn · slots · intent · speak</text>
+
+  <rect x="138" y="206" width="195" height="48" rx="6" fill="rgba(8, 51, 68, 0.4)" stroke="#22d3ee" stroke-width="1.5"/>
+  <text x="235" y="227" fill="white" font-size="12" font-weight="600" text-anchor="middle">Ask Console</text>
+  <text x="235" y="242" fill="#94a3b8" font-size="8" text-anchor="middle">Web Speech · evidence · confirm</text>
+
+  <rect x="347" y="206" width="195" height="48" rx="6" fill="rgba(244, 114, 182, 0.2)" stroke="#f472b6" stroke-width="1.5"/>
+  <text x="444" y="227" fill="white" font-size="12" font-weight="600" text-anchor="middle">Gateway · API</text>
+  <text x="444" y="242" fill="#94a3b8" font-size="8" text-anchor="middle">JWT · API key · org inject</text>
+
+  <!-- Side rails -->
+  <rect x="20" y="300" width="68" height="462" rx="10" fill="rgba(136, 19, 55, 0.4)" stroke="#fb7185" stroke-width="1.5"/>
+  <text x="48" y="520" fill="white" font-size="12" font-weight="600" text-anchor="middle" transform="rotate(-90 48 520)">Ripple Safe</text>
+  <text x="66" y="520" fill="#94a3b8" font-size="8" text-anchor="middle" transform="rotate(-90 66 520)">Authz · JWT · seats</text>
+
+  <rect x="672" y="300" width="68" height="462" rx="10" fill="rgba(120, 53, 15, 0.3)" stroke="#fbbf24" stroke-width="1.5"/>
+  <text x="700" y="520" fill="white" font-size="12" font-weight="600" text-anchor="middle" transform="rotate(-90 700 520)">Ripple Trace</text>
+  <text x="718" y="520" fill="#94a3b8" font-size="8" text-anchor="middle" transform="rotate(-90 718 520)">Evidence · confirm</text>
+
+  <!-- Engine -->
+  <rect x="108" y="300" width="544" height="298" rx="12" fill="rgba(76, 29, 149, 0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+  <text x="128" y="326" fill="white" font-size="13" font-weight="700">Ripple Engine</text>
+  <text x="128" y="343" fill="#cbb6f7" font-size="9">Evidence-grounded plant intelligence</text>
+
+  <!-- Context Loader -->
+  <rect x="128" y="360" width="504" height="88" rx="8" fill="#0f172a"/>
+  <rect x="128" y="360" width="504" height="88" rx="8" fill="rgba(8, 51, 68, 0.55)" stroke="#22d3ee" stroke-width="1.5"/>
+  <text x="148" y="384" fill="white" font-size="12" font-weight="600">Context Loader</text>
+  <text x="148" y="400" fill="#94a3b8" font-size="9">Hybrid retrieve · org cache · prefetch</text>
+  <rect x="386" y="392" width="110" height="42" rx="6" fill="rgba(6, 78, 59, 0.5)" stroke="#34d399" stroke-width="1.5"/>
+  <text x="441" y="418" fill="white" font-size="11" font-weight="600" text-anchor="middle">Retrieval</text>
+  <rect x="506" y="392" width="110" height="42" rx="6" fill="rgba(6, 78, 59, 0.5)" stroke="#34d399" stroke-width="1.5"/>
+  <text x="561" y="418" fill="white" font-size="11" font-weight="600" text-anchor="middle">Rust Rank</text>
+
+  <!-- Knowledge network -->
+  <rect x="128" y="466" width="504" height="120" rx="8" fill="#0f172a"/>
+  <rect x="128" y="466" width="504" height="120" rx="8" fill="rgba(6, 78, 59, 0.45)" stroke="#34d399" stroke-width="1.5"/>
+  <text x="380" y="492" fill="white" font-size="13" font-weight="700" text-anchor="middle">Plant Knowledge Graph</text>
+  <text x="380" y="509" fill="#9fe6c8" font-size="9" text-anchor="middle">Go-owned Relate · per-org TenantStores</text>
+  <rect x="162" y="528" width="96" height="42" rx="6" fill="rgba(120, 53, 15, 0.4)" stroke="#fbbf24" stroke-width="1.5"/>
+  <text x="210" y="554" fill="white" font-size="11" font-weight="600" text-anchor="middle">Data</text>
+  <rect x="270" y="528" width="96" height="42" rx="6" fill="rgba(120, 53, 15, 0.4)" stroke="#fbbf24" stroke-width="1.5"/>
+  <text x="318" y="554" fill="white" font-size="11" font-weight="600" text-anchor="middle">Logic</text>
+  <rect x="394" y="528" width="96" height="42" rx="6" fill="rgba(120, 53, 15, 0.4)" stroke="#fbbf24" stroke-width="1.5"/>
+  <text x="442" y="554" fill="white" font-size="11" font-weight="600" text-anchor="middle">Risk</text>
+  <rect x="502" y="528" width="96" height="42" rx="6" fill="rgba(120, 53, 15, 0.4)" stroke="#fbbf24" stroke-width="1.5"/>
+  <text x="550" y="554" fill="white" font-size="11" font-weight="600" text-anchor="middle">Action</text>
+
+  <text x="196" y="620" fill="#94a3b8" font-size="9" text-anchor="middle">mapping</text>
+  <text x="444" y="620" fill="#94a3b8" font-size="9" text-anchor="middle">confirm gate</text>
+
+  <!-- Exec -->
+  <rect x="148" y="636" width="174" height="54" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+  <text x="235" y="660" fill="white" font-size="12" font-weight="600" text-anchor="middle">Graph Plane</text>
+  <text x="235" y="676" fill="#94a3b8" font-size="8" text-anchor="middle">Inventory · lineage · WO</text>
+
+  <rect x="357" y="636" width="174" height="54" rx="6" fill="rgba(6, 78, 59, 0.4)" stroke="#34d399" stroke-width="1.5"/>
+  <text x="444" y="660" fill="white" font-size="12" font-weight="600" text-anchor="middle">Exec Factory</text>
+  <text x="444" y="676" fill="#94a3b8" font-size="8" text-anchor="middle">Actions · MCP · Ingest</text>
+
+  <!-- Data bottom -->
+  <rect x="148" y="744" width="384" height="40" rx="6" fill="rgba(30, 41, 59, 0.55)" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="340" y="769" fill="#cbd5e1" font-size="11" font-weight="600" text-anchor="middle">Corpus · Postgres seats · Relate dirs · proposals</text>
+</svg>

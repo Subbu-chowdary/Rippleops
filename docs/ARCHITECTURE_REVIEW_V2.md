@@ -6,6 +6,23 @@ This document folds the PRD v1.0 design review into the **current monorepo** (no
 
 **External landscape + papers:** [research/README.md](./research/README.md) · [research/REPORT.md](./research/REPORT.md) · [research/papers/BIBLIOGRAPHY.md](./research/papers/BIBLIOGRAPHY.md)
 
+**Product architecture diagram:** [diagrams/rippleops-architecture.svg](./diagrams/rippleops-architecture.svg) · [diagrams/rippleops-architecture.html](./diagrams/rippleops-architecture.html)
+
+### Control surfaces (BKN-style wrap)
+
+RippleOps mirrors the BKN Foundry pattern: **control and evidence wrap the core**; retrieval feeds a knowledge network that maps into execution over shared plant data.
+
+| Surface | RippleOps name | Implementation today |
+|---|---|---|
+| Access control rail | **Ripple Safe** | Gateway JWT mutation gates, service tokens, seat limits, strip spoofed `X-RippleOps-Org`, TenantStores isolation |
+| Evidence chain rail | **Ripple Trace** | `EvidenceBundle` + citations on turns, propose→confirm WOs, durable proposals, auth audit events |
+| Retrieval | **Context Loader** | Graph hybrid search, Rust `hybrid_rank`, org semantic cache, Live prefetch |
+| Knowledge network | **Plant KG** | Go-owned Relate; facets **Data · Logic · Risk · Action** (chunks/parts, ontology/fixes, confirm posture, WO/fix) |
+| Virtualization | **Graph Plane** | Graph service over per-org Relate (inventory, lineage, search, WO write) |
+| Tools | **Exec Factory** | Actions propose/confirm, MCP connectors, ingest — typed tools only, never free Cypher |
+
+S10–S12 deepen Trace (claims/conflicts) and Safe (document ACL); they do not replace this wrap.
+
 ---
 
 ## 1. Verdict on current codebase
