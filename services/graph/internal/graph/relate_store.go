@@ -129,7 +129,10 @@ func (s *RelateStore) UpsertBatch(ctx context.Context, batch IngestBatch) error 
 
 	// Single connection + mutex hold so a batch is not interleaved with other writers.
 	return s.withConn(func(conn *relate.Connection) error {
-		for _, n := range append(append([]Node{}, batch.Documents...), batch.Entities...) {
+		nodes := append(append([]Node{}, batch.Documents...), batch.DocumentVersions...)
+		nodes = append(nodes, batch.Entities...)
+		nodes = append(nodes, batch.Claims...)
+		for _, n := range nodes {
 			if err := s.upsertNodeConn(conn, n); err != nil {
 				return err
 			}

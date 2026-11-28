@@ -120,9 +120,19 @@ def ingest_text_document(
     if len(vectors) != len(chunks):
         raise RuntimeError(f"embed size mismatch: {len(vectors)} vs {len(chunks)}")
 
+    from rippleops_ingest.claims import extract_claims, flatten_claim_batch
+
+    meta = metadata or {}
+    source_version = str(meta.get("source_version") or "1")
+    principals = meta.get("principals")
+    if not isinstance(principals, list):
+        principals = ["*"]
+    principals = [str(p) for p in principals]
+
     entities: dict[str, dict] = {}
     edges: list[dict] = []
     chunk_payload = []
+    claim_items: list[dict] = []
     for chunk, vec in zip(chunks, vectors, strict=True):
         extracted = llm_extract_chunk(chunk.text, chunk.id)
         for ent in extracted["entities"]:
@@ -130,6 +140,7 @@ def ingest_text_document(
         edges.extend(extracted["edges"])
         mentions = list(extracted.get("mentions") or [])
         mentions.append(f"connector:{connector_id}")
+        claim_items.extend(extract_claims(chunk.text, chunk.id, doc_id=resolved_id, doc_version=source_version))
         chunk_payload.append(
             {
                 "id": chunk.id,
@@ -139,6 +150,9 @@ def ingest_text_document(
                 "page": chunk.page,
                 "mentions": mentions,
                 "embedding": vec,
+                "principals": principals,
+                "permission_policy_id": str(meta.get("permission_policy_id") or ""),
+                "doc_version": source_version,
             }
         )
         edges.append(
@@ -185,6 +199,27 @@ def ingest_text_document(
         uniq_edges.append(e)
 
     chunks_t2, ents_t2, edges_t2, rel_stats = filter_batch(sem["chunks"], sem["entities"], uniq_edges)
+    claim_nodes, claim_edges = flatten_claim_batch(claim_items)
+    version_id = f"{resolved_id}@v{source_version}"
+    edges_t2 = list(edges_t2) + claim_edges + [
+        {
+            "id": f"e-{resolved_id}-has-version-{source_version}",
+            "type": "HAS_VERSION",
+            "from": resolved_id,
+            "to": version_id,
+            "properties": {},
+        }
+    ]
+    for c in chunks_t2:
+        edges_t2.append(
+            {
+                "id": f"e-{c['id']}-version",
+                "type": "FROM_VERSION",
+                "from": c["id"],
+                "to": version_id,
+                "properties": {},
+            }
+        )
     payload = {
         "documents": [
             {
@@ -197,11 +232,27 @@ def ingest_text_document(
                     "content_type": doc.content_type,
                     "connector_id": connector_id,
                     "ontology_primitive": "Source",
+                    "schema_version": "enterprise-v1",
+                },
+            }
+        ],
+        "document_versions": [
+            {
+                "id": version_id,
+                "labels": ["DocumentVersion"],
+                "properties": {
+                    "doc_id": resolved_id,
+                    "source_version": source_version,
+                    "connector_id": connector_id,
+                    "external_id": str(meta.get("external_id") or ""),
+                    "ontology_primitive": "Source",
+                    "schema_version": "enterprise-v1",
                 },
             }
         ],
         "chunks": chunks_t2,
         "entities": ents_t2,
+        "claims": claim_nodes,
         "edges": edges_t2,
     }
     retries = max(1, int(os.getenv("RIPPLEOPS_INGEST_RETRIES", "3")))

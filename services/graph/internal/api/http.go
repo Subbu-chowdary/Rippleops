@@ -156,9 +156,29 @@ func (s *Server) ingestBatch(w http.ResponseWriter, r *http.Request) {
 }
 
 type searchReq struct {
-	Query     string    `json:"query"`
-	Embedding []float32 `json:"embedding,omitempty"`
-	TopK      int       `json:"top_k"`
+	Query      string    `json:"query"`
+	Embedding  []float32 `json:"embedding,omitempty"`
+	TopK       int       `json:"top_k"`
+	Principals []string  `json:"principals,omitempty"`
+}
+
+func principalsFrom(r *http.Request, body []string) []string {
+	if len(body) > 0 {
+		return body
+	}
+	raw := strings.TrimSpace(r.Header.Get("X-RippleOps-Principals"))
+	if raw == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func (s *Server) search(w http.ResponseWriter, r *http.Request) {
@@ -180,7 +200,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 	if req.TopK == 0 {
 		req.TopK = 5
 	}
-	bundle, err := s.hotRetrieve(ctx, store, orgID, req.Query, req.Embedding, req.TopK)
+	bundle, err := s.hotRetrieveACL(ctx, store, orgID, req.Query, req.Embedding, req.TopK, principalsFrom(r, req.Principals))
 	if err != nil {
 		log.Error("search failed", "error", err, "org_id", orgID)
 		http.Error(w, err.Error(), http.StatusInternalServerError)

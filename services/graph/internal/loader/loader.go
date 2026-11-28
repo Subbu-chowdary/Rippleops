@@ -28,10 +28,18 @@ type Loader struct {
 
 // Retrieve runs the hot retrieval path and stamps Ripple Trace decision metadata.
 func (l *Loader) Retrieve(ctx context.Context, store graph.Store, orgID, query string, embedding []float32, topK int) (graph.EvidenceBundle, error) {
+	return l.RetrieveACL(ctx, store, orgID, query, embedding, topK, nil)
+}
+
+// RetrieveACL filters chunks by principals before model context (P4 / S11).
+func (l *Loader) RetrieveACL(ctx context.Context, store graph.Store, orgID, query string, embedding []float32, topK int, principals []string) (graph.EvidenceBundle, error) {
 	if topK <= 0 {
 		topK = 5
 	}
 	filters := []string{"tenant:" + orgID}
+	if len(principals) > 0 {
+		filters = append(filters, "acl:principals")
+	}
 
 	if l.Cache != nil {
 		if hit, ok := l.Cache.Get(orgID, query); ok {
@@ -56,7 +64,24 @@ func (l *Loader) Retrieve(ctx context.Context, store graph.Store, orgID, query s
 		}
 	}
 
-	bundle, err := store.HybridSearch(ctx, query, emb, topK*2)
+	var bundle graph.EvidenceBundle
+	var err error
+	if ms, ok := store.(interface {
+		HybridSearchACL(context.Context, string, []float32, int, []string) (graph.EvidenceBundle, error)
+	}); ok && principals != nil {
+		bundle, err = ms.HybridSearchACL(ctx, query, emb, topK*2, principals)
+	} else {
+		bundle, err = store.HybridSearch(ctx, query, emb, topK*2)
+		if err == nil && principals != nil {
+			filtered := make([]graph.ChunkEvidence, 0, len(bundle.Chunks))
+			for _, c := range bundle.Chunks {
+				if graph.PrincipalAllowed(c.Principals, principals) {
+					filtered = append(filtered, c)
+				}
+			}
+			bundle.Chunks = filtered
+		}
+	}
 	if err != nil {
 		return bundle, err
 	}

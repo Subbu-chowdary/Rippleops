@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-
-# Universal core (ADR-004) → plant demo instance labels.
+# Universal enterprise core (ADR-010) + retained plant demo labels.
 ONTOLOGY = {
     "Machine": {"primitive": "Entity", "domain": "plant"},
     "Part": {"primitive": "Entity", "domain": "plant"},
@@ -13,8 +12,19 @@ ONTOLOGY = {
     "Fault": {"primitive": "Claim", "domain": "plant"},
     "Bin": {"primitive": "Entity", "domain": "plant"},
     "Document": {"primitive": "Source", "domain": "universal"},
+    "DocumentVersion": {"primitive": "Source", "domain": "universal"},
     "Chunk": {"primitive": "Evidence", "domain": "universal"},
+    "Claim": {"primitive": "Claim", "domain": "universal"},
+    "Entity": {"primitive": "Entity", "domain": "universal"},
+    "Person": {"primitive": "Entity", "domain": "universal"},
+    "Service": {"primitive": "Entity", "domain": "universal"},
+    "System": {"primitive": "Entity", "domain": "universal"},
+    "Workflow": {"primitive": "Workflow", "domain": "universal"},
+    "Event": {"primitive": "Event", "domain": "universal"},
+    "Connector": {"primitive": "Source", "domain": "universal"},
 }
+
+ONTOLOGY_VERSION = "enterprise-v1"
 
 
 def map_ontology(entities: list[dict[str, Any]], edges: list[dict[str, Any]]) -> dict[str, Any]:
@@ -27,10 +37,11 @@ def map_ontology(entities: list[dict[str, Any]], edges: list[dict[str, Any]]) ->
         props = dict(ent.get("properties") or {})
         props["ontology_primitive"] = meta["primitive"]
         props["ontology_domain"] = meta["domain"]
+        props.setdefault("schema_version", ONTOLOGY_VERSION)
         mapped.append({**ent, "labels": labels, "properties": props})
     return {
         "entities": mapped,
         "edges": edges,
-        "ontology_version": "plant-v1",
-        "primitives": sorted({ONTOLOGY[k]["primitive"] for k in ONTOLOGY}),
+        "ontology_version": ONTOLOGY_VERSION,
+        "primitives": sorted({v["primitive"] for v in ONTOLOGY.values()}),
     }
