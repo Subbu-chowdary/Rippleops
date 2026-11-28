@@ -8,7 +8,7 @@ export function Register() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [invite, setInvite] = useState("RIPPLE-DEMO");
+  const [invite, setInvite] = useState(import.meta.env.VITE_REFERRAL_CODE || "LETMEIN");
   const [shareCode, setShareCode] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

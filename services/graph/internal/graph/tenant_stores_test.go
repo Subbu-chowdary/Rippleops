@@ -15,7 +15,7 @@ func TestTenantStoresIsolatesOrgs(t *testing.T) {
 	ctx := context.Background()
 	root := t.TempDir()
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))
-	tenants := NewTenantStores(root, 2, log)
+	tenants := NewTenantStores(root, 0, log) // unlimited
 	defer func() { _ = tenants.Close(ctx) }()
 
 	a, err := tenants.ForOrg(ctx, "org-alpha")
@@ -42,17 +42,34 @@ func TestTenantStoresIsolatesOrgs(t *testing.T) {
 		t.Fatal("expected reject empty org")
 	}
 
-	stats := tenants.Stats()
-	if stats["open_tenants"].(int) != 2 {
-		t.Fatalf("open_tenants=%v", stats["open_tenants"])
-	}
-
-	// MaxOpen=2: opening a third should evict the oldest.
 	if _, err := tenants.ForOrg(ctx, "org-gamma"); err != nil {
 		t.Fatal(err)
 	}
-	stats = tenants.Stats()
-	if n := stats["open_tenants"].(int); n != 2 {
+	stats := tenants.Stats()
+	if n := stats["open_tenants"].(int); n != 3 {
+		t.Fatalf("unlimited open_tenants=%d want 3", n)
+	}
+}
+
+func TestTenantStoresLRUEviction(t *testing.T) {
+	t.Setenv("RIPPLEOPS_GRAPH_BACKEND", "memory")
+	t.Setenv("RIPPLEOPS_AUTO_SEED", "false")
+
+	ctx := context.Background()
+	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))
+	tenants := NewTenantStores(t.TempDir(), 2, log)
+	defer func() { _ = tenants.Close(ctx) }()
+
+	if _, err := tenants.ForOrg(ctx, "org-alpha"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tenants.ForOrg(ctx, "org-beta"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tenants.ForOrg(ctx, "org-gamma"); err != nil {
+		t.Fatal(err)
+	}
+	if n := tenants.Stats()["open_tenants"].(int); n != 2 {
 		t.Fatalf("after eviction open_tenants=%d want 2", n)
 	}
 }

@@ -1,0 +1,87 @@
+# Production overlay — more workers / resource limits.
+# Used by: ./prod.sh up
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.production up -d
+services:
+  graph:
+    environment:
+      RIPPLEOPS_GRAPH_BACKEND: ${RIPPLEOPS_GRAPH_BACKEND:-relate}
+      RIPPLEOPS_CACHE_TTL_SEC: ${RIPPLEOPS_CACHE_TTL_SEC:-300}
+      RIPPLEOPS_RELATE_REQUIRED: ${RIPPLEOPS_RELATE_REQUIRED:-true}
+      GOMAXPROCS: ${GOMAXPROCS:-8}
+    deploy:
+      resources:
+        limits:
+          cpus: ${GRAPH_CPUS:-2.0}
+          memory: ${GRAPH_MEMORY:-2G}
+        reservations:
+          cpus: "0.5"
+          memory: 512M
+
+  actions:
+    environment:
+      GOMAXPROCS: ${GOMAXPROCS:-8}
+    deploy:
+      resources:
+        limits:
+          cpus: ${ACTIONS_CPUS:-1.0}
+          memory: ${ACTIONS_MEMORY:-512M}
+
+  voice:
+    environment:
+      RIPPLEOPS_VOICE_LLM: ${RIPPLEOPS_VOICE_LLM:-on}
+      RIPPLEOPS_SEARCH_TIMEOUT_MS: ${RIPPLEOPS_SEARCH_TIMEOUT_MS:-300}
+      GOMAXPROCS: ${GOMAXPROCS:-8}
+    deploy:
+      resources:
+        limits:
+          cpus: ${VOICE_CPUS:-1.0}
+          memory: ${VOICE_MEMORY:-512M}
+
+  ingest:
+    environment:
+      RIPPLEOPS_WORKER_CONCURRENCY: ${RIPPLEOPS_WORKER_CONCURRENCY:-8}
+      RIPPLEOPS_EMBED_BATCH: ${RIPPLEOPS_EMBED_BATCH:-32}
+      RIPPLEOPS_EMBEDDING_MODE: ${RIPPLEOPS_EMBEDDING_MODE:-auto}
+    deploy:
+      resources:
+        limits:
+          cpus: ${INGEST_CPUS:-1.0}
+          memory: ${INGEST_MEMORY:-1G}
+
+  ingest-worker:
+    environment:
+      RIPPLEOPS_WORKER_CONCURRENCY: ${RIPPLEOPS_WORKER_CONCURRENCY:-8}
+      RIPPLEOPS_EMBED_BATCH: ${RIPPLEOPS_EMBED_BATCH:-32}
+    deploy:
+      resources:
+        limits:
+          cpus: ${INGEST_WORKER_CPUS:-1.0}
+          memory: ${INGEST_WORKER_MEMORY:-1G}
+        reservations:
+          cpus: "0.25"
+          memory: 256M
+
+  fast:
+    deploy:
+      resources:
+        limits:
+          cpus: ${FAST_CPUS:-1.0}
+          memory: ${FAST_MEMORY:-512M}
+
+  gateway:
+    environment:
+      RIPPLEOPS_API_KEY: ${RIPPLEOPS_API_KEY}
+      RIPPLEOPS_JWT_SECRET: ${RIPPLEOPS_JWT_SECRET}
+      RIPPLEOPS_SERVICE_TOKEN: ${RIPPLEOPS_SERVICE_TOKEN}
+      GATEWAY_CORS_ORIGINS: ${GATEWAY_CORS_ORIGINS}
+    deploy:
+      resources:
+        limits:
+          cpus: ${GATEWAY_CPUS:-0.5}
+          memory: ${GATEWAY_MEMORY:-256M}
+
+  auth:
+    environment:
+      RIPPLEOPS_REFERRAL_CODE: ${RIPPLEOPS_REFERRAL_CODE:-LETMEIN}
+      RIPPLEOPS_JWT_SECRET: ${RIPPLEOPS_JWT_SECRET}
+      RIPPLEOPS_BOOTSTRAP_INVITE: ${RIPPLEOPS_BOOTSTRAP_INVITE}

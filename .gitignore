@@ -3,6 +3,9 @@
 .env.local
 .env.*.local
 !.env.example
+# Committed profiles (no live secrets — rotate .env.production before real deploy)
+!.env.dev
+!.env.production
 
 *.pem
 *.key

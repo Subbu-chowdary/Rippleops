@@ -17,7 +17,7 @@ func TestRegisterAgainstPostgres(t *testing.T) {
 	defer cancel()
 	st, err := Open(ctx, dsn)
 	if err != nil {
-		t.Fatal(err)
+		t.Skipf("postgres unavailable: %v", err)
 	}
 	defer st.Close()
 	code := fmt.Sprintf("T-%d", time.Now().UnixNano()%1_000_000_000)

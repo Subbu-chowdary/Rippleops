@@ -36,7 +36,7 @@ Target **&lt; 1 s** to first audio, **₹1–3 / resolved query** vs ~₹60 labo
 
 1. Start Postgres: `docker compose up -d postgres`
 2. `./dev.sh` then open http://127.0.0.1:5173/register
-3. Bootstrap invite: `RIPPLE-DEMO` (from `.env`)
+3. Always-allowed referral: `LETMEIN` via `RIPPLEOPS_REFERRAL_CODE` (from `.env`); bootstrap invite `RIPPLE-DEMO` also works
 4. After **admin** registration the API returns `invite_code_to_share` — give that code to teammates
 5. Signed-in home is the voice-first assistant; Admin is at `/admin`
 
@@ -160,6 +160,7 @@ make test   # includes product_flow + tenant isolation
 |---|---|
 | `./dev.sh` | Local multi-process stack |
 | `./scripts/e2e-smoke.sh` | Product turn smoke (search→stock→WO→interrupt) |
-| `./prod.sh up\|down\|restart\|logs\|status\|worker` | Docker Compose |
+| `./dev.sh` | Local microservices using **`.env.dev`** (few workers) |
+| `./prod.sh up\|down\|restart\|logs\|status\|scale\|worker` | Compose using **`.env.production`** + `docker-compose.prod.yml` (more workers/resources) |
 | `./scripts/build.sh --all` | Compile Go + ingest venv + web |
 | `./scripts/stop.sh` / `restart.sh` / `status.sh` | Ops helpers |

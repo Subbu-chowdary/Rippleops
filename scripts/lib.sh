@@ -31,6 +31,8 @@ export RIPPLEOPS_JWT_SECRET="${RIPPLEOPS_JWT_SECRET:-rippleops-jwt-dev-change-me
 export RIPPLEOPS_PROPOSALS_PATH="${RIPPLEOPS_PROPOSALS_PATH:-$ROOT/data/proposals}"
 mkdir -p "$RIPPLEOPS_PROPOSALS_PATH"
 export RIPPLEOPS_BOOTSTRAP_INVITE="${RIPPLEOPS_BOOTSTRAP_INVITE:-RIPPLE-DEMO}"
+export RIPPLEOPS_REFERRAL_CODE="${RIPPLEOPS_REFERRAL_CODE:-LETMEIN}"
+export VITE_REFERRAL_CODE="${VITE_REFERRAL_CODE:-$RIPPLEOPS_REFERRAL_CODE}"
 export DATABASE_URL="${DATABASE_URL:-postgres://rippleops:rippleops@127.0.0.1:5432/rippleops?sslmode=disable}"
 export RIPPLEOPS_METADATA_DSN="${RIPPLEOPS_METADATA_DSN:-$DATABASE_URL}"
 export AUTH_HTTP_ADDR="${AUTH_HTTP_ADDR:-:8085}"
@@ -55,16 +57,57 @@ fi
 
 log() { echo "{\"event\":\"$1\",\"msg\":\"${2:-}\",\"ts\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}"; }
 
+# load_env [dev|production|path]
+#   ./dev.sh  → load_env dev          (.env.dev)
+#   ./prod.sh → load_env production   (.env.production)
+# Falls back to .env, then .env.dev, then copies .env.example → .env.dev.
 load_env() {
-  if [[ -f "$ROOT/.env" ]]; then
-    set -a
-    # shellcheck disable=SC1091
-    source "$ROOT/.env"
-    set +a
-  elif [[ -f "$ROOT/.env.example" && ! -f "$ROOT/.env" ]]; then
-    cp "$ROOT/.env.example" "$ROOT/.env"
-    log env_bootstrapped "copied .env.example -> .env"
+  local profile="${1:-}"
+  local file=""
+  case "$profile" in
+    dev|development) file="$ROOT/.env.dev" ;;
+    prod|production) file="$ROOT/.env.production" ;;
+    "")
+      if [[ -n "${RIPPLEOPS_ENV_FILE:-}" && -f "${RIPPLEOPS_ENV_FILE}" ]]; then
+        file="$RIPPLEOPS_ENV_FILE"
+      elif [[ -f "$ROOT/.env.dev" && "${RIPPLEOPS_ENV:-}" == "development" ]]; then
+        file="$ROOT/.env.dev"
+      elif [[ -f "$ROOT/.env.production" && "${RIPPLEOPS_ENV:-}" == "production" ]]; then
+        file="$ROOT/.env.production"
+      elif [[ -f "$ROOT/.env" ]]; then
+        file="$ROOT/.env"
+      elif [[ -f "$ROOT/.env.dev" ]]; then
+        file="$ROOT/.env.dev"
+      fi
+      ;;
+    *)
+      if [[ -f "$profile" ]]; then
+        file="$profile"
+      elif [[ -f "$ROOT/$profile" ]]; then
+        file="$ROOT/$profile"
+      fi
+      ;;
+  esac
+
+  if [[ -z "$file" || ! -f "$file" ]]; then
+    if [[ ! -f "$ROOT/.env.dev" && -f "$ROOT/.env.example" ]]; then
+      cp "$ROOT/.env.example" "$ROOT/.env.dev"
+      log env_bootstrapped "copied .env.example -> .env.dev"
+      file="$ROOT/.env.dev"
+    elif [[ -f "$ROOT/.env" ]]; then
+      file="$ROOT/.env"
+    else
+      log env_missing "no .env.dev / .env.production / .env found"
+      return 0
+    fi
   fi
+
+  set -a
+  # shellcheck disable=SC1090
+  source "$file"
+  set +a
+  export RIPPLEOPS_ENV_FILE="$file"
+  log env_loaded "$file (RIPPLEOPS_ENV=${RIPPLEOPS_ENV:-})"
 }
 
 pid_file() { echo "$RUN_DIR/$1.pid"; }
