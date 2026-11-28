@@ -67,7 +67,13 @@ func (s *MemoryStore) UpsertBatch(ctx context.Context, batch IngestBatch) error 
 	for _, n := range batch.Documents {
 		s.nodes[n.ID] = n
 	}
+	for _, n := range batch.DocumentVersions {
+		s.nodes[n.ID] = n
+	}
 	for _, n := range batch.Entities {
+		s.nodes[n.ID] = n
+	}
+	for _, n := range batch.Claims {
 		s.nodes[n.ID] = n
 	}
 	for _, c := range batch.Chunks {
@@ -77,6 +83,8 @@ func (s *MemoryStore) UpsertBatch(ctx context.Context, batch IngestBatch) error 
 			Labels: []string{"Chunk"},
 			Properties: map[string]any{
 				"text": c.Text, "language": c.Language, "page": c.Page, "doc_id": c.DocID,
+				"doc_version": c.DocVersion, "principals": c.Principals,
+				"permission_policy_id": c.PermissionPolicyID,
 			},
 		}
 		if c.DocID != "" {
@@ -97,6 +105,11 @@ func (s *MemoryStore) SeedDemo(ctx context.Context) error {
 }
 
 func (s *MemoryStore) HybridSearch(ctx context.Context, query string, embedding []float32, topK int) (EvidenceBundle, error) {
+	return s.HybridSearchACL(ctx, query, embedding, topK, nil)
+}
+
+// HybridSearchACL applies principal filtering before ranking (P4 / S11).
+func (s *MemoryStore) HybridSearchACL(ctx context.Context, query string, embedding []float32, topK int, principals []string) (EvidenceBundle, error) {
 	start := time.Now()
 	ctx, span := otel.Tracer("rippleops/graph").Start(ctx, "memory.HybridSearch")
 	defer span.End()
@@ -113,6 +126,9 @@ func (s *MemoryStore) HybridSearch(ctx context.Context, query string, embedding 
 	var hits []scored
 	q := strings.ToLower(query)
 	for _, c := range s.chunks {
+		if principals != nil && !PrincipalAllowed(c.Principals, principals) {
+			continue
+		}
 		score := keywordScore(q, c.Text)
 		if len(embedding) > 0 && len(c.Embedding) > 0 {
 			score = 0.35*score + 0.65*cosine(embedding, c.Embedding)

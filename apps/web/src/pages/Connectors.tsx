@@ -43,6 +43,8 @@ export function Connectors() {
   const [email, setEmail] = useState("");
   const [project, setProject] = useState("");
   const [secretRef, setSecretRef] = useState("");
+  const [channelId, setChannelId] = useState("");
+  const [folderId, setFolderId] = useState("");
   const [authHeader, setAuthHeader] = useState("");
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
@@ -77,6 +79,8 @@ export function Connectors() {
     setEmail("");
     setProject("");
     setSecretRef("");
+    setChannelId("");
+    setFolderId("");
     setAuthHeader("");
     setShowCatalog(true);
   }
@@ -102,6 +106,8 @@ export function Connectors() {
       if (email.trim()) payload.email = email.trim();
       if (project.trim()) payload.project = project.trim();
       if (secretRef.trim()) payload.secret_ref = secretRef.trim();
+      if (channelId.trim()) payload.channel_id = channelId.trim();
+      if (folderId.trim()) payload.folder_id = folderId.trim();
       if (authHeader.trim()) {
         payload.auth_headers = { Authorization: authHeader.trim() };
       }
@@ -402,13 +408,36 @@ export function Connectors() {
               )}
               {selected.fields.includes("secret_ref") && (
                 <label className="block text-[12px] text-white/50">
-                  API token secret ref
+                  Secret ref (token)
                   <input
                     value={secretRef}
                     onChange={(e) => setSecretRef(e.target.value)}
                     placeholder="jira_tok → RIPPLEOPS_SECRET_jira_tok"
                     className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
                     required
+                  />
+                </label>
+              )}
+              {selected.fields.includes("channel_id") && (
+                <label className="block text-[12px] text-white/50">
+                  Slack channel ID
+                  <input
+                    value={channelId}
+                    onChange={(e) => setChannelId(e.target.value)}
+                    placeholder="C01234567"
+                    className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+                    required
+                  />
+                </label>
+              )}
+              {selected.fields.includes("folder_id") && (
+                <label className="block text-[12px] text-white/50">
+                  Drive folder ID (optional)
+                  <input
+                    value={folderId}
+                    onChange={(e) => setFolderId(e.target.value)}
+                    placeholder="1abc…"
+                    className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
                   />
                 </label>
               )}

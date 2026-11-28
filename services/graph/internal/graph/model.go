@@ -19,13 +19,16 @@ type Edge struct {
 
 // ChunkEvidence is a citable text unit with optional embedding.
 type ChunkEvidence struct {
-	ID        string    `json:"id"`
-	Text      string    `json:"text"`
-	Language  string    `json:"language"`
-	Page      int       `json:"page"`
-	DocID     string    `json:"doc_id"`
-	Mentions  []string  `json:"mentions"` // entity ids
-	Embedding []float32 `json:"embedding,omitempty"`
+	ID                   string    `json:"id"`
+	Text                 string    `json:"text"`
+	Language             string    `json:"language"`
+	Page                 int       `json:"page"`
+	DocID                string    `json:"doc_id"`
+	DocVersion           string    `json:"doc_version,omitempty"`
+	Mentions             []string  `json:"mentions"` // entity ids
+	Embedding            []float32 `json:"embedding,omitempty"`
+	Principals           []string  `json:"principals,omitempty"` // empty or ["*"] = tenant-wide
+	PermissionPolicyID   string    `json:"permission_policy_id,omitempty"`
 }
 
 // DecisionTrace is Ripple Trace output from the Context Loader (why chunks were selected).
@@ -77,10 +80,41 @@ type WorkOrder struct {
 
 // IngestBatch is submitted by Python workers to the Go single-writer.
 type IngestBatch struct {
-	Documents []Node          `json:"documents"`
-	Chunks    []ChunkEvidence `json:"chunks"`
-	Entities  []Node          `json:"entities"`
-	Edges     []Edge          `json:"edges"`
+	Documents        []Node          `json:"documents"`
+	DocumentVersions []Node          `json:"document_versions,omitempty"`
+	Chunks           []ChunkEvidence `json:"chunks"`
+	Entities         []Node          `json:"entities"`
+	Claims           []Node          `json:"claims,omitempty"`
+	Edges            []Edge          `json:"edges"`
+}
+
+// PrincipalAllowed reports whether a chunk may be shown to the caller.
+// Empty principals or "*" means tenant-visible. Otherwise require intersection.
+func PrincipalAllowed(chunkPrincipals, callerPrincipals []string) bool {
+	if len(chunkPrincipals) == 0 {
+		return true
+	}
+	for _, p := range chunkPrincipals {
+		if p == "*" || p == "" {
+			return true
+		}
+	}
+	if len(callerPrincipals) == 0 {
+		return false
+	}
+	allow := map[string]struct{}{}
+	for _, p := range chunkPrincipals {
+		allow[p] = struct{}{}
+	}
+	for _, c := range callerPrincipals {
+		if _, ok := allow[c]; ok {
+			return true
+		}
+		if c == "*" {
+			return true
+		}
+	}
+	return false
 }
 
 // SchemaSummary describes what the store currently holds.

@@ -332,6 +332,14 @@ def sync_connector(connector_id: str, org_id: str | None = None) -> dict[str, An
             from rippleops_ingest.jira_sync import sync_jira
 
             stats = sync_jira(conn, org_id, job_id=job_id)
+        elif kind == "slack" or template == "slack":
+            from rippleops_ingest.slack_sync import sync_slack
+
+            stats = sync_slack(conn, org_id, job_id=job_id)
+        elif kind in ("gdrive", "google-drive") or template in ("gdrive", "google-drive"):
+            from rippleops_ingest.drive_sync import sync_drive
+
+            stats = sync_drive(conn, org_id, job_id=job_id)
         elif (conn.get("mode") or "") in ("inbound_push", "manual") and not (conn.get("endpoint") or "").strip():
             stats = {"docs": 0, "chunks": 0, "note": "inbound_push — use Push document or MCP push tools"}
             record_stage_run(

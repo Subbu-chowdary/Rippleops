@@ -127,9 +127,9 @@ Extend beyond current auth/jobs toward: `connectors`, `connector_cursors`, `conn
 |---|---|---|---|
 | P0 | Go API, auth, Postgres, Relate owner | Safe graph API, multi-tenant stores | **Largely done** |
 | P1 | Connector SDK + sync | Repeatable ingest w/ provenance | **Done** — Go connector SDK, contracts, FS adapter, `003_control_plane` |
-| P2 | Durable ETL stages | Retry/resume/reconcile | **In progress** — `004_stage_queue` claim/lease/DLQ APIs; `stage_worker`; Jira watermark delta sync; OAuth credential refs |
-| P3 | Ontology + claim/evidence writes | Evidence-backed graph | Partial extract |
-| P4 | Hybrid retrieval + ACL | Grounded cited answers | Hybrid yes; ACL thin |
+| P2 | Durable ETL stages | Retry/resume/reconcile | **Done foundations** — queue/DLQ + Jira/Slack/Drive delta + stage handlers |
+| P3 | Ontology + claim/evidence writes | Evidence-backed graph | **In progress** — `enterprise-v1` ontology, Claim + DocumentVersion in ingest batch |
+| P4 | Hybrid retrieval + ACL | Grounded cited answers | **In progress** — `PrincipalAllowed` + `RetrieveACL` / search principals |
 | P5 | Voice multilingual | EN/HI/TE workflows | Text turn + Live path |
 | P6 | Workflow discovery | Evidence-backed workflows | Stretch |
 | P7 | Action execution harden | Idempotency + UNKNOWN_OUTCOME | Propose/confirm done |

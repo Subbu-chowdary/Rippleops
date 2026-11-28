@@ -4,7 +4,7 @@
 **Architecture rule:** Go owns Relate; Python enriches offline; Rust accelerates embed/rank/intent; writes need confirm.  
 **Control wrap:** **Ripple Safe** (authz) + **Ripple Trace** (evidence) rail Context Loader → Plant KG → Graph Plane / Exec Factory — [diagram](./diagrams/rippleops-architecture.svg).  
 **Production blueprint:** [PRODUCTION_ARCHITECTURE.md](./PRODUCTION_ARCHITECTURE.md) · [ADR-010](./adr/ADR-010-architecture-lock-2026-11-28.md) · [production diagram](./diagrams/rippleops-production-architecture.html).  
-**Next code phases:** P2 in progress — stage queue/DLQ + Jira delta sync landed; next OAuth browser flows + Drive/Slack delta + full parse/embed stage handlers.  
+**Next code phases:** P2–P4 advancing — Slack/Drive/Jira delta, stage handlers, Claim/DocumentVersion, retrieval ACL. Remaining: OAuth browser consent, SharePoint/GitHub deep sync, claim contradiction UI.  
 **Full review:** [ARCHITECTURE_REVIEW_V2.md](./ARCHITECTURE_REVIEW_V2.md) · Tenancy: [TENANCY.md](./TENANCY.md) · Research: [research/README.md](./research/README.md)
 
 Each sprint ships **code + tests + a quality gate**. Do not advance on “it works once.”
@@ -25,7 +25,7 @@ Each sprint ships **code + tests + a quality gate**. Do not advance on “it wor
 | **S7** | Org semantic cache + Live prefetch | **Done** |
 | **S8** | Cross-language framing + multilingual eval | **Done** |
 | **S9** | E2E product (Ask UI + smoke + isolation) | **Done** |
-| **S10–S12** | Claims / ACL / ingest durability | Deferred (post product) |
+| **S10–S12** | Claims / ACL / ingest durability | **In progress** — DocumentVersion+Claim writes, retrieval ACL, stage queue/DLQ, Jira/Slack/Drive delta |
 | **S13** | Production hardening (mutations, durable propose, isolation) | **Done** |
 | **S14** | Backend control wrap (Safe / Trace / Loader / Exec) | **Done** |
 

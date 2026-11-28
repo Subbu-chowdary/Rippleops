@@ -157,7 +157,17 @@ class Handler(BaseHTTPRequestHandler):
                 command = body.get("command")
                 metadata = body.get("metadata") if isinstance(body.get("metadata"), dict) else {}
                 metadata = dict(metadata or {})
-                for key in ("path", "base_url", "email", "project", "secret_ref", "api_token_ref"):
+                for key in (
+                    "path",
+                    "base_url",
+                    "email",
+                    "project",
+                    "secret_ref",
+                    "api_token_ref",
+                    "channel_id",
+                    "folder_id",
+                    "bot_token",
+                ):
                     if body.get(key):
                         metadata[key] = str(body[key])
                 if body.get("base_url") and not endpoint:
