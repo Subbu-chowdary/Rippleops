@@ -45,16 +45,23 @@ func (s *Server) Handler() http.Handler {
 
 func (s *Server) storeFor(r *http.Request) (graph.Store, string, error) {
 	orgID := strings.TrimSpace(r.Header.Get(authz.HeaderOrgID))
-	if orgID == "" {
-		if c, ok := authz.ClaimsFromContext(r.Context()); ok && c.OrgID != "" {
+	storeKey := strings.TrimSpace(r.Header.Get(authz.HeaderStoreKey))
+	if c, ok := authz.ClaimsFromContext(r.Context()); ok {
+		if orgID == "" && c.OrgID != "" {
 			orgID = c.OrgID
+		}
+		if storeKey == "" && c.StoreKey != "" {
+			storeKey = c.StoreKey
 		}
 	}
 	if orgID == "" {
 		orgID = s.DefaultOrg
 	}
+	if storeKey == "" {
+		storeKey = orgID
+	}
 	if s.Tenants != nil {
-		st, err := s.Tenants.ForOrg(r.Context(), orgID)
+		st, err := s.Tenants.ForOrg(r.Context(), storeKey)
 		return st, orgID, err
 	}
 	if s.Store == nil {

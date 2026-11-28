@@ -24,7 +24,8 @@ Each sprint ships **code + tests + a quality gate**. Do not advance on “it wor
 | **S9** | E2E product (Ask UI + smoke + isolation) | **Done** |
 | **S10–S12** | Claims / ACL / ingest durability | Deferred (post product) |
 
-**Product delivery path complete:** S0 → S6 → S7 → S8 → S9.
+**Product delivery path complete:** S0 → S6 → S7 → S8 → S9.  
+**Gap-close (re-audit):** actions JWT + org confirm, per-org connectors, `store_key` binding, seat tests, multilingual CI, compose `fast` auto-wire — see [AUDIT_2026-03-28.md](./AUDIT_2026-03-28.md).
 
 ---
 

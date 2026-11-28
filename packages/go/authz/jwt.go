@@ -16,10 +16,11 @@ const claimsKey ctxKey = 1
 
 // Claims is the RippleOps session JWT payload.
 type Claims struct {
-	UserID string `json:"uid"`
-	OrgID  string `json:"oid"`
-	Email  string `json:"email"`
-	Role   string `json:"role"`
+	UserID   string `json:"uid"`
+	OrgID    string `json:"oid"`
+	StoreKey string `json:"sk,omitempty"` // Relate dir key (defaults to oid)
+	Email    string `json:"email"`
+	Role     string `json:"role"`
 	jwt.RegisteredClaims
 }
 

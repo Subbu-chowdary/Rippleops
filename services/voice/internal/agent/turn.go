@@ -73,6 +73,12 @@ func (r *Runner) setOrg(req *http.Request, orgID string) {
 	}
 }
 
+func (r *Runner) setServiceAuth(req *http.Request) {
+	if r.ServiceToken != "" {
+		req.Header.Set(authz.HeaderServiceToken, r.ServiceToken)
+	}
+}
+
 func ClassifyIntent(text string, confirm bool, proposalID string) string {
 	if confirm || proposalID != "" {
 		return "confirm_action"
@@ -85,7 +91,8 @@ func ClassifyIntent(text string, confirm bool, proposalID string) string {
 		return "check_inventory"
 	case strings.Contains(t, "work order") || strings.Contains(t, "create cheyy") || strings.Contains(t, "assign"):
 		return "propose_work_order"
-	case strings.Contains(t, "fix ches") || strings.Contains(t, "learn") || strings.Contains(t, "dictate"):
+	case strings.Contains(t, "learn this") || strings.Contains(t, "learn:") || strings.Contains(t, "dictate") ||
+		strings.Contains(t, "fix cheyy") || strings.HasPrefix(t, "fix "):
 		return "capture_fix"
 	default:
 		return "search_knowledge"
@@ -311,6 +318,7 @@ func (r *Runner) propose(out *TurnResponse, req TurnRequest, slots llm.SlotResul
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	r.setOrg(httpReq, req.OrgID)
+	r.setServiceAuth(httpReq)
 	resp, err := r.client().Do(httpReq)
 	if err != nil {
 		return err
@@ -348,6 +356,7 @@ func (r *Runner) confirm(out *TurnResponse, req TurnRequest) error {
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	r.setOrg(httpReq, req.OrgID)
+	r.setServiceAuth(httpReq)
 	resp, err := r.client().Do(httpReq)
 	if err != nil {
 		return err

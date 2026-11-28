@@ -75,7 +75,8 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/v1/connectors"):
             from rippleops_ingest.connectors import list_connectors
 
-            self._json(200, {"connectors": list_connectors()})
+            org = self._org_id(None)
+            self._json(200, {"connectors": list_connectors(org), "org_id": org})
             return
         self._json(404, {"error": "not found"})
 
@@ -108,14 +109,16 @@ class Handler(BaseHTTPRequestHandler):
                 body = self._read_json()
                 from rippleops_ingest.connectors import register_connector
 
+                org = self._org_id(body)
                 conn = register_connector(
                     app_id=str(body.get("app_id") or body.get("id") or ""),
                     name=str(body.get("name") or body.get("app_id") or ""),
                     kind=str(body.get("kind") or "custom"),
                     description=str(body.get("description") or ""),
                     metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else None,
+                    org_id=org,
                 )
-                self._json(200, {"status": "ok", "connector": conn, "org_id": self._org_id(body)})
+                self._json(200, {"status": "ok", "connector": conn, "org_id": org})
             except ValueError as e:
                 self._json(400, {"error": str(e)})
             except Exception as e:  # noqa: BLE001
@@ -129,9 +132,10 @@ class Handler(BaseHTTPRequestHandler):
                 from rippleops_ingest.connectors import bump_docs, get_connector, register_connector
                 from rippleops_ingest.document_ingest import ingest_text_document
 
+                org = self._org_id(body)
                 connector_id = str(body.get("connector_id") or body.get("app_id") or "custom")
-                if not get_connector(connector_id):
-                    register_connector(app_id=connector_id, name=connector_id, kind="custom")
+                if not get_connector(connector_id, org):
+                    register_connector(app_id=connector_id, name=connector_id, kind="custom", org_id=org)
                 result = ingest_text_document(
                     connector_id=connector_id,
                     title=str(body.get("title") or "Untitled"),
@@ -141,9 +145,9 @@ class Handler(BaseHTTPRequestHandler):
                     doc_id=body.get("doc_id"),
                     metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else None,
                     stage=bool(body.get("stage", True)),
-                    org_id=self._org_id(body),
+                    org_id=org,
                 )
-                bump_docs(connector_id, 1)
+                bump_docs(connector_id, 1, org_id=org)
                 self._json(200, result)
             except ValueError as e:
                 self._json(400, {"error": str(e)})

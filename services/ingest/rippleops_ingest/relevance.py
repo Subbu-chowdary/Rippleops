@@ -30,10 +30,13 @@ def max_chunks_per_doc() -> int:
 
 def chunk_is_relevant(text: str, mentions: list[str] | None = None) -> bool:
     t = (text or "").strip()
+    if not t:
+        return False
+    # Linked chunks (entities / connector tags) may be short tickets — keep a low floor.
+    if mentions:
+        return len(t) >= 24
     if len(t) < min_chars():
         return False
-    if mentions:
-        return True
     return bool(_SIGNAL.search(t))
 
 

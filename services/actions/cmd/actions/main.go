@@ -20,6 +20,7 @@ import (
 
 type proposal struct {
 	ID          string `json:"id"`
+	OrgID       string `json:"org_id"`
 	MachineCode string `json:"machine_code"`
 	Assignee    string `json:"assignee"`
 	Due         string `json:"due"`
@@ -41,6 +42,7 @@ func main() {
 	addr := env("ACTIONS_HTTP_ADDR", ":8082")
 	graphURL := env("GRAPH_SERVICE_URL", "http://127.0.0.1:8081")
 	serviceToken := env("RIPPLEOPS_SERVICE_TOKEN", "")
+	jwtSecret := env("RIPPLEOPS_JWT_SECRET", "")
 	log := logging.New(logging.Config{
 		Level:  env("RIPPLEOPS_LOG_LEVEL", "info"),
 		Format: env("RIPPLEOPS_LOG_FORMAT", "json"),
@@ -69,7 +71,12 @@ func main() {
 		writeJSON(w, map[string]any{"status": "ok", "service": "actions"})
 	})
 
-	mux.HandleFunc("POST /v1/actions/propose", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /v1/actions/propose", authz.RequireServiceTokenOrJWT(serviceToken, jwtSecret, func(w http.ResponseWriter, r *http.Request) {
+		orgID := requestOrg(r)
+		if orgID == "" {
+			http.Error(w, "X-RippleOps-Org required", http.StatusBadRequest)
+			return
+		}
 		var p proposal
 		if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
@@ -78,21 +85,27 @@ func main() {
 		mu.Lock()
 		seq++
 		p.ID = "prop-" + time.Now().Format("150405") + "-" + itoa(seq)
+		p.OrgID = orgID
 		p.Confirmed = false
 		proposals[p.ID] = p
 		mu.Unlock()
-		log.Info("action proposed", "proposal_id", p.ID, "machine", p.MachineCode)
+		log.Info("action proposed", "proposal_id", p.ID, "machine", p.MachineCode, "org_id", orgID)
 		writeJSON(w, map[string]any{"proposal": p, "side_effect": false, "read_back": readBack(p)})
-	})
+	}))
 
-	mux.HandleFunc("POST /v1/work-orders", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("POST /v1/work-orders", authz.RequireServiceTokenOrJWT(serviceToken, jwtSecret, func(w http.ResponseWriter, r *http.Request) {
+		orgID := requestOrg(r)
+		if orgID == "" {
+			http.Error(w, "X-RippleOps-Org required", http.StatusBadRequest)
+			return
+		}
 		var req workOrderReq
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		mu.Lock()
-		merged, status, errMsg := authorizeConfirm(req, proposals)
+		merged, status, errMsg := authorizeConfirm(req, proposals, orgID)
 		mu.Unlock()
 		if errMsg != "" {
 			http.Error(w, errMsg, status)
@@ -118,8 +131,9 @@ func main() {
 		}
 		httpReq.Header.Set("Content-Type", "application/json")
 		httpReq.Header.Set(authz.HeaderServiceToken, serviceToken)
-		if org := r.Header.Get(authz.HeaderOrgID); org != "" {
-			httpReq.Header.Set(authz.HeaderOrgID, org)
+		httpReq.Header.Set(authz.HeaderOrgID, orgID)
+		if sk := r.Header.Get(authz.HeaderStoreKey); sk != "" {
+			httpReq.Header.Set(authz.HeaderStoreKey, sk)
 		}
 		resp, err := client.Do(httpReq)
 		if err != nil {
@@ -138,8 +152,8 @@ func main() {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(resp.StatusCode)
 		_, _ = io.Copy(w, resp.Body)
-		log.Info("work order executed", "machine", req.MachineCode, "assignee", req.Assignee, "proposal_id", req.ProposalID)
-	})
+		log.Info("work order executed", "machine", req.MachineCode, "assignee", req.Assignee, "proposal_id", req.ProposalID, "org_id", orgID)
+	}))
 
 	httpServer := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -157,8 +171,18 @@ func main() {
 	_ = httpServer.Shutdown(c)
 }
 
-// authorizeConfirm enforces propose → confirm. Caller must hold proposals lock.
-func authorizeConfirm(req workOrderReq, proposals map[string]proposal) (workOrderReq, int, string) {
+func requestOrg(r *http.Request) string {
+	if org := r.Header.Get(authz.HeaderOrgID); org != "" {
+		return org
+	}
+	if c, ok := authz.ClaimsFromContext(r.Context()); ok {
+		return c.OrgID
+	}
+	return ""
+}
+
+// authorizeConfirm enforces propose → confirm + same-org re-check. Caller must hold proposals lock.
+func authorizeConfirm(req workOrderReq, proposals map[string]proposal, orgID string) (workOrderReq, int, string) {
 	if !req.Confirm {
 		return req, http.StatusBadRequest, "confirm=true required"
 	}
@@ -171,6 +195,9 @@ func authorizeConfirm(req workOrderReq, proposals map[string]proposal) (workOrde
 	}
 	if p.Confirmed {
 		return req, http.StatusConflict, "proposal already confirmed"
+	}
+	if p.OrgID != "" && orgID != "" && p.OrgID != orgID {
+		return req, http.StatusForbidden, "proposal org mismatch"
 	}
 	if req.MachineCode == "" {
 		req.MachineCode = p.MachineCode

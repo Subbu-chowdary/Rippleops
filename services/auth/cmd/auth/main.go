@@ -68,8 +68,13 @@ func main() {
 			writeStoreErr(w, err)
 			return
 		}
+		sk := res.Org.StoreKey
+		if sk == "" {
+			sk = res.Org.ID
+		}
 		token, err := authz.IssueJWT(jwtSecret, authz.Claims{
-			UserID: res.User.ID, OrgID: res.User.OrgID, Email: res.User.Email, Role: res.User.Role,
+			UserID: res.User.ID, OrgID: res.User.OrgID, StoreKey: sk,
+			Email: res.User.Email, Role: res.User.Role,
 		}, 24*time.Hour)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -98,8 +103,13 @@ func main() {
 			writeStoreErr(w, err)
 			return
 		}
+		sk := org.StoreKey
+		if sk == "" {
+			sk = org.ID
+		}
 		token, err := authz.IssueJWT(jwtSecret, authz.Claims{
-			UserID: u.ID, OrgID: u.OrgID, Email: u.Email, Role: u.Role,
+			UserID: u.ID, OrgID: u.OrgID, StoreKey: sk,
+			Email: u.Email, Role: u.Role,
 		}, 24*time.Hour)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)

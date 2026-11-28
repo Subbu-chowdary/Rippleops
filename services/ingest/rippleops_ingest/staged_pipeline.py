@@ -159,7 +159,7 @@ def run_staged_pipeline(
         "org_id": org,
         "files": len(docs),
         "chunks": len(chunks_t2),
-        "embedded": len(vectors),
+        "embedded": len(chunks_t2),  # post-T2; only survivors land in Relate
         "entities": len(ents_t2),
         "edges": len(edges_t2),
         "relevance": rel_stats,

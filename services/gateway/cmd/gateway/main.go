@@ -201,12 +201,15 @@ func proxy(target, strip, add string) http.Handler {
 }
 
 func injectOrgHeader(r *http.Request) {
-	// JWT org always wins — never trust a client-supplied X-RippleOps-Org when authenticated.
+	// JWT org/store always win — never trust client-supplied tenant headers when authenticated.
 	if c, ok := authz.ClaimsFromContext(r.Context()); ok && c.OrgID != "" {
 		r.Header.Set(authz.HeaderOrgID, c.OrgID)
-		return
+		sk := c.StoreKey
+		if sk == "" {
+			sk = c.OrgID
+		}
+		r.Header.Set(authz.HeaderStoreKey, sk)
 	}
-	// Unauthenticated service paths may already carry a trusted org header from upstream.
 }
 
 func forward(w http.ResponseWriter, r *http.Request, target string) {
@@ -217,10 +220,6 @@ func forward(w http.ResponseWriter, r *http.Request, target string) {
 	}
 	req.Header = r.Header.Clone()
 	injectOrgHeader(req)
-	// Prefer claims org over any client-supplied spoof when JWT present.
-	if c, ok := authz.ClaimsFromContext(r.Context()); ok && c.OrgID != "" {
-		req.Header.Set(authz.HeaderOrgID, c.OrgID)
-	}
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		http.Error(w, "bad gateway", http.StatusBadGateway)
