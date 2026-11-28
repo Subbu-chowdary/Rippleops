@@ -45,6 +45,7 @@ type TurnResponse struct {
 	GraphPath    any    `json:"graph_path,omitempty"`
 	Evidence     any    `json:"evidence,omitempty"`
 	Action       any    `json:"action,omitempty"`
+	Decision     any    `json:"decision,omitempty"` // Ripple Trace from Context Loader
 	LLMUsed      bool   `json:"llm_used,omitempty"`
 	IntentSource string `json:"intent_source,omitempty"` // rules|llm|fast
 }
@@ -253,6 +254,9 @@ func (r *Runner) search(out *TurnResponse, req TurnRequest) error {
 	out.Evidence = evidence
 	out.GraphPath = evidence["graph_path"]
 	out.Citations = evidence["chunks"]
+	if d, ok := evidence["decision"]; ok {
+		out.Decision = d
+	}
 
 	speakStart := time.Now()
 	fallback := speakFromEvidence(req.Language, evidence)

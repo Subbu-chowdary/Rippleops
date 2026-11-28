@@ -17,6 +17,7 @@ import (
 	"github.com/rippleops/rippleops/packages/go/authz"
 	"github.com/rippleops/rippleops/packages/go/logging"
 	"github.com/rippleops/rippleops/packages/go/otelx"
+	"github.com/rippleops/rippleops/packages/go/safe"
 )
 
 func main() {
@@ -77,9 +78,7 @@ func main() {
 	mux.Handle("/v1/search/", proxy(graphURL, "", "", ""))
 	mux.Handle("/v1/schema", proxy(graphURL, "", "", ""))
 	mux.Handle("/v1/lineage", proxy(graphURL, "", "", ""))
-	mut := func(h http.Handler) http.Handler {
-		return authz.RequireJWTOrServiceToken(jwtSecret, serviceToken, h)
-	}
+	mut := safe.MutationGate(jwtSecret, serviceToken)
 	mux.Handle("/v1/seed", mut(proxy(graphURL, "", "", serviceToken)))
 	mux.Handle("/v1/ingest/", mut(proxy(graphURL, "", "", serviceToken)))
 	mux.Handle("/v1/inventory/", proxy(graphURL, "", "", ""))
@@ -154,7 +153,7 @@ func main() {
 		forward(w, r, ingestURL+"/v1/connectors/documents", serviceToken)
 	})))
 
-	handler := authz.RequireAPIKeyOrJWT(apiKey, jwtSecret)(authz.CORS(corsOrigins)(mux))
+	handler := safe.EdgeGate(apiKey, jwtSecret)(authz.CORS(corsOrigins)(mux))
 	httpServer := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -210,29 +209,9 @@ func injectOrgHeader(r *http.Request) {
 }
 
 func injectOrgHeaderWithDefault(r *http.Request, defaultOrg string) {
-	// JWT org/store always win — never trust client-supplied tenant headers when authenticated.
-	if c, ok := authz.ClaimsFromContext(r.Context()); ok && c.OrgID != "" {
-		r.Header.Set(authz.HeaderOrgID, c.OrgID)
-		sk := c.StoreKey
-		if sk == "" {
-			sk = c.OrgID
-		}
-		r.Header.Set(authz.HeaderStoreKey, sk)
-		return
-	}
-	// API-key-only: strip spoofed tenant headers (service-token callers keep them).
-	authz.StripClientTenantHeaders(r)
-	if r.Header.Get(authz.HeaderOrgID) != "" {
-		return
-	}
-	if defaultOrg == "" {
-		return
-	}
-	// Demo / API-key traffic lands on the default org (cannot spoof another).
-	r.Header.Set(authz.HeaderOrgID, defaultOrg)
-	if r.Header.Get(authz.HeaderStoreKey) == "" {
-		r.Header.Set(authz.HeaderStoreKey, defaultOrg)
-	}
+	// Ripple Safe: resolve tenant (JWT wins, strip spoof, default org for API-key).
+	ten := safe.FromRequest(r, defaultOrg)
+	safe.Apply(r, ten)
 }
 
 func injectServiceToken(r *http.Request, token string) {

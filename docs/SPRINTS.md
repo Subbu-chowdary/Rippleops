@@ -25,9 +25,11 @@ Each sprint ships **code + tests + a quality gate**. Do not advance on “it wor
 | **S9** | E2E product (Ask UI + smoke + isolation) | **Done** |
 | **S10–S12** | Claims / ACL / ingest durability | Deferred (post product) |
 | **S13** | Production hardening (mutations, durable propose, isolation) | **Done** |
+| **S14** | Backend control wrap (Safe / Trace / Loader / Exec) | **Done** |
 
 **Product delivery path complete:** S0 → S6 → S7 → S8 → S9.  
 **Production-grade gate:** S13 (JWT mutation gates, durable proposals, slot hardening, legacy archived).  
+**Architecture gate:** S14 — `packages/go/safe`, `packages/go/trace`, Context Loader, Exec Factory wired into gateway/graph/actions/voice.  
 **Gap-close (re-audit):** actions JWT + org confirm, per-org connectors, `store_key` binding, seat tests, multilingual CI, compose `fast` auto-wire — see [AUDIT_2026-11-28.md](./AUDIT_2026-11-28.md).
 
 ---
@@ -112,6 +114,19 @@ Ships the production-grade control plane without waiting on S10–S12 claims/ACL
 - [x] Tests: authz mutate, gateway strip, dir store restart, voice slots
 
 **Production gate:** mutations require JWT (or svc token); proposals survive restart; tenant headers cannot be spoofed with API key alone.
+
+### S14 — Backend control wrap (done)
+
+Make Safe / Trace / Context Loader / Exec Factory **code packages**, not diagram labels.
+
+- [x] `packages/go/safe` — tenant resolve, mutation/edge gates (Ripple Safe rail)
+- [x] `packages/go/trace` — decision + confirm event ring (Ripple Trace rail)
+- [x] `services/graph/internal/loader` — Context Loader; stamps `EvidenceBundle.decision`
+- [x] `services/actions/internal/exec` — Exec Factory tool registry + propose/confirm trace
+- [x] Gateway uses `safe.MutationGate` / `safe.FromRequest`; voice surfaces `decision` on turns
+- [x] Actions: `GET /v1/actions/tools`, `GET /v1/actions/trace`
+
+**Architecture gate:** retrieval always emits why_selected; confirms leave Trace events; mutations go through Safe.
 
 ---
 
