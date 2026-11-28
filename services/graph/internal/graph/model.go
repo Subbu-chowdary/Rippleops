@@ -28,6 +28,17 @@ type ChunkEvidence struct {
 	Embedding []float32 `json:"embedding,omitempty"`
 }
 
+// DecisionTrace is Ripple Trace output from the Context Loader (why chunks were selected).
+type DecisionTrace struct {
+	TraceID     string            `json:"trace_id,omitempty"`
+	OrgID       string            `json:"org_id,omitempty"`
+	WhySelected []string          `json:"why_selected,omitempty"`
+	Filters     []string          `json:"filters,omitempty"`
+	Ranker      string            `json:"ranker,omitempty"`
+	CacheHit    bool              `json:"cache_hit,omitempty"`
+	Scores      map[string]float64 `json:"scores,omitempty"`
+}
+
 // EvidenceBundle is what the voice agent speaks from.
 type EvidenceBundle struct {
 	Query      string          `json:"query"`
@@ -44,6 +55,7 @@ type EvidenceBundle struct {
 	Ranker     string          `json:"ranker,omitempty"` // rust|builtin|cache
 	OrgID      string          `json:"org_id,omitempty"`
 	TraceID    string          `json:"trace_id,omitempty"`
+	Decision   *DecisionTrace  `json:"decision,omitempty"` // Ripple Trace / Context Loader
 }
 
 // StockHit is inventory for a part.

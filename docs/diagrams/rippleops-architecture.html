@@ -238,15 +238,15 @@
     <div class="map">
       <div class="cell">
         <h3>Ripple Safe ≈ BKN Safe</h3>
-        <p>Gateway JWT mutation gates, service tokens, seat limits, strip spoofed org headers, TenantStores isolation.</p>
+        <p><code>packages/go/safe</code> — FromRequest, MutationGate, EdgeGate; gateway inject; TenantStores.</p>
       </div>
       <div class="cell">
         <h3>Ripple Trace ≈ BKN Trace</h3>
-        <p>EvidenceBundle + citations on every turn, propose→confirm WOs, durable proposals, audit register events.</p>
+        <p><code>packages/go/trace</code> — Decision + event Ring; EvidenceBundle.decision; propose/confirm events.</p>
       </div>
       <div class="cell">
         <h3>Context Loader</h3>
-        <p>Graph hybrid search, Rust hybrid_rank, org semantic cache, Live prefetch hints.</p>
+        <p><code>graph/internal/loader</code> — cache → hybrid → Rust rank; stamps why_selected filters.</p>
       </div>
       <div class="cell">
         <h3>Data · Logic · Risk · Action</h3>
@@ -258,7 +258,7 @@
       </div>
       <div class="cell">
         <h3>Exec Factory</h3>
-        <p>Actions propose/confirm, MCP connectors, ingest pipeline — tools, not free Cypher.</p>
+        <p><code>actions/internal/exec</code> — tool registry + Trace; MCP/ingest stay typed tools.</p>
       </div>
     </div>
 

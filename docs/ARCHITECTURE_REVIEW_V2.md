@@ -14,12 +14,12 @@ RippleOps mirrors the BKN Foundry pattern: **control and evidence wrap the core*
 
 | Surface | RippleOps name | Implementation today |
 |---|---|---|
-| Access control rail | **Ripple Safe** | Gateway JWT mutation gates, service tokens, seat limits, strip spoofed `X-RippleOps-Org`, TenantStores isolation |
-| Evidence chain rail | **Ripple Trace** | `EvidenceBundle` + citations on turns, propose→confirm WOs, durable proposals, auth audit events |
-| Retrieval | **Context Loader** | Graph hybrid search, Rust `hybrid_rank`, org semantic cache, Live prefetch |
+| Access control rail | **Ripple Safe** | [`packages/go/safe`](../packages/go/safe) — `FromRequest`, `MutationGate`, `EdgeGate`; gateway inject; TenantStores isolation |
+| Evidence chain rail | **Ripple Trace** | [`packages/go/trace`](../packages/go/trace) — `Decision` / event `Ring`; `EvidenceBundle.decision`; actions propose/confirm events |
+| Retrieval | **Context Loader** | [`services/graph/internal/loader`](../services/graph/internal/loader) — cache → embed → hybrid → Rust rank + why_selected |
 | Knowledge network | **Plant KG** | Go-owned Relate; facets **Data · Logic · Risk · Action** (chunks/parts, ontology/fixes, confirm posture, WO/fix) |
 | Virtualization | **Graph Plane** | Graph service over per-org Relate (inventory, lineage, search, WO write) |
-| Tools | **Exec Factory** | Actions propose/confirm, MCP connectors, ingest — typed tools only, never free Cypher |
+| Tools | **Exec Factory** | [`services/actions/internal/exec`](../services/actions/internal/exec) — tool registry; MCP/ingest remain typed tools only |
 
 S10–S12 deepen Trace (claims/conflicts) and Safe (document ACL); they do not replace this wrap.
 

@@ -10,6 +10,9 @@ import (
 	"time"
 
 	"github.com/rippleops/rippleops/packages/go/authz"
+	"github.com/rippleops/rippleops/packages/go/safe"
+	"github.com/rippleops/rippleops/packages/go/trace"
+	"github.com/rippleops/rippleops/services/actions/internal/exec"
 )
 
 type proposal struct {
@@ -32,7 +35,7 @@ type workOrderReq struct {
 	Confirm        bool   `json:"confirm"`
 }
 
-// Server is the actions microservice (propose → confirm → graph WO).
+// Server is the actions microservice (Exec Factory: propose → confirm → graph WO).
 type Server struct {
 	GraphURL     string
 	ServiceToken string
@@ -40,6 +43,7 @@ type Server struct {
 	Log          *slog.Logger
 	HTTP         *http.Client
 	Store        ProposalStore
+	Exec         *exec.Factory
 
 	mu  sync.Mutex
 	seq int
@@ -63,16 +67,38 @@ func NewServerWithStore(graphURL, serviceToken, jwtSecret string, log *slog.Logg
 		Log:          log,
 		HTTP:         &http.Client{Timeout: 30 * time.Second},
 		Store:        store,
+		Exec:         exec.New(trace.NewRing(512)),
 	}
 }
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]any{"status": "ok", "service": "actions", "proposals": s.Store.Count()})
+		traceN := 0
+		if s.Exec != nil && s.Exec.Trace != nil {
+			traceN = s.Exec.Trace.Len()
+		}
+		writeJSON(w, map[string]any{
+			"status": "ok", "service": "actions", "role": "exec_factory",
+			"proposals": s.Store.Count(), "trace_events": traceN,
+		})
 	})
-	mux.HandleFunc("POST /v1/actions/propose", authz.RequireServiceTokenOrJWT(s.ServiceToken, s.JWTSecret, s.propose))
-	mux.HandleFunc("POST /v1/work-orders", authz.RequireServiceTokenOrJWT(s.ServiceToken, s.JWTSecret, s.confirmWO))
+	mux.HandleFunc("GET /v1/actions/tools", func(w http.ResponseWriter, r *http.Request) {
+		if s.Exec == nil {
+			writeJSON(w, map[string]any{"tools": []any{}})
+			return
+		}
+		writeJSON(w, map[string]any{"tools": s.Exec.List()})
+	})
+	mux.HandleFunc("GET /v1/actions/trace", func(w http.ResponseWriter, r *http.Request) {
+		if s.Exec == nil || s.Exec.Trace == nil {
+			writeJSON(w, map[string]any{"events": []any{}})
+			return
+		}
+		writeJSON(w, map[string]any{"events": s.Exec.Trace.Recent(50)})
+	})
+	mux.HandleFunc("POST /v1/actions/propose", safe.ServiceOrJWT(s.ServiceToken, s.JWTSecret, s.propose))
+	mux.HandleFunc("POST /v1/work-orders", safe.ServiceOrJWT(s.ServiceToken, s.JWTSecret, s.confirmWO))
 	return mux
 }
 
@@ -97,8 +123,13 @@ func (s *Server) propose(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "proposal persist failed", http.StatusInternalServerError)
 		return
 	}
+	if s.Exec != nil {
+		s.Exec.Record("propose", orgID, p.ID, exec.ToolProposeWO, map[string]any{
+			"machine_code": p.MachineCode, "assignee": p.Assignee,
+		})
+	}
 	s.Log.Info("action proposed", "proposal_id", p.ID, "machine", p.MachineCode, "org_id", orgID)
-	writeJSON(w, map[string]any{"proposal": p, "side_effect": false, "read_back": readBack(p)})
+	writeJSON(w, map[string]any{"proposal": p, "side_effect": false, "read_back": readBack(p), "tool": exec.ToolProposeWO})
 }
 
 func (s *Server) confirmWO(w http.ResponseWriter, r *http.Request) {
@@ -165,6 +196,11 @@ func (s *Server) confirmWO(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(resp.StatusCode)
 	_, _ = io.Copy(w, resp.Body)
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 && s.Exec != nil {
+		s.Exec.Record("confirm", orgID, req.ProposalID, exec.ToolConfirmWO, map[string]any{
+			"machine_code": req.MachineCode, "assignee": req.Assignee, "status": resp.StatusCode,
+		})
+	}
 	s.Log.Info("work order executed", "machine", req.MachineCode, "assignee", req.Assignee, "proposal_id", req.ProposalID, "org_id", orgID, "status", resp.StatusCode)
 }
 
