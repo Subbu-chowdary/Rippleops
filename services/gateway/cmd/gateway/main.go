@@ -153,7 +153,8 @@ func main() {
 		forward(w, r, voiceURL+"/v1/llm/slots", "")
 	}))
 	mux.Handle("/v1/llm/", proxy(voiceURL, "", "", ""))
-	mux.Handle("GET /api/live/ws", proxy(voiceURL, "/api/live", "/v1/live", ""))
+	// Live sessions spend model quota and can propose work orders: a signed-in user (or the service token) is required.
+	mux.Handle("GET /api/live/ws", mut(proxy(voiceURL, "/api/live", "/v1/live", "")))
 	mux.Handle("GET /api/live/status", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, voiceURL+"/v1/live/status", "")
 	}))

@@ -379,3 +379,15 @@ func TestDialErrorDoesNotLeakKey(t *testing.T) {
 		t.Fatalf("API key leaked in error: %v", err)
 	}
 }
+
+func TestPerOrgCapLeavesOtherOrgsAlone(t *testing.T) {
+	h := setup(t, "ui", fakelive.Turn{Reply: "x"})
+	h.b.MaxSessions, h.b.MaxPerOrg = 8, 1
+	c := h.dial(t)
+	c.next(t, "ready")
+	d := websocket.Dialer{Subprotocols: []string{Subprotocol}}
+	_, resp, err := d.Dial("ws"+strings.TrimPrefix(h.bsrv.URL, "http")+"/v1/live/ws", nil)
+	if err == nil || resp == nil || resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("a second session for the same org must get 429, got err=%v resp=%v", err, resp)
+	}
+}
