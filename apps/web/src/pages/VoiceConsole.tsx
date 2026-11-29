@@ -149,7 +149,7 @@ export function VoiceConsole() {
   /** Re-read conflicts after the operator resolved them elsewhere. Confirm is still re-checked by the server. */
   async function recheckConflicts() {
     const machine = pending?.proposal.machine_code;
-    const target = last;
+    const target = pendingItem;
     if (!machine || !target?.turn) return;
     try {
       const r = await getClaimConflicts(machine);
@@ -174,8 +174,11 @@ export function VoiceConsole() {
     }
   }
 
-  const last = items[items.length - 1];
-  const pending = last?.turn && proposalId ? pendingAction(last.turn) : null;
+  // The proposal stays on screen until it is confirmed or discarded, even after other questions.
+  const pendingItem = proposalId
+    ? [...items].reverse().find((it) => it.turn && pendingAction(it.turn)?.proposal.id === proposalId)
+    : undefined;
+  const pending = pendingItem?.turn ? pendingAction(pendingItem.turn) : null;
   const empty = items.length === 0;
   const noKnowledge = schema !== null && schema.chunk_count === 0;
   const voiceState = listening
@@ -284,7 +287,7 @@ export function VoiceConsole() {
           />
         )}
       </div>
-      <div ref={endRef} />
+      <div ref={endRef} className="h-px scroll-mb-80 md:scroll-mb-56" />
 
       <form
         onSubmit={onSubmit}
@@ -322,7 +325,8 @@ export function VoiceConsole() {
             <input type="checkbox" checked={ttsOn} onChange={(e) => setTtsOn(e.target.checked)} />
             Speak replies
           </label>
-          <span className="flex-1 text-right text-[12px] text-subtle" role="status">
+          <span className="flex-1" />
+          <span className="sr-only sm:not-sr-only sm:text-right sm:text-[12px] sm:text-subtle" role="status">
             {voiceState}
           </span>
           {(speaking || busy) && (

@@ -97,7 +97,7 @@ Honest status of each requirement:
 | Visible latency | **Working.** Each turn reports intent, retrieve and speak milliseconds. The numbers in [`docs/LATENCY_BASELINE.md`](docs/LATENCY_BASELINE.md) are targets, not published measurements |
 | Interruption | **Partial.** The UI can interrupt a spoken reply and re-ask. There is no audio barge-in yet |
 | Native real-time voice (Gemini Live audio-to-audio) | **Not wired end to end.** The Gemini Live session client exists in `services/voice/internal/live`, but the browser does not stream audio to it yet. Today's voice path is browser speech recognition and synthesis plus Gemini Flash for text. Real Live audio is the next sprint |
-| Conflicting sources | **Backend working.** Contradictions are stored as `CONTRADICTS` edges and block confirmation until resolved. The UI for this is being rebuilt |
+| Conflicting sources | **Working end to end on the Relate backend.** Contradictions are `CONTRADICTS` edges between `Claim` nodes. When a proposal touches a machine with an unresolved conflict, the agent says so, the console names the conflict and disables Confirm, and the server refuses the write until an operator resolves it. Escalating to an owner keeps it blocked. The Conflicts screen for resolving them is still the older design |
 
 **Target user and setting:** maintenance technicians and shift supervisors on a noisy plant floor, using a headset or rugged tablet with PPE on.
 
