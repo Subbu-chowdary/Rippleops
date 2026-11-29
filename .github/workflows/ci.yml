@@ -77,4 +77,7 @@ jobs:
         working-directory: apps/web
         run: |
           npm ci || npm install
-          npm run build
+          npm run build   # includes tsc --noEmit
+      - name: Test web
+        working-directory: apps/web
+        run: npm test

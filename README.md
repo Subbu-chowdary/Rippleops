@@ -110,6 +110,8 @@ Honest status of each requirement:
 3. *"Work order create cheyyi, Ravi ki assign cheyyi."* The agent reads back the order and waits.
 4. Confirm. The work order and an `ActionEvent` are written to the graph. Verify with `make inspect Q='"MATCH (w:WorkOrder) RETURN w.id"'` after stopping the stack.
 
+**Optional beat: sources that disagree.** Run `make demo-conflict` before step 3. It adds an OEM bulletin that contradicts the SOP (torque 52 Nm against 45 Nm). The agent then warns by voice, the work order card names both sources and disables Confirm, and Confirm only unlocks after you pick a source on the Conflicts screen. Verify the trail with `make inspect Q='"MATCH (a:Chunk)-[:SUPPORTS]->(c:Claim)-[:CONTRADICTS]->(d:Claim)<-[:SUPPORTS]-(b:Chunk) RETURN c.object, a.doc_id, d.object, b.doc_id"'`. Reset with `make demo-down && git checkout data/rippleops-store/demo`.
+
 More scenarios (conflicting evidence, zero stock, abort and idempotency, prompt injection) are in [`usecases/`](usecases).
 
 ## Architecture

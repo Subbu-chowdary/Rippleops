@@ -3,6 +3,7 @@ import type { Turn } from "./api";
 import {
   canConfirm,
   conflictIds,
+  describeConflict,
   intentLabel,
   isConfirmUtterance,
   latencySegments,
@@ -102,5 +103,39 @@ describe("isConfirmUtterance", () => {
     for (const t of ["yes but check seal stock", "seal stock unda?", "haan wait", "create a work order", ""]) {
       expect(isConfirmUtterance(t)).toBe(false);
     }
+  });
+});
+
+describe("describeConflict", () => {
+  const base = {
+    conflict_id: "conflict:claim-oem:claim-sop",
+    subject: "LINE3-COMP",
+    predicate: "REQUIRES",
+    values: ["torque 45 Nm", "torque 52 Nm"],
+    claims: [
+      { id: "claim-sop", properties: { doc_id: "doc-sop-comp" } },
+      { id: "claim-oem", properties: { doc_id: "oem-bulletin-7", verification_state: "escalated" } },
+    ],
+  };
+  it("leads with the disagreement, not the id", () => {
+    const v = describeConflict(base);
+    expect(v.headline).toBe("Sources disagree on LINE3-COMP (REQUIRES): torque 45 Nm vs torque 52 Nm");
+    expect(v.headline).not.toContain("claim-");
+    expect(v.id).toBe("conflict:claim-oem:claim-sop");
+  });
+  it("attributes each side to its source document", () => {
+    expect(describeConflict(base).sides).toEqual([
+      { value: "torque 45 Nm", source: "doc-sop-comp" },
+      { value: "torque 52 Nm", source: "oem-bulletin-7" },
+    ]);
+  });
+  it("flags an escalated conflict as still blocking", () => {
+    expect(describeConflict(base).escalated).toBe(true);
+    expect(describeConflict({ ...base, claims: [] }).escalated).toBe(false);
+  });
+  it("copes with sparse payloads", () => {
+    const v = describeConflict({ conflict_id: "c1" });
+    expect(v.headline).toBe("Sources disagree on this machine");
+    expect(describeConflict({ conflict_id: "c2", values: [{ a: 1 }, null] }).sides[1].value).toBe("(no value)");
   });
 });

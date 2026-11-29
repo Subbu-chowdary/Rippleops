@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import type { Turn } from "../../lib/api";
 import { KIND_COLOR, type NodeKind } from "../../lib/graphModel";
-import { intentLabel, localeLabel, parsePathNode, sourceLanguages, stripInlineCite } from "../../lib/askModel";
+import { describeConflict, intentLabel, localeLabel, parsePathNode, sourceLanguages, stripInlineCite } from "../../lib/askModel";
 import { AgentTrace } from "./AgentTrace";
 import { LatencyStrip } from "./LatencyStrip";
 
@@ -57,13 +57,21 @@ export function AnswerCard({ turn, lang }: { turn: Turn; lang: string }) {
       )}
 
       {conflicts.length > 0 && (
-        <div role="alert" className="rounded-xl border border-warn/40 bg-warn/10 p-3 text-[13px]">
-          <p className="font-semibold text-warn">
-            Sources disagree{conflicts[0].subject ? ` on ${conflicts[0].subject}` : ""}
-            {conflicts[0].predicate ? ` (${conflicts[0].predicate})` : ""}.
-          </p>
-          <p className="mt-1 text-muted">
-            Conflict {conflicts.map((c) => c.conflict_id).join(", ")} blocks work orders until an operator resolves it.{" "}
+        <div role="alert" className="space-y-2 rounded-xl border border-warn/40 bg-warn/10 p-3 text-[13px]">
+          {conflicts.map((c) => {
+            const v = describeConflict(c);
+            return (
+              <div key={v.id}>
+                <p className="font-semibold text-warn">{v.headline}</p>
+                {v.sides.some((s) => s.source) && (
+                  <p className="mt-0.5 text-muted">{v.sides.map((s) => `${s.source ?? "unknown source"}: ${s.value}`).join(" · ")}</p>
+                )}
+                <p className="mt-0.5 font-mono text-[11px] text-subtle">{v.id}</p>
+              </div>
+            );
+          })}
+          <p className="text-muted">
+            Work orders for this machine stay blocked until an operator resolves it.{" "}
             <Link to="/app/knowledge/conflicts" className="font-semibold text-blue-soft underline underline-offset-2">
               Resolve in Conflicts
             </Link>

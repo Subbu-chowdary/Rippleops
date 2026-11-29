@@ -124,7 +124,8 @@ export function VoiceConsole() {
     setMicError(null);
     setListening(true);
     try {
-      const heard = await listenOnce(lang);
+      // Show the words as they are recognised so the speaker can see they were heard correctly.
+      const heard = await listenOnce(lang, { onInterim: (t) => setQuery(t) });
       setListening(false);
       await send(heard, { interrupted: interrupting });
     } catch (e) {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { canConfirm, conflictIds, type PendingAction } from "../../lib/askModel";
+import { canConfirm, describeConflict, type PendingAction } from "../../lib/askModel";
 
 type Props = {
   action: PendingAction;
@@ -46,9 +46,21 @@ export function ActionCard({ action, busy, onConfirm, onDiscard, onRecheck }: Pr
 
       {!allowed && (
         <div role="alert" className="rounded-xl border border-warn/40 bg-warn/10 p-3 text-[13px]">
-          <p className="font-semibold text-warn">Blocked: sources disagree about this machine.</p>
-          <p className="mt-1 text-muted">
-            Resolve {conflictIds(conflicts).join(", ")} first. This proposal stays pending until you do.{" "}
+          <p className="font-semibold text-warn">Blocked until sources agree</p>
+          {conflicts.map((c) => {
+            const v = describeConflict(c);
+            return (
+              <div key={v.id} className="mt-1">
+                <p className="text-fg">{v.headline.replace("Sources disagree on ", "")}</p>
+                {v.sides.some((s) => s.source) && (
+                  <p className="text-muted">{v.sides.map((s) => `${s.source ?? "unknown source"}: ${s.value}`).join(" · ")}</p>
+                )}
+                <p className="font-mono text-[11px] text-subtle">{v.id}</p>
+              </div>
+            );
+          })}
+          <p className="mt-2 text-muted">
+            This proposal stays pending until an operator resolves it.{" "}
             <Link to="/app/knowledge/conflicts" className="font-semibold text-blue-soft underline underline-offset-2">
               Open Conflicts
             </Link>
