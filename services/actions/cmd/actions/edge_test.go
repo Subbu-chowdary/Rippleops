@@ -153,3 +153,44 @@ func TestBlockedConfirmReleasesReservation(t *testing.T) {
 		t.Fatalf("want exactly one work order write, got %d", writes.Load())
 	}
 }
+
+// Two different proposals confirmed in the same second must not share an idempotency key.
+func TestDefaultIdempotencyKeyIsPerProposal(t *testing.T) {
+	const svc = "svc-test"
+	var mu sync.Mutex
+	keys := map[string]int{}
+	graph := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`{"conflicts":[]}`))
+			return
+		}
+		var b struct {
+			Key string `json:"idempotency_key"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&b)
+		mu.Lock()
+		keys[b.Key]++
+		mu.Unlock()
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"id":"WO"}`))
+	}))
+	defer graph.Close()
+	h := NewServer(graph.URL, svc, "", slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))).Handler()
+	call := func(path string, body map[string]any) []byte {
+		raw, _ := json.Marshal(body)
+		r := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(raw))
+		r.Header.Set(authz.HeaderServiceToken, svc)
+		r.Header.Set(authz.HeaderOrgID, "org-a")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec.Body.Bytes()
+	}
+	for _, who := range []string{"Meena", "Suresh"} {
+		var pr struct{ Proposal proposal }
+		_ = json.Unmarshal(call("/v1/actions/propose", map[string]any{"machine_code": "M1", "assignee": who, "due": "today"}), &pr)
+		call("/v1/work-orders", map[string]any{"confirm": true, "proposal_id": pr.Proposal.ID})
+	}
+	if len(keys) != 2 {
+		t.Fatalf("want 2 distinct idempotency keys, got %v", keys)
+	}
+}
