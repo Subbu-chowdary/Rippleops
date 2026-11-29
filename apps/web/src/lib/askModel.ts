@@ -1,4 +1,4 @@
-import type { Citation, ConflictRef, Proposal, Turn } from "./api";
+import type { Citation, ConflictClaim, ConflictRef, Proposal, Turn } from "./api";
 import type { FreeVoiceLang } from "../freeVoice";
 
 export const LOCALES: { code: FreeVoiceLang; label: string }[] = [
@@ -73,6 +73,42 @@ export function pendingAction(turn: Turn): PendingAction | null {
 /** A turn that finished the work: confirmed and not blocked. */
 export function turnCompletedAction(turn: Turn): boolean {
   return turn.intent === "confirm_action" && !turn.needs_confirm && !turn.blocked;
+}
+
+export type ConflictSide = { value: string; source?: string };
+export type ConflictView = {
+  id: string;
+  subject: string;
+  predicate: string;
+  headline: string;
+  sides: ConflictSide[];
+  escalated: boolean;
+};
+
+function valueText(v: unknown): string {
+  if (v === null || v === undefined || v === "") return "(no value)";
+  return typeof v === "object" ? JSON.stringify(v) : String(v);
+}
+
+function claimSource(c?: ConflictClaim): string | undefined {
+  const doc = c?.properties?.doc_id;
+  return typeof doc === "string" && doc ? doc : undefined;
+}
+
+/** Lead with what disagrees (value against value, each with its source); the id is only a reference. */
+export function describeConflict(c: ConflictRef): ConflictView {
+  const sides: ConflictSide[] = (c.values ?? []).map((v, i) => ({ value: valueText(v), source: claimSource(c.claims?.[i]) }));
+  const subject = c.subject ? String(c.subject) : "this machine";
+  const predicate = c.predicate ? String(c.predicate) : "";
+  const vs = sides.length >= 2 ? `${sides[0].value} vs ${sides[1].value}` : sides[0]?.value ?? "";
+  return {
+    id: c.conflict_id,
+    subject,
+    predicate,
+    headline: `Sources disagree on ${subject}${predicate ? ` (${predicate})` : ""}${vs ? `: ${vs}` : ""}`,
+    sides,
+    escalated: (c.claims ?? []).some((cl) => cl.properties?.verification_state === "escalated"),
+  };
 }
 
 export function conflictIds(conflicts: ConflictRef[]): string[] {

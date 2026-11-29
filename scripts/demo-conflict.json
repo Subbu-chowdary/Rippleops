@@ -1,0 +1,22 @@
+{
+  "documents": [
+    {"id": "doc-oem-bulletin-7", "labels": ["Document"], "properties": {"id": "doc-oem-bulletin-7", "title": "OEM service bulletin 7", "language": "en"}}
+  ],
+  "chunks": [
+    {"id": "chunk-sop-torque", "text": "SOP step 4: the LINE3-COMP discharge valve seal requires torque 45 Nm.", "language": "en", "page": 4, "doc_id": "doc-sop-comp", "mentions": ["machine-l3-comp"]},
+    {"id": "chunk-oem-torque", "text": "OEM service bulletin 7: the LINE3-COMP discharge valve seal requires torque 52 Nm.", "language": "en", "page": 1, "doc_id": "doc-oem-bulletin-7", "mentions": ["machine-l3-comp"]}
+  ],
+  "entities": [],
+  "claims": [
+    {"id": "claim-sop-torque", "labels": ["Claim"], "properties": {"id": "claim-sop-torque", "subject": "LINE3-COMP", "predicate": "REQUIRES", "object": "torque 45 Nm", "doc_id": "doc-sop-comp", "verification_state": "source_asserted"}},
+    {"id": "claim-oem-torque", "labels": ["Claim"], "properties": {"id": "claim-oem-torque", "subject": "LINE3-COMP", "predicate": "REQUIRES", "object": "torque 52 Nm", "doc_id": "doc-oem-bulletin-7", "verification_state": "source_asserted"}}
+  ],
+  "edges": [
+    {"id": "e-sop-supports", "type": "SUPPORTS", "from": "chunk-sop-torque", "to": "claim-sop-torque", "properties": {}},
+    {"id": "e-oem-supports", "type": "SUPPORTS", "from": "chunk-oem-torque", "to": "claim-oem-torque", "properties": {}},
+    {"id": "e-sop-about", "type": "ABOUT", "from": "claim-sop-torque", "to": "machine-l3-comp", "properties": {}},
+    {"id": "e-oem-about", "type": "ABOUT", "from": "claim-oem-torque", "to": "machine-l3-comp", "properties": {}},
+    {"id": "e-contra-1", "type": "CONTRADICTS", "from": "claim-sop-torque", "to": "claim-oem-torque", "properties": {"status": "unresolved"}},
+    {"id": "e-contra-2", "type": "CONTRADICTS", "from": "claim-oem-torque", "to": "claim-sop-torque", "properties": {"status": "unresolved"}}
+  ]
+}

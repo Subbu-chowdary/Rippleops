@@ -29,12 +29,15 @@ export type Schema = {
 
 export type TraceStep = { name: string; ms: number; detail?: string };
 
+export type ConflictClaim = { id?: string; properties?: Record<string, unknown> };
+
 export type ConflictRef = {
   conflict_id: string;
   subject?: string;
   predicate?: string;
   status?: string;
   values?: unknown[];
+  claims?: ConflictClaim[];
 };
 
 export type Citation = { id: string; text: string; page?: number; doc_id?: string; language?: string };
@@ -75,14 +78,7 @@ export async function getSchema(): Promise<Schema> {
   return r.json();
 }
 
-export type ClaimConflict = {
-  conflict_id: string;
-  status?: string;
-  subject?: string;
-  predicate?: string;
-  values?: unknown[];
-  claims?: unknown[];
-};
+export type ClaimConflict = ConflictRef;
 
 export async function getClaimConflicts(subject?: string): Promise<{
   org_id?: string;

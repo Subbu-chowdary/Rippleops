@@ -3,6 +3,7 @@ package agent
 import (
 	"fmt"
 	"strings"
+	"unicode"
 )
 
 // speakFromEvidence builds SpokenText from retrieval evidence (no canned demo lines).
@@ -130,20 +131,20 @@ func localized(lang, kind string, args map[string]string) string {
 			if args["machine"] != "" {
 				lead = args["machine"] + " gurinchi: "
 			}
-			return lead + base + cite + "." + extra
+			return lead + endSentence(base) + cite + extra
 		}
 		if hi {
 			lead := "Plant evidence: "
 			if args["machine"] != "" {
 				lead = args["machine"] + " ke baare mein: "
 			}
-			return lead + base + cite + "." + extra
+			return lead + endSentence(base) + cite + extra
 		}
 		lead := "From the plant graph: "
 		if args["machine"] != "" {
 			lead = "On " + args["machine"] + ": "
 		}
-		return lead + base + cite + "." + extra
+		return lead + endSentence(base) + cite + extra
 	case "conflict_warning":
 		if te {
 			return "Gamanika: ee machine gurinchi sources lo vyatyasam undi. Order create cheyyadaniki mundu conflict resolve cheyali."
@@ -267,12 +268,35 @@ func firstNonEmpty(ss ...string) string {
 	return ""
 }
 
+// truncate shortens s to at most n characters. It cuts at a sentence end when one falls in the
+// second half of the limit, otherwise at a word boundary, and never splits a multi-byte character.
 func truncate(s string, n int) string {
 	s = strings.TrimSpace(s)
-	if len(s) <= n {
+	r := []rune(s)
+	if len(r) <= n {
 		return s
 	}
-	return s[:n] + "…"
+	cut := r[:n]
+	for i := len(cut) - 1; i >= n/2; i-- {
+		if cut[i] == '.' || cut[i] == '!' || cut[i] == '?' {
+			return string(cut[:i+1])
+		}
+	}
+	for i := len(cut) - 1; i > 0; i-- {
+		if unicode.IsSpace(cut[i]) {
+			return strings.TrimRight(string(cut[:i]), " ,;:") + "…"
+		}
+	}
+	return string(cut) + "…"
+}
+
+// endSentence closes a snippet with exactly one full stop (none after an ellipsis or other terminal punctuation).
+func endSentence(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" || strings.HasSuffix(s, ".") || strings.HasSuffix(s, "!") || strings.HasSuffix(s, "?") || strings.HasSuffix(s, "…") {
+		return s
+	}
+	return s + "."
 }
 
 func asAnySlice(v any) []any {
