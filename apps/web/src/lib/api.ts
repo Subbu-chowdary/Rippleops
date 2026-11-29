@@ -383,3 +383,23 @@ export async function getStoreStats(): Promise<StoreStats> {
   if (!r.ok) throw new Error(await r.text());
   return r.json();
 }
+
+export type ProposalRow = {
+  id: string;
+  machine_code: string;
+  assignee: string;
+  due?: string;
+  description?: string;
+  confirmed: boolean;
+  status?: string;
+  external_id?: string;
+  last_error?: string;
+  created_at?: string;
+};
+
+/** This organisation's work-order proposals and their outcomes, newest first. */
+export async function listProposals(): Promise<{ proposals: ProposalRow[] }> {
+  const r = await fetch(`${API}/api/actions/proposals`, { headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}

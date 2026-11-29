@@ -1,30 +1,34 @@
+import { CheckCircle2, Circle, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { runWorkers } from "../lib/api";
+import { adminCreateJob, runWorkers } from "../lib/api";
 import { PageHeader } from "../components/PageHeader";
-import { Inspector } from "../components/Inspector";
 import { ErrorNotice } from "../components/ErrorNotice";
+import { Button, Card, StatusChip } from "../components/ui";
 
-const STAGES = ["parse", "chunk", "embed", "extract", "graph write"] as const;
-
+const STAGES = ["Parse", "Chunk", "Embed", "Extract", "Write to graph"] as const;
 type RunState = "idle" | "running" | "ok" | "error";
 
+/** The one place that runs ingest: files and connector content go in, graph and index come out. */
 export function Workflows() {
   const [status, setStatus] = useState<RunState>("idle");
   const [result, setResult] = useState<Record<string, unknown> | null>(null);
+  const [jobId, setJobId] = useState<string | undefined>();
   const [error, setError] = useState<string | null>(null);
-  const [inspectorOpen, setInspectorOpen] = useState(false);
-  const [tab, setTab] = useState("runs");
 
   async function run() {
     setStatus("running");
     setError(null);
     setResult(null);
-    setInspectorOpen(true);
-    setTab("runs");
     try {
-      const out = await runWorkers();
-      setResult(out as Record<string, unknown>);
+      let id: string | undefined;
+      try {
+        id = ((await adminCreateJob()) as { job?: { id?: string }; id?: string }).job?.id;
+      } catch {
+        /* a job record is optional for a local run */
+      }
+      setJobId(id);
+      setResult((await runWorkers(id)) as Record<string, unknown>);
       setStatus("ok");
     } catch (e) {
       setError(String(e));
@@ -32,109 +36,56 @@ export function Workflows() {
     }
   }
 
+  const tone = { idle: "neutral", running: "info", ok: "ok", error: "danger" } as const;
+  const label = { idle: "Not run yet", running: "Running", ok: "Finished", error: "Failed" } as const;
+
   return (
-    <div>
+    <div className="space-y-5">
       <PageHeader
-        title="Workflows"
-        description="Ingest pipeline: parse → chunk → embed → extract → graph write."
+        title="Ingest runs"
+        description="Parse, chunk, embed and write your documents into the graph. Sources sync on their own page; this runs the pipeline over everything staged."
         actions={
-          <button
-            type="button"
-            disabled={status === "running"}
-            onClick={run}
-            className="pressable rounded-xl bg-blue px-4 py-2.5 text-sm font-semibold text-on-accent shadow-[0_10px_28px_rgba(23,54,239,0.35)] disabled:opacity-40"
-          >
+          <Button variant="primary" disabled={status === "running"} onClick={() => void run()}>
             {status === "running" ? "Running…" : "Run ingest"}
-          </button>
+          </Button>
         }
       />
-
-      <div className="flex flex-col gap-4 lg:flex-row">
-        <section className="rounded-xl border border-line bg-surface min-w-0 flex-1 p-5">
-          <p className="text-xs text-subtle mb-4 uppercase tracking-[0.16em]">Pipeline stages</p>
-          <ol className="relative space-y-0 border-l border-fg/10 pl-5">
-            {STAGES.map((stage, i) => {
-              const done = status === "ok";
-              const current = status === "running";
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-base font-semibold text-fg">Pipeline</h2>
+            <StatusChip tone={tone[status]} dot>
+              {label[status]}
+            </StatusChip>
+          </div>
+          <ol className="space-y-3">
+            {STAGES.map((stage) => {
+              const Icon = status === "ok" ? CheckCircle2 : status === "running" ? Loader2 : Circle;
               return (
-                <li key={stage} className="relative pb-6 last:pb-0">
-                  <span
-                    className={`absolute -left-[1.4rem] top-1 h-3 w-3 rounded-full border-2 ${
-                      done
-                        ? "border-ok bg-ok"
-                        : current
-                          ? "border-blue bg-blue animate-pulse"
-                          : "border-fg/30 bg-canvas"
-                    }`}
-                  />
-                  <p className="font-display text-base font-semibold text-fg capitalize">{stage}</p>
-                  <p className="mt-0.5 text-xs text-subtle">
-                    {done ? "Complete" : current ? "In progress" : "Pending"}
-                  </p>
+                <li key={stage} className="flex items-center gap-3 text-sm">
+                  <Icon aria-hidden size={18} className={status === "ok" ? "text-ok" : status === "running" ? "animate-spin text-blue-soft" : "text-subtle"} />
+                  <span className="text-fg">{stage}</span>
                 </li>
               );
             })}
           </ol>
-
-          <div className="mt-4 flex flex-wrap gap-2">
-            <StatusChip status={status} />
-            <Link to="/app/knowledge/docs" className="pressable rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-semibold">
-              Stage docs first →
-            </Link>
-            <Link to="/app/ask" className="pressable rounded-md px-3 py-1.5 text-xs font-semibold text-subtle hover:text-fg">
-              Then Ask →
-            </Link>
-          </div>
-          {error && <ErrorNotice error={error} />}
-        </section>
-
-        <Inspector
-          open={inspectorOpen}
-          title="Ingest run"
-          subtitle={status === "idle" ? "No run yet" : `status=${status}`}
-          chips={[status]}
-          activeTab={tab}
-          onTabChange={setTab}
-          onClose={() => setInspectorOpen(false)}
-          tabs={[
-            {
-              id: "runs",
-              label: "Runs",
-              content: (
-                <div className="space-y-2 text-xs">
-                  <p>Latest worker invocation against the corpus → graph batch upsert.</p>
-                  {result ? (
-                    <pre className="max-h-64 overflow-auto rounded-md bg-sunken p-2 font-mono text-xs text-fg">
-                      {JSON.stringify(result, null, 2)}
-                    </pre>
-                  ) : (
-                    <p className="text-subtle">Run ingest to populate this panel.</p>
-                  )}
-                </div>
-              ),
-            },
-            {
-              id: "raw",
-              label: "Raw",
-              content: (
-                <pre className="max-h-72 overflow-auto font-mono text-xs text-subtle">
-                  {JSON.stringify({ status, stages: STAGES, result, error }, null, 2)}
-                </pre>
-              ),
-            },
-          ]}
-        />
+          <p className="mt-4 text-sm text-muted">
+            Stage files from <Link to="/app/knowledge/docs" className="font-semibold text-blue-soft underline underline-offset-2">Documents</Link> or{" "}
+            <Link to="/app/knowledge/connectors" className="font-semibold text-blue-soft underline underline-offset-2">Sources</Link>, then ask in{" "}
+            <Link to="/app/ask" className="font-semibold text-blue-soft underline underline-offset-2">Ask</Link>.
+          </p>
+        </Card>
+        <Card>
+          <h2 className="mb-3 text-base font-semibold text-fg">Latest run</h2>
+          {error && <ErrorNotice error={error} onRetry={() => void run()} />}
+          {jobId && <p className="mb-2 font-mono text-xs text-subtle">job {jobId}</p>}
+          {result ? (
+            <pre className="max-h-80 overflow-auto rounded-md bg-sunken p-3 font-mono text-xs text-fg">{JSON.stringify(result, null, 2)}</pre>
+          ) : (
+            !error && <p className="text-sm text-muted">Nothing yet. Run ingest to see what it did.</p>
+          )}
+        </Card>
       </div>
     </div>
   );
-}
-
-function StatusChip({ status }: { status: RunState }) {
-  const map: Record<RunState, string> = {
-    idle: "bg-fg/10 text-muted",
-    running: "bg-blue/30 text-blue-soft",
-    ok: "bg-ok/20 text-ok",
-    error: "bg-danger/20 text-danger",
-  };
-  return <span className={`rounded-md px-2.5 py-1 text-xs font-semibold uppercase ${map[status]}`}>{status}</span>;
 }
