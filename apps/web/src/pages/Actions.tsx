@@ -83,7 +83,6 @@ export function Actions() {
   return (
     <div className="space-y-5">
       <PageHeader
-        crumbs={[{ label: "Console", to: "/app" }, { label: "Actions" }]}
         title="Actions"
         description="Inventory reads are free. Work orders require propose → explicit confirm with proposal_id."
         actions={

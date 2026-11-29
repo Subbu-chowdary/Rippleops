@@ -234,7 +234,7 @@ export function VoiceConsole() {
           : "Mic unavailable, type instead";
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-5 pb-4">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6 md:px-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-semibold tracking-tight text-fg">Ask</h1>
@@ -378,7 +378,7 @@ export function VoiceConsole() {
 
       <form
         onSubmit={onSubmit}
-        className="sticky bottom-[4.75rem] z-10 rounded-xl border border-line bg-surface p-2 shadow-xl md:bottom-4"
+        className="sticky bottom-[4.75rem] z-10 rounded-xl border border-line bg-surface p-2 shadow-xl sm:bottom-4"
       >
         <label htmlFor="ask-input" className="sr-only">
           Ask a question

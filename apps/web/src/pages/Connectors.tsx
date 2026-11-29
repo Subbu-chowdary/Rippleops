@@ -229,11 +229,6 @@ export function Connectors() {
   return (
     <div className="space-y-5">
       <PageHeader
-        crumbs={[
-          { label: "Console", to: "/app" },
-          { label: "Knowledge", to: "/app/knowledge/graph" },
-          { label: "Connectors" },
-        ]}
         title="Connectors"
         description="Catalog → setup → test → sync into your org graph. Indexing pulls knowledge; MCP tools stay live."
         actions={

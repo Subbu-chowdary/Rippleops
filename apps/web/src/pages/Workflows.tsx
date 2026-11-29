@@ -35,11 +35,6 @@ export function Workflows() {
   return (
     <div>
       <PageHeader
-        crumbs={[
-          { label: "Console", to: "/app" },
-          { label: "Knowledge", to: "/app/knowledge/graph" },
-          { label: "Workflows" },
-        ]}
         title="Workflows"
         description="Ingest pipeline: parse → chunk → embed → extract → graph write."
         actions={

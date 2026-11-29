@@ -56,11 +56,6 @@ export function Conflicts() {
   return (
     <div>
       <PageHeader
-        crumbs={[
-          { label: "Console", to: "/app" },
-          { label: "Knowledge", to: "/app/knowledge/graph" },
-          { label: "Conflicts" },
-        ]}
         title="Claim conflicts"
         description="Sources that disagree stay visible until an operator resolves them. Nothing is merged silently, and unresolved conflicts block work-order confirmation."
       />

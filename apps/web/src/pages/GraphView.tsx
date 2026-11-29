@@ -71,11 +71,6 @@ export function GraphView() {
   return (
     <div>
       <PageHeader
-        crumbs={[
-          { label: "Console", to: "/app" },
-          { label: "Knowledge", to: "/app/knowledge/graph" },
-          { label: "Graph" },
-        ]}
         title="Graph explore"
         description="Search-driven subgraph. Select a node for the inspector — context dims, not disappears."
       />

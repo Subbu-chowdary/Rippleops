@@ -19,11 +19,6 @@ export function SemanticsView() {
   return (
     <div>
       <PageHeader
-        crumbs={[
-          { label: "Console", to: "/app" },
-          { label: "Knowledge", to: "/app/knowledge/graph" },
-          { label: "Semantics" },
-        ]}
         title="Semantics"
         description="Live schema for your org. Counts stay at zero until you ingest knowledge."
       />

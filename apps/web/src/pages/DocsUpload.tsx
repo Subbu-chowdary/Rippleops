@@ -39,11 +39,6 @@ export function DocsUpload() {
   return (
     <div className="space-y-5">
       <PageHeader
-        crumbs={[
-          { label: "Console", to: "/app" },
-          { label: "Knowledge", to: "/app/knowledge/graph" },
-          { label: "Docs" },
-        ]}
         title="Docs"
         description="Trigger the ingest pipeline to embed and write your corpus into the graph."
         actions={

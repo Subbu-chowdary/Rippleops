@@ -42,7 +42,6 @@ export function Overview() {
   return (
     <div>
       <PageHeader
-        crumbs={[{ label: "Console" }, { label: "Overview" }]}
         title={empty ? "Set up your workspace" : "What should we do next?"}
         description={
           empty
