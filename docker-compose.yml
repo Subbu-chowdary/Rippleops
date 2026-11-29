@@ -48,7 +48,7 @@ services:
       dockerfile: services/graph/Dockerfile
     environment:
       RIPPLEOPS_LOG_FORMAT: json
-      RIPPLEOPS_GRAPH_BACKEND: ${RIPPLEOPS_GRAPH_BACKEND:-relate}
+      RIPPLEOPS_GRAPH_BACKEND: relate
       RIPPLEOPS_RELATE_REQUIRED: "1"
       RIPPLEOPS_STORE_PATH: /data/rippleops-store
       RIPPLEOPS_SERVICE_TOKEN: ${RIPPLEOPS_SERVICE_TOKEN:-rippleops-svc-dev}
