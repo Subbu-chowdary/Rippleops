@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import type { Turn } from "./api";
+import {
+  canConfirm,
+  conflictIds,
+  intentLabel,
+  isConfirmUtterance,
+  latencySegments,
+  localeLabel,
+  parsePathNode,
+  pendingAction,
+  sourceLanguages,
+  stripInlineCite,
+  turnCompletedAction,
+  turnTotalMs,
+} from "./askModel";
+
+const base: Turn = { spoken_text: "", latency_ms: 100, intent: "search_knowledge" };
+
+describe("latencySegments", () => {
+  it("always sums to the reported total (within the other bucket)", () => {
+    const t = { latency_ms: 108, intent_ms: 4, retrieve_ms: 37, speak_ms: 2 };
+    expect(turnTotalMs(t)).toBe(108);
+    expect(latencySegments(t).find((s) => s.key === "other")?.ms).toBe(65);
+  });
+
+  it("never shows a negative bucket when measured parts exceed the total", () => {
+    const t = { latency_ms: 10, intent_ms: 8, retrieve_ms: 9, speak_ms: 3 };
+    expect(latencySegments(t).every((s) => s.ms > 0)).toBe(true);
+    expect(turnTotalMs(t)).toBe(20);
+  });
+
+  it("omits stages that were not measured", () => {
+    expect(latencySegments({ latency_ms: 5 }).map((s) => s.key)).toEqual(["other"]);
+  });
+});
+
+describe("stripInlineCite", () => {
+  it("removes the bracketed doc cite but keeps the sentence", () => {
+    expect(stripInlineCite("Resolved by replacing the seal [doc-sop-comp p.4]. Owner Suresh.")).toBe(
+      "Resolved by replacing the seal. Owner Suresh.",
+    );
+  });
+  it("leaves other brackets alone", () => {
+    expect(stripInlineCite("Torque is [45 Nm] per SOP.")).toBe("Torque is [45 Nm] per SOP.");
+  });
+});
+
+describe("pending action and conflict gating", () => {
+  const proposal = { id: "prop-1", machine_code: "LINE3-COMP", assignee: "Ravi", due: "today" };
+
+  it("exposes a proposal that still needs confirmation", () => {
+    const a = pendingAction({ ...base, intent: "propose_work_order", needs_confirm: true, action: { proposal, read_back: "Create it?" } });
+    expect(a?.proposal.id).toBe("prop-1");
+    expect(canConfirm(a)).toBe(true);
+  });
+
+  it("blocks confirm while any conflict is unresolved and names them", () => {
+    const conflicts = [{ conflict_id: "cf-1" }, { conflict_id: "cf-2" }];
+    const a = pendingAction({ ...base, intent: "confirm_action", needs_confirm: true, blocked: true, conflicts, action: { proposal } });
+    expect(canConfirm(a)).toBe(false);
+    expect(conflictIds(a!.conflicts)).toEqual(["cf-1", "cf-2"]);
+  });
+
+  it("returns null when nothing is pending", () => {
+    expect(pendingAction({ ...base, needs_confirm: false, action: { proposal } })).toBeNull();
+    expect(pendingAction({ ...base, needs_confirm: true })).toBeNull();
+    expect(canConfirm(null)).toBe(false);
+  });
+
+  it("only counts an unblocked confirm as completed", () => {
+    expect(turnCompletedAction({ ...base, intent: "confirm_action", needs_confirm: false })).toBe(true);
+    expect(turnCompletedAction({ ...base, intent: "confirm_action", needs_confirm: true, blocked: true })).toBe(false);
+    expect(turnCompletedAction({ ...base, intent: "propose_work_order" })).toBe(false);
+  });
+});
+
+describe("labels and parsing", () => {
+  it("names locales and falls back to the raw code", () => {
+    expect(localeLabel("te-IN")).toBe("Telugu");
+    expect(localeLabel("xx-YY")).toBe("xx-YY");
+  });
+  it("humanizes intents", () => {
+    expect(intentLabel("propose_work_order")).toBe("Work order proposal");
+    expect(intentLabel("some_new_intent")).toBe("some new intent");
+  });
+  it("splits Kind:id graph path entries", () => {
+    expect(parsePathNode("Machine:LINE3-COMP")).toEqual({ kind: "Machine", id: "LINE3-COMP" });
+    expect(parsePathNode("bare")).toEqual({ kind: "", id: "bare" });
+  });
+  it("collects distinct source languages", () => {
+    const t: Turn = { ...base, citations: [{ id: "a", text: "", language: "en" }, { id: "b", text: "", language: "en" }, { id: "c", text: "" }] };
+    expect(sourceLanguages(t)).toEqual(["en"]);
+  });
+});
+
+describe("isConfirmUtterance", () => {
+  it("accepts plain agreement in English, Hindi and Telugu", () => {
+    for (const t of ["yes", "Yes.", "haan", "Haan!", "confirm", "okay", "avunu"]) expect(isConfirmUtterance(t)).toBe(true);
+  });
+  it("never treats a different request as agreement", () => {
+    for (const t of ["yes but check seal stock", "seal stock unda?", "haan wait", "create a work order", ""]) {
+      expect(isConfirmUtterance(t)).toBe(false);
+    }
+  });
+});

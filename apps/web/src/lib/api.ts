@@ -27,6 +27,26 @@ export type Schema = {
   node_counts?: Record<string, number>;
 };
 
+export type TraceStep = { name: string; ms: number; detail?: string };
+
+export type ConflictRef = {
+  conflict_id: string;
+  subject?: string;
+  predicate?: string;
+  status?: string;
+  values?: unknown[];
+};
+
+export type Citation = { id: string; text: string; page?: number; doc_id?: string; language?: string };
+
+export type Proposal = {
+  id: string;
+  machine_code?: string;
+  assignee?: string;
+  due?: string;
+  description?: string;
+};
+
 export type Turn = {
   spoken_text: string;
   latency_ms: number;
@@ -36,12 +56,17 @@ export type Turn = {
   cache_hit?: boolean;
   intent: string;
   intent_source?: string;
+  language?: string;
+  trace_id?: string;
   interrupted?: boolean;
   needs_confirm?: boolean;
+  blocked?: boolean;
+  conflicts?: ConflictRef[];
+  trace?: TraceStep[];
   graph_path?: string[];
-  citations?: { id: string; text: string; page?: number; doc_id?: string }[];
-  action?: unknown;
-  evidence?: { chunks?: { id: string; text: string; page?: number; doc_id?: string }[]; cache_hit?: boolean; ranker?: string };
+  citations?: Citation[];
+  action?: { proposal?: Proposal; read_back?: string; id?: string; conflict_warning?: boolean } & Record<string, unknown>;
+  evidence?: { chunks?: Citation[]; cache_hit?: boolean; ranker?: string };
 };
 
 export async function getSchema(): Promise<Schema> {

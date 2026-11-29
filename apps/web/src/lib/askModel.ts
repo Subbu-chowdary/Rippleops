@@ -1,0 +1,147 @@
+import type { Citation, ConflictRef, Proposal, Turn } from "./api";
+import type { FreeVoiceLang } from "../freeVoice";
+
+export const LOCALES: { code: FreeVoiceLang; label: string }[] = [
+  { code: "en-IN", label: "English (India)" },
+  { code: "hi-IN", label: "Hindi" },
+  { code: "te-IN", label: "Telugu" },
+  { code: "en-US", label: "English (US)" },
+];
+
+export function localeLabel(code?: string): string {
+  if (!code) return "Unknown";
+  return LOCALES.find((l) => l.code.toLowerCase() === code.toLowerCase())?.label ?? code;
+}
+
+const INTENT_LABELS: Record<string, string> = {
+  search_knowledge: "Knowledge search",
+  check_inventory: "Stock check",
+  propose_work_order: "Work order proposal",
+  confirm_action: "Confirmation",
+  capture_fix: "Fix captured",
+};
+
+export function intentLabel(intent: string): string {
+  return INTENT_LABELS[intent] ?? intent.replace(/_/g, " ");
+}
+
+/** Spoken answers end with "[doc p.N]"; the console shows numbered source markers instead. */
+export function stripInlineCite(text: string): string {
+  return text.replace(/\s*\[[\w.\-]+ p\.[\w?]+\]\.?/g, ".").replace(/\.\./g, ".").trim();
+}
+
+export type LatencySegment = { key: string; label: string; ms: number };
+
+/** Intent, retrieve and speak are measured; anything left over (network, tool calls) is "other". Segments always sum to the total. */
+export function latencySegments(turn: Pick<Turn, "latency_ms" | "intent_ms" | "retrieve_ms" | "speak_ms">): LatencySegment[] {
+  const intent = Math.max(0, turn.intent_ms ?? 0);
+  const retrieve = Math.max(0, turn.retrieve_ms ?? 0);
+  const speak = Math.max(0, turn.speak_ms ?? 0);
+  const measured = intent + retrieve + speak;
+  const total = Math.max(turn.latency_ms, measured);
+  const segs: LatencySegment[] = [
+    { key: "intent", label: "Understand", ms: intent },
+    { key: "retrieve", label: "Retrieve", ms: retrieve },
+    { key: "speak", label: "Compose", ms: speak },
+    { key: "other", label: "Other", ms: total - measured },
+  ];
+  return segs.filter((s) => s.ms > 0);
+}
+
+export function turnTotalMs(turn: Pick<Turn, "latency_ms" | "intent_ms" | "retrieve_ms" | "speak_ms">): number {
+  return latencySegments(turn).reduce((n, s) => n + s.ms, 0);
+}
+
+export type PendingAction = {
+  proposal: Proposal;
+  readBack: string;
+  conflicts: ConflictRef[];
+};
+
+/** The proposal still awaiting confirmation after this turn, if any. */
+export function pendingAction(turn: Turn): PendingAction | null {
+  if (!turn.needs_confirm) return null;
+  const proposal = turn.action?.proposal;
+  if (!proposal?.id) return null;
+  return {
+    proposal,
+    readBack: turn.action?.read_back ?? "",
+    conflicts: turn.conflicts ?? [],
+  };
+}
+
+/** A turn that finished the work: confirmed and not blocked. */
+export function turnCompletedAction(turn: Turn): boolean {
+  return turn.intent === "confirm_action" && !turn.needs_confirm && !turn.blocked;
+}
+
+export function conflictIds(conflicts: ConflictRef[]): string[] {
+  return conflicts.map((c) => c.conflict_id).filter(Boolean);
+}
+
+/** Confirm is only allowed while no unresolved conflict touches the subject. */
+export function canConfirm(action: PendingAction | null): boolean {
+  return !!action && action.conflicts.length === 0;
+}
+
+export function sourceLanguages(turn: Turn): string[] {
+  const chunks: Citation[] = turn.citations ?? turn.evidence?.chunks ?? [];
+  return [...new Set(chunks.map((c) => c.language).filter((l): l is string => !!l))];
+}
+
+/** "Kind:id" paths from the graph service, split for display. */
+export function parsePathNode(entry: string): { kind: string; id: string } {
+  const i = entry.indexOf(":");
+  return i < 0 ? { kind: "", id: entry } : { kind: entry.slice(0, i), id: entry.slice(i + 1) };
+}
+
+/** Spoken or typed agreement. Anything else must never confirm a pending write. */
+export function isConfirmUtterance(text: string): boolean {
+  return /^(haan|haa|han|yes|yeah|yep|confirm|ok|okay|avunu|sare)\b[\s.!]*$/i.test(text.trim());
+}
+
+export type ThreadItem = {
+  id: string;
+  query: string;
+  lang: string;
+  at: number;
+  turn?: Turn;
+  error?: string;
+};
+
+const THREAD_KEY = "rippleops.ask.thread";
+
+export function loadThread(): { items: ThreadItem[]; proposalId: string } {
+  try {
+    const raw = sessionStorage.getItem(THREAD_KEY);
+    if (!raw) return { items: [], proposalId: "" };
+    const d = JSON.parse(raw) as { items?: ThreadItem[]; proposalId?: string };
+    return { items: Array.isArray(d.items) ? d.items : [], proposalId: d.proposalId ?? "" };
+  } catch {
+    return { items: [], proposalId: "" };
+  }
+}
+
+export function saveThread(items: ThreadItem[], proposalId: string) {
+  try {
+    sessionStorage.setItem(THREAD_KEY, JSON.stringify({ items: items.slice(-40), proposalId }));
+  } catch {
+    /* storage unavailable: the thread then lasts for this page view only */
+  }
+}
+
+export function clearThread() {
+  try {
+    sessionStorage.removeItem(THREAD_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+export const SAMPLE_PROMPTS: { text: string; lang: FreeVoiceLang; hint: string }[] = [
+  { text: "Line 3 compressor pressure drop. What did we do last time?", lang: "en-IN", hint: "English" },
+  { text: "Line 3 compressor lo pressure drop vastundi, last time em chesaru?", lang: "te-IN", hint: "Telugu + English" },
+  { text: "Line 3 compressor mein pressure drop, pichli baar kya kiya tha?", lang: "hi-IN", hint: "Hindi + English" },
+  { text: "Seal stock unda?", lang: "te-IN", hint: "Check stock" },
+  { text: "Create a work order for Ravi to replace the seal", lang: "en-IN", hint: "Takes action after you confirm" },
+];
