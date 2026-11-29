@@ -64,24 +64,24 @@ export function AppShell() {
   }, [loc.pathname]);
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
-    `pressable curve-sm block px-3 py-2 text-[13px] font-medium transition ${
+    `pressable rounded-md block px-3 py-2 text-sm font-medium transition ${
       isActive
         ? "bg-blue text-on-accent shadow-[0_8px_22px_rgba(23,54,239,0.35)]"
         : "text-muted hover:bg-fg/[0.06] hover:text-fg"
     }`;
 
   const Sidebar = (
-    <aside className="flex h-full w-[240px] flex-col overflow-y-auto border-r border-fg/[0.06] bg-sunken/80 px-3 py-4 backdrop-blur-[28px] backdrop-saturate-150">
-      <NavLink to="/app/ask" className="mb-6 px-2 font-display text-[17px] font-semibold tracking-tight text-fg">
+    <aside className="flex h-full w-[240px] flex-col overflow-y-auto border-r border-fg/[0.06] bg-sunken/80 px-3 py-4">
+      <NavLink to="/app/ask" className="mb-6 px-2 font-display text-lg font-semibold tracking-tight text-fg">
         RippleOps
       </NavLink>
 
-      <p className="caption mb-2 px-2 uppercase tracking-[0.16em]">Operate</p>
+      <p className="text-xs text-subtle mb-2 px-2 uppercase tracking-[0.16em]">Operate</p>
       <nav className="grid gap-1">
         {PRIMARY.map((item) => (
           <NavLink key={item.to} to={item.to} end={item.to === "/app"} className={linkClass}>
             <span className="block">{item.label}</span>
-            {item.hint && <span className="mt-0.5 block text-[11px] font-normal opacity-60">{item.hint}</span>}
+            {item.hint && <span className="mt-0.5 block text-xs font-normal opacity-60">{item.hint}</span>}
           </NavLink>
         ))}
       </nav>
@@ -91,17 +91,17 @@ export function AppShell() {
           type="button"
           onClick={() => setKnowledgeOpen((v) => !v)}
           aria-expanded={knowledgeOpen}
-          className="caption flex w-full items-center justify-between px-2 py-1 uppercase tracking-[0.16em] text-subtle hover:text-muted"
+          className="text-xs text-subtle flex w-full items-center justify-between px-2 py-1 uppercase tracking-[0.16em] text-subtle hover:text-muted"
         >
           {KNOWLEDGE.label}
-          <span className="text-[10px]">{knowledgeOpen ? "▾" : "▸"}</span>
+          <span className="text-xs">{knowledgeOpen ? "▾" : "▸"}</span>
         </button>
         {knowledgeOpen && (
           <nav className="mt-1 grid gap-1">
             {KNOWLEDGE.items.map((item) => (
               <NavLink key={item.to} to={item.to} className={linkClass}>
                 <span className="block">{item.label}</span>
-                {item.hint && <span className="mt-0.5 block text-[11px] font-normal opacity-60">{item.hint}</span>}
+                {item.hint && <span className="mt-0.5 block text-xs font-normal opacity-60">{item.hint}</span>}
               </NavLink>
             ))}
           </nav>
@@ -112,8 +112,8 @@ export function AppShell() {
         <details className="relative rounded-xl border border-line bg-fg/[0.03]">
           <summary className="touch flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2">
             <span className="min-w-0">
-              <span className="block truncate text-[13px] font-semibold text-fg">{user?.name ?? "Account"}</span>
-              <span className="block truncate text-[11px] text-subtle">
+              <span className="block truncate text-sm font-semibold text-fg">{user?.name ?? "Account"}</span>
+              <span className="block truncate text-xs text-subtle">
                 {org?.name ?? "—"} · {user?.role ?? "—"}
               </span>
             </span>
@@ -124,20 +124,20 @@ export function AppShell() {
           <div className="absolute inset-x-0 bottom-full z-20 mb-2 space-y-3 rounded-xl border border-line bg-surface p-3 shadow-xl">
             <ThemeControls />
             {isAdmin && (
-              <NavLink to="/admin" className="pressable touch block rounded-lg px-2 py-2 text-[13px] font-semibold text-muted hover:bg-fg/[0.06] hover:text-fg">
+              <NavLink to="/admin" className="pressable touch block rounded-md px-2 py-2 text-sm font-semibold text-muted hover:bg-fg/[0.06] hover:text-fg">
                 Admin
               </NavLink>
             )}
             <button
               type="button"
               onClick={logout}
-              className="pressable touch w-full rounded-lg border border-line px-3 py-2 text-left text-[13px] font-semibold text-muted hover:bg-fg/[0.06] hover:text-fg"
+              className="pressable touch w-full rounded-md border border-line px-3 py-2 text-left text-sm font-semibold text-muted hover:bg-fg/[0.06] hover:text-fg"
             >
               Sign out
             </button>
           </div>
         </details>
-        <p className="px-1 font-mono text-[11px] text-subtle">
+        <p className="px-1 font-mono text-xs text-subtle">
           gateway {gw} · {backend} · {chunks} chunks
         </p>
       </div>
@@ -146,13 +146,13 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen bg-canvas text-fg">
-      <div className="sticky top-0 z-40 flex items-center justify-between border-b border-fg/[0.06] bg-canvas/80 px-4 py-3 backdrop-blur-xl md:hidden">
-        <NavLink to="/app/ask" className="font-display text-[16px] font-semibold text-fg">
+      <div className="sticky top-0 z-40 flex items-center justify-between border-b border-fg/[0.06] bg-canvas/80 px-4 py-3 md:hidden">
+        <NavLink to="/app/ask" className="font-display text-base font-semibold text-fg">
           RippleOps
         </NavLink>
         <button
           type="button"
-          className="pressable curve-sm material px-3 py-1.5 text-[13px] font-semibold"
+          className="pressable rounded-md border border-line bg-surface px-3 py-1.5 text-sm font-semibold"
           onClick={() => setMobileOpen((v) => !v)}
           aria-expanded={mobileOpen}
         >
@@ -177,7 +177,7 @@ export function AppShell() {
         </main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 gap-1 border-t border-fg/[0.08] bg-canvas/90 px-2 py-2 backdrop-blur-xl md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 gap-1 border-t border-fg/[0.08] bg-canvas/90 px-2 py-2 md:hidden">
         {[
           { to: "/app/ask", label: "Ask", end: false },
           { to: "/app/actions", label: "Activity", end: false },
@@ -189,7 +189,7 @@ export function AppShell() {
             to={t.to}
             end={t.end}
             className={({ isActive }) =>
-              `curve-sm py-2 text-center text-[11px] font-semibold ${isActive ? "bg-blue text-on-accent" : "text-subtle"}`
+              `rounded-md py-2 text-center text-xs font-semibold ${isActive ? "bg-blue text-on-accent" : "text-subtle"}`
             }
           >
             {t.label}

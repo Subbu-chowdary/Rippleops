@@ -99,3 +99,7 @@ go.work.sum
 # Rust
 packages/rust/**/target/
 **/*.rs.bk
+
+# Playwright
+apps/web/test-results/
+apps/web/playwright-report/

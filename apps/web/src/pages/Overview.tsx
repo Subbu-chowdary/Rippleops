@@ -52,7 +52,7 @@ export function Overview() {
         actions={
           <Link
             to={empty ? "/app/knowledge/connectors" : "/app/ask"}
-            className="pressable curve-md bg-blue px-5 py-2.5 text-[14px] font-semibold text-on-accent shadow-[0_10px_28px_rgba(23,54,239,0.4)]"
+            className="pressable rounded-xl bg-blue px-5 py-2.5 text-sm font-semibold text-on-accent shadow-[0_10px_28px_rgba(23,54,239,0.4)]"
           >
             {empty ? "Connect data" : "Ask assistant"}
           </Link>
@@ -66,7 +66,7 @@ export function Overview() {
       </section>
 
       <section className="mb-8">
-        <p className="caption mb-3 uppercase tracking-[0.18em]">{empty ? "First-run checklist" : "Guided flow"}</p>
+        <p className="text-xs text-subtle mb-3 uppercase tracking-[0.18em]">{empty ? "First-run checklist" : "Guided flow"}</p>
         <div className="grid gap-3 lg:grid-cols-3">
           {FLOW.map((item, i) => (
             <motion.div
@@ -74,14 +74,14 @@ export function Overview() {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.05 * i, duration: 0.4, ease: [0.32, 0.72, 0, 1] }}
-              className="curve-xl material-elevated flex flex-col p-5"
+              className="rounded-xl border border-line bg-surface flex flex-col p-5"
             >
-              <span className="font-mono text-[12px] text-blue-soft">{item.step}</span>
-              <h2 className="font-display mt-2 text-[18px] font-semibold text-fg">{item.title}</h2>
-              <p className="mt-2 flex-1 text-[13px] leading-relaxed text-subtle">{item.body}</p>
+              <span className="font-mono text-xs text-blue-soft">{item.step}</span>
+              <h2 className="font-display mt-2 text-lg font-semibold text-fg">{item.title}</h2>
+              <p className="mt-2 flex-1 text-sm leading-relaxed text-subtle">{item.body}</p>
               <Link
                 to={item.to}
-                className="pressable curve-sm mt-5 inline-flex w-fit bg-fg/[0.08] px-3 py-2 text-[13px] font-semibold text-fg hover:bg-fg/[0.12]"
+                className="pressable rounded-md mt-5 inline-flex w-fit bg-fg/[0.08] px-3 py-2 text-sm font-semibold text-fg hover:bg-fg/[0.12]"
               >
                 {item.cta} →
               </Link>
@@ -91,25 +91,25 @@ export function Overview() {
       </section>
 
       {empty && (
-        <section className="curve-xl material p-5 md:p-6">
+        <section className="rounded-xl border border-line bg-surface p-5 md:p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <h2 className="font-display text-[18px] font-semibold text-fg">No sources yet</h2>
-              <p className="mt-1 max-w-xl text-[13px] text-subtle">
+              <h2 className="font-display text-lg font-semibold text-fg">No sources yet</h2>
+              <p className="mt-1 max-w-xl text-sm text-subtle">
                 Connect Google Drive, Notion, GitHub, Filesystem, or a custom MCP server — then Sync into your graph.
               </p>
             </div>
             <Link
               to="/app/knowledge/connectors"
-              className="pressable curve-md bg-blue px-4 py-2.5 text-[13px] font-semibold text-on-accent"
+              className="pressable rounded-xl bg-blue px-4 py-2.5 text-sm font-semibold text-on-accent"
             >
               Open Connectors
             </Link>
           </div>
-          <ol className="mt-4 grid gap-2 text-[13px] text-muted md:grid-cols-3">
-            <li className="curve-md hairline bg-sunken px-3 py-2">1. Add a connector from the catalog</li>
-            <li className="curve-md hairline bg-sunken px-3 py-2">2. Finish setup → Test → Sync now</li>
-            <li className="curve-md hairline bg-sunken px-3 py-2">3. Ask a real question in Ask</li>
+          <ol className="mt-4 grid gap-2 text-sm text-muted md:grid-cols-3">
+            <li className="rounded-xl border border-line bg-sunken px-3 py-2">1. Add a connector from the catalog</li>
+            <li className="rounded-xl border border-line bg-sunken px-3 py-2">2. Finish setup → Test → Sync now</li>
+            <li className="rounded-xl border border-line bg-sunken px-3 py-2">3. Ask a real question in Ask</li>
           </ol>
         </section>
       )}
@@ -119,10 +119,10 @@ export function Overview() {
 
 function Stat({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
-    <div className="curve-lg material px-4 py-3.5">
-      <p className="caption uppercase tracking-wider">{label}</p>
-      <p className="mt-1 font-display text-[18px] font-semibold text-fg">{value}</p>
-      <p className="mt-0.5 text-[12px] text-subtle">{hint}</p>
+    <div className="rounded-xl border border-line bg-surface px-4 py-3.5">
+      <p className="text-xs text-subtle uppercase tracking-wider">{label}</p>
+      <p className="mt-1 font-display text-lg font-semibold text-fg">{value}</p>
+      <p className="mt-0.5 text-xs text-subtle">{hint}</p>
     </div>
   );
 }

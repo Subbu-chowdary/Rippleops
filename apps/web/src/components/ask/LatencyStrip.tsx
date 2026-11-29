@@ -13,7 +13,7 @@ export function LatencyStrip({ turn }: { turn: Turn }) {
   const total = turnTotalMs(turn);
   const ranker = turn.evidence?.ranker;
   return (
-    <div className="space-y-1.5 text-[11px] text-muted">
+    <div className="space-y-1.5 text-xs text-muted">
       <div className="flex h-1.5 overflow-hidden rounded-full bg-fg/10" aria-hidden>
         {segs.map((s) => (
           <div key={s.key} style={{ width: `${(s.ms / total) * 100}%`, background: COLORS[s.key] }} />

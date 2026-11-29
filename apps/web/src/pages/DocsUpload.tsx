@@ -51,30 +51,30 @@ export function DocsUpload() {
             type="button"
             disabled={busy}
             onClick={() => void runIngest()}
-            className="pressable curve-md bg-blue px-4 py-2.5 text-[13px] font-semibold text-on-accent disabled:opacity-40"
+            className="pressable rounded-xl bg-blue px-4 py-2.5 text-sm font-semibold text-on-accent disabled:opacity-40"
           >
             {busy ? "Running ingest…" : "Run ingest → graph"}
           </button>
         }
       />
 
-      <div className="curve-xl material p-5 space-y-3">
-        <p className="text-[14px] font-semibold text-fg">How documents reach the graph</p>
-        <ol className="list-decimal list-inside space-y-1.5 text-[13px] text-muted">
+      <div className="rounded-xl border border-line bg-surface p-5 space-y-3">
+        <p className="text-sm font-semibold text-fg">How documents reach the graph</p>
+        <ol className="list-decimal list-inside space-y-1.5 text-sm text-muted">
           <li>Place files in <code className="text-fg">data/corpus/</code> on the server (PDF, Markdown, CSV, TXT).</li>
           <li>Use a <Link to="/app/knowledge/connectors" className="text-blue-soft underline underline-offset-2">Connector</Link> to push documents from Google Drive, Jira, Slack, or GitHub.</li>
           <li>Click <strong className="text-fg">Run ingest</strong> to parse, chunk, embed, and write chunks into the graph.</li>
         </ol>
-        <div className="rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-[12px] text-warn">
+        <div className="rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-warn">
           Browser file upload is not yet wired — files dropped here would not reach the server. Use connectors or place files in <code>data/corpus/</code> directly.
         </div>
       </div>
 
       {error && <ErrorNotice error={error} onRetry={() => void runIngest()} />}
-      {note && <p className="curve-lg border border-blue/30 bg-blue/10 px-3 py-2 text-sm text-fg">{note}</p>}
+      {note && <p className="rounded-xl border border-blue/30 bg-blue/10 px-3 py-2 text-sm text-fg">{note}</p>}
 
       {lastRun && (
-        <pre className="curve-lg overflow-auto bg-sunken p-3 font-mono text-xs text-fg">
+        <pre className="rounded-xl overflow-auto bg-sunken p-3 font-mono text-xs text-fg">
           {JSON.stringify(lastRun, null, 2)}
         </pre>
       )}

@@ -9,7 +9,7 @@ const OPTIONS: { id: ThemePref; label: string }[] = [
 export function ThemeControls() {
   const { pref, setPref, large, setLarge } = useTheme();
   return (
-    <div className="space-y-3 text-[13px]">
+    <div className="space-y-3 text-sm">
       <div role="radiogroup" aria-label="Theme" className="grid grid-cols-3 gap-1 rounded-xl bg-fg/[0.06] p-1">
         {OPTIONS.map((o) => (
           <button
@@ -18,7 +18,7 @@ export function ThemeControls() {
             role="radio"
             aria-checked={pref === o.id}
             onClick={() => setPref(o.id)}
-            className={`touch rounded-lg px-2 py-1.5 font-semibold transition ${
+            className={`touch rounded-md px-2 py-1.5 font-semibold transition ${
               pref === o.id ? "bg-blue text-on-accent" : "text-muted hover:bg-fg/[0.06]"
             }`}
           >

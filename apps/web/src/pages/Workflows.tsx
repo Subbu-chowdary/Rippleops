@@ -47,7 +47,7 @@ export function Workflows() {
             type="button"
             disabled={status === "running"}
             onClick={run}
-            className="pressable curve-md bg-blue px-4 py-2.5 text-[13px] font-semibold text-on-accent shadow-[0_10px_28px_rgba(23,54,239,0.35)] disabled:opacity-40"
+            className="pressable rounded-xl bg-blue px-4 py-2.5 text-sm font-semibold text-on-accent shadow-[0_10px_28px_rgba(23,54,239,0.35)] disabled:opacity-40"
           >
             {status === "running" ? "Running…" : "Run ingest"}
           </button>
@@ -55,8 +55,8 @@ export function Workflows() {
       />
 
       <div className="flex flex-col gap-4 lg:flex-row">
-        <section className="curve-xl material-elevated min-w-0 flex-1 p-5">
-          <p className="caption mb-4 uppercase tracking-[0.16em]">Pipeline stages</p>
+        <section className="rounded-xl border border-line bg-surface min-w-0 flex-1 p-5">
+          <p className="text-xs text-subtle mb-4 uppercase tracking-[0.16em]">Pipeline stages</p>
           <ol className="relative space-y-0 border-l border-fg/10 pl-5">
             {STAGES.map((stage, i) => {
               const done = status === "ok";
@@ -72,8 +72,8 @@ export function Workflows() {
                           : "border-fg/30 bg-canvas"
                     }`}
                   />
-                  <p className="font-display text-[15px] font-semibold text-fg capitalize">{stage}</p>
-                  <p className="mt-0.5 text-[12px] text-subtle">
+                  <p className="font-display text-base font-semibold text-fg capitalize">{stage}</p>
+                  <p className="mt-0.5 text-xs text-subtle">
                     {done ? "Complete" : current ? "In progress" : "Pending"}
                   </p>
                 </li>
@@ -83,10 +83,10 @@ export function Workflows() {
 
           <div className="mt-4 flex flex-wrap gap-2">
             <StatusChip status={status} />
-            <Link to="/app/knowledge/docs" className="pressable curve-sm material px-3 py-1.5 text-[12px] font-semibold">
+            <Link to="/app/knowledge/docs" className="pressable rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-semibold">
               Stage docs first →
             </Link>
-            <Link to="/app/ask" className="pressable curve-sm px-3 py-1.5 text-[12px] font-semibold text-subtle hover:text-fg">
+            <Link to="/app/ask" className="pressable rounded-md px-3 py-1.5 text-xs font-semibold text-subtle hover:text-fg">
               Then Ask →
             </Link>
           </div>
@@ -106,10 +106,10 @@ export function Workflows() {
               id: "runs",
               label: "Runs",
               content: (
-                <div className="space-y-2 text-[12px]">
+                <div className="space-y-2 text-xs">
                   <p>Latest worker invocation against the corpus → graph batch upsert.</p>
                   {result ? (
-                    <pre className="max-h-64 overflow-auto rounded-lg bg-sunken p-2 font-mono text-[10px] text-fg">
+                    <pre className="max-h-64 overflow-auto rounded-md bg-sunken p-2 font-mono text-xs text-fg">
                       {JSON.stringify(result, null, 2)}
                     </pre>
                   ) : (
@@ -122,7 +122,7 @@ export function Workflows() {
               id: "raw",
               label: "Raw",
               content: (
-                <pre className="max-h-72 overflow-auto font-mono text-[10px] text-subtle">
+                <pre className="max-h-72 overflow-auto font-mono text-xs text-subtle">
                   {JSON.stringify({ status, stages: STAGES, result, error }, null, 2)}
                 </pre>
               ),
@@ -141,5 +141,5 @@ function StatusChip({ status }: { status: RunState }) {
     ok: "bg-ok/20 text-ok",
     error: "bg-danger/20 text-danger",
   };
-  return <span className={`curve-sm px-2.5 py-1 text-[11px] font-semibold uppercase ${map[status]}`}>{status}</span>;
+  return <span className={`rounded-md px-2.5 py-1 text-xs font-semibold uppercase ${map[status]}`}>{status}</span>;
 }
