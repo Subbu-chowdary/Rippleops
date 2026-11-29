@@ -1,40 +1,13 @@
-import { Link } from "react-router-dom";
+import type { ReactNode } from "react";
 
-export function PageHeader({
-  eyebrow,
-  title,
-  description,
-  crumbs,
-  actions,
-}: {
-  eyebrow?: string;
-  title: string;
-  description?: string;
-  crumbs?: { label: string; to?: string }[];
-  actions?: React.ReactNode;
-}) {
+/** Page title block. Navigation context lives in the shell, so there are no breadcrumbs here. */
+export function PageHeader({ eyebrow, title, description, actions }: { eyebrow?: string; title: string; description?: string; actions?: ReactNode }) {
   return (
-    <header className="mb-7 flex flex-wrap items-end justify-between gap-4">
+    <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
-        {crumbs && crumbs.length > 0 && (
-          <nav className="mb-2 flex flex-wrap items-center gap-1.5 text-xs text-subtle">
-            {crumbs.map((c, i) => (
-              <span key={`${c.label}-${i}`} className="inline-flex items-center gap-1.5">
-                {i > 0 && <span className="text-subtle">/</span>}
-                {c.to ? (
-                  <Link to={c.to} className="hover:text-muted">
-                    {c.label}
-                  </Link>
-                ) : (
-                  <span className="text-subtle">{c.label}</span>
-                )}
-              </span>
-            ))}
-          </nav>
-        )}
-        {eyebrow && <p className="text-xs text-subtle uppercase tracking-[0.18em] text-blue-soft/90">{eyebrow}</p>}
-        <h1 className="font-display title-large mt-1 text-2xl text-fg md:text-2xl">{title}</h1>
-        {description && <p className="mt-2 max-w-2xl text-sm leading-relaxed text-subtle md:text-base">{description}</p>}
+        {eyebrow && <p className="text-xs font-semibold uppercase tracking-wider text-blue-soft">{eyebrow}</p>}
+        <h1 className="text-2xl font-semibold tracking-tight text-fg">{title}</h1>
+        {description && <p className="mt-1 max-w-[68ch] text-sm text-muted md:text-base">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </header>

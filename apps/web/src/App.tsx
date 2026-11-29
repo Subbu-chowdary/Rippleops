@@ -37,14 +37,7 @@ export function App() {
           <Route path="/register" element={<Register />} />
           <Route path="/ui-kit" element={<UiKit />} />
           <Route path="/home" element={<Navigate to="/app/ask" replace />} />
-          <Route
-            path="/admin"
-            element={
-              <RequireAuth>
-                <Admin />
-              </RequireAuth>
-            }
-          />
+          <Route path="/admin" element={<Navigate to="/app/admin" replace />} />
           <Route
             path="/app"
             element={
@@ -67,6 +60,7 @@ export function App() {
               <Route path="workflows" element={<Workflows />} />
               <Route path="workloads" element={<Navigate to="/app/knowledge/workflows" replace />} />
             </Route>
+            <Route path="admin" element={<Admin />} />
             <Route path="voice" element={<Navigate to="/app/ask" replace />} />
             <Route path="graph" element={<Navigate to="/app/knowledge/graph" replace />} />
             <Route path="docs" element={<Navigate to="/app/knowledge/docs" replace />} />

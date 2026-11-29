@@ -1,202 +1,220 @@
+import { ChevronsLeft, ChevronsRight, MoreHorizontal, Search } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { useEffect, useState } from "react";
 import { getSchema, healthGateway } from "../lib/api";
-import { PageTransition } from "./PageTransition";
-import { ThemeControls } from "./ThemeControls";
 import { useAuth } from "../lib/auth";
+import { ThemeControls } from "./ThemeControls";
+import { PageTransition } from "./PageTransition";
+import { AccountMenu } from "./shell/AccountMenu";
+import { CommandPalette } from "./shell/CommandPalette";
+import { EXPLORE, MANAGE, PRIMARY, TABS, type NavItem } from "./shell/nav";
+import { useConflictCount } from "./shell/useConflictCount";
+import { PageContainer, Sheet, cx } from "./ui";
 
-type NavItem = { to: string; label: string; hint?: string };
-type NavGroup = { id: string; label: string; items: NavItem[] };
+const COLLAPSE_KEY = "rippleops.nav.collapsed";
 
-const PRIMARY: NavItem[] = [
-  { to: "/app/ask", label: "Ask", hint: "Voice & turns" },
-  { to: "/app", label: "Plant", hint: "Overview & status" },
-  { to: "/app/actions", label: "Activity", hint: "Stock & WOs" },
-];
+function readCollapsed(): boolean {
+  try {
+    return localStorage.getItem(COLLAPSE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
-const KNOWLEDGE: NavGroup = {
-  id: "knowledge",
-  label: "Knowledge",
-  items: [
-    { to: "/app/knowledge/graph", label: "Graph", hint: "Explore & evidence" },
-    { to: "/app/knowledge/lineage", label: "Lineage", hint: "Upstream / down" },
-    { to: "/app/knowledge/semantics", label: "Semantics", hint: "Types & schema" },
-    { to: "/app/knowledge/conflicts", label: "Conflicts", hint: "Claim contradictions" },
-    { to: "/app/knowledge/docs", label: "Docs", hint: "Stage corpus" },
-    { to: "/app/knowledge/connectors", label: "Connectors", hint: "MCP / apps" },
-    { to: "/app/knowledge/workflows", label: "Workflows", hint: "Ingest pipeline" },
-  ],
-};
-
+/**
+ * Size classes: phone (<640) top bar + bottom tabs; 640-1439 a 64px icon rail; 1440+ a 248px sidebar that
+ * can collapse to the rail (remembered). Pages that need the whole width (Ask, Graph) opt out of PageContainer.
+ */
 export function AppShell() {
   const loc = useLocation();
-  const { user, org, isAdmin, logout } = useAuth();
-  const [backend, setBackend] = useState("…");
-  const [chunks, setChunks] = useState<number | string>("—");
-  const [gw, setGw] = useState<"up" | "down" | "…">("…");
-  const [knowledgeOpen, setKnowledgeOpen] = useState(true);
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const { isAdmin, logout } = useAuth();
+  const conflicts = useConflictCount();
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const [palette, setPalette] = useState(false);
+  const [more, setMore] = useState(false);
+  const [status, setStatus] = useState("");
 
   useEffect(() => {
-    getSchema()
-      .then((s) => {
-        setBackend(s.backend);
-        setChunks(s.chunk_count);
-      })
-      .catch(() => setBackend("offline"));
-    healthGateway()
-      .then(() => setGw("up"))
-      .catch(() => setGw("down"));
+    Promise.allSettled([getSchema(), healthGateway()]).then(([s, g]) => {
+      const gw = g.status === "fulfilled" ? "up" : "down";
+      setStatus(s.status === "fulfilled" ? `gateway ${gw} · ${s.value.backend} · ${s.value.chunk_count} chunks` : `gateway ${gw} · graph offline`);
+    });
   }, []);
 
   useEffect(() => {
-    if (!mobileOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMobileOpen(false);
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPalette((v) => !v);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mobileOpen]);
+  }, []);
 
-  useEffect(() => {
-    if (loc.pathname.startsWith("/app/knowledge")) setKnowledgeOpen(true);
-    setMobileOpen(false);
-  }, [loc.pathname]);
+  useEffect(() => setMore(false), [loc.pathname]);
 
-  const linkClass = ({ isActive }: { isActive: boolean }) =>
-    `pressable rounded-md block px-3 py-2 text-sm font-medium transition ${
-      isActive
-        ? "bg-blue text-on-accent shadow-[0_8px_22px_rgba(23,54,239,0.35)]"
-        : "text-muted hover:bg-fg/[0.06] hover:text-fg"
-    }`;
+  const toggleCollapsed = useCallback(() => {
+    setCollapsed((v) => {
+      try {
+        localStorage.setItem(COLLAPSE_KEY, v ? "0" : "1");
+      } catch {
+        /* the choice then lasts for this page view */
+      }
+      return !v;
+    });
+  }, []);
 
-  const Sidebar = (
-    <aside className="flex h-full w-[240px] flex-col overflow-y-auto border-r border-fg/[0.06] bg-sunken/80 px-3 py-4">
-      <NavLink to="/app/ask" className="mb-6 px-2 font-display text-lg font-semibold tracking-tight text-fg">
-        RippleOps
-      </NavLink>
+  const fullBleed = loc.pathname === "/app/ask";
+  const visible = (items: NavItem[]) => items.filter((n) => !n.adminOnly || isAdmin);
 
-      <p className="text-xs text-subtle mb-2 px-2 uppercase tracking-[0.16em]">Operate</p>
-      <nav className="grid gap-1">
-        {PRIMARY.map((item) => (
-          <NavLink key={item.to} to={item.to} end={item.to === "/app"} className={linkClass}>
-            <span className="block">{item.label}</span>
-            {item.hint && <span className="mt-0.5 block text-xs font-normal opacity-60">{item.hint}</span>}
-          </NavLink>
-        ))}
-      </nav>
+  const badge = (n: NavItem) =>
+    n.badge === "conflicts" && conflicts > 0 ? (
+      <span
+        aria-label={`${conflicts} unresolved`}
+        className={cx("absolute right-1 top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-warn/20 px-1 text-xs font-semibold text-warn", !collapsed && "xl:static xl:ml-auto")}
+      >
+        {conflicts}
+      </span>
+    ) : null;
 
-      <div className="mt-5">
-        <button
-          type="button"
-          onClick={() => setKnowledgeOpen((v) => !v)}
-          aria-expanded={knowledgeOpen}
-          className="text-xs text-subtle flex w-full items-center justify-between px-2 py-1 uppercase tracking-[0.16em] text-subtle hover:text-muted"
-        >
-          {KNOWLEDGE.label}
-          <span className="text-xs">{knowledgeOpen ? "▾" : "▸"}</span>
-        </button>
-        {knowledgeOpen && (
-          <nav className="mt-1 grid gap-1">
-            {KNOWLEDGE.items.map((item) => (
-              <NavLink key={item.to} to={item.to} className={linkClass}>
-                <span className="block">{item.label}</span>
-                {item.hint && <span className="mt-0.5 block text-xs font-normal opacity-60">{item.hint}</span>}
-              </NavLink>
-            ))}
-          </nav>
-        )}
-      </div>
-
-      <div className="mt-auto space-y-3 pt-6">
-        <details className="relative rounded-xl border border-line bg-fg/[0.03]">
-          <summary className="touch flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2">
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold text-fg">{user?.name ?? "Account"}</span>
-              <span className="block truncate text-xs text-subtle">
-                {org?.name ?? "—"} · {user?.role ?? "—"}
-              </span>
-            </span>
-            <span aria-hidden className="text-subtle">
-              ▾
-            </span>
-          </summary>
-          <div className="absolute inset-x-0 bottom-full z-20 mb-2 space-y-3 rounded-xl border border-line bg-surface p-3 shadow-xl">
-            <ThemeControls />
-            {isAdmin && (
-              <NavLink to="/admin" className="pressable touch block rounded-md px-2 py-2 text-sm font-semibold text-muted hover:bg-fg/[0.06] hover:text-fg">
-                Admin
-              </NavLink>
-            )}
-            <button
-              type="button"
-              onClick={logout}
-              className="pressable touch w-full rounded-md border border-line px-3 py-2 text-left text-sm font-semibold text-muted hover:bg-fg/[0.06] hover:text-fg"
-            >
-              Sign out
-            </button>
-          </div>
-        </details>
-        <p className="px-1 font-mono text-xs text-subtle">
-          gateway {gw} · {backend} · {chunks} chunks
-        </p>
-      </div>
-    </aside>
+  const link = (n: NavItem) => (
+    <NavLink
+      key={n.to}
+      to={n.to}
+      end={n.end}
+      title={n.label}
+      className={({ isActive }) =>
+        cx(
+          "pressable relative flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium",
+          collapsed ? "justify-center" : "justify-center xl:justify-start",
+          isActive ? "bg-blue/10 text-fg" : "text-muted hover:bg-fg/[0.06] hover:text-fg",
+        )
+      }
+    >
+      <n.icon aria-hidden size={20} className="shrink-0" />
+      <span className={collapsed ? "sr-only" : "sr-only xl:not-sr-only"}>{n.label}</span>
+      {badge(n)}
+    </NavLink>
   );
 
+  const group = (title: string, items: NavItem[]) => {
+    const list = visible(items);
+    if (list.length === 0) return null;
+    return (
+      <div className="space-y-1">
+        <p className={cx("px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wider text-subtle", collapsed ? "hidden" : "hidden xl:block")}>{title}</p>
+        {list.map(link)}
+      </div>
+    );
+  };
+
   return (
-    <div className="min-h-screen bg-canvas text-fg">
-      <div className="sticky top-0 z-40 flex items-center justify-between border-b border-fg/[0.06] bg-canvas/80 px-4 py-3 md:hidden">
-        <NavLink to="/app/ask" className="font-display text-base font-semibold text-fg">
-          RippleOps
+    <div className="flex min-h-dvh bg-canvas text-fg">
+      <a href="#main" className="sr-only z-50 rounded-md bg-surface px-3 py-2 text-sm font-semibold text-fg focus:not-sr-only focus:fixed focus:left-3 focus:top-3">
+        Skip to content
+      </a>
+
+      <aside aria-label="Primary" className={cx("sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-sunken sm:flex", collapsed ? "w-16" : "w-16 xl:w-[248px]")}>
+        <NavLink to="/app" title="RippleOps home" className={cx("flex h-14 items-center gap-2 border-b border-line px-4 text-base font-semibold tracking-tight text-fg", collapsed ? "justify-center" : "justify-center xl:justify-start")}>
+          <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-md bg-blue text-sm font-bold text-on-accent">
+            R
+          </span>
+          <span className={collapsed ? "sr-only" : "sr-only xl:not-sr-only"}>RippleOps</span>
         </NavLink>
+        <nav aria-label="Main" className="flex-1 space-y-1 overflow-y-auto p-2">
+          {PRIMARY.map(link)}
+          {group("Explore", EXPLORE)}
+          {group("Manage", MANAGE)}
+        </nav>
         <button
           type="button"
-          className="pressable rounded-md border border-line bg-surface px-3 py-1.5 text-sm font-semibold"
-          onClick={() => setMobileOpen((v) => !v)}
-          aria-expanded={mobileOpen}
+          onClick={toggleCollapsed}
+          aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
+          className="pressable mx-2 mb-2 hidden min-h-11 items-center justify-center gap-2 rounded-md text-sm text-subtle hover:bg-fg/[0.06] hover:text-fg xl:flex"
         >
-          {mobileOpen ? "Close" : "Menu"}
+          {collapsed ? <ChevronsRight aria-hidden size={18} /> : <ChevronsLeft aria-hidden size={18} />}
+          {!collapsed && <span>Collapse</span>}
         </button>
-      </div>
+      </aside>
 
-      <div className="md:flex md:min-h-screen">
-        <div className="hidden md:sticky md:top-0 md:block md:h-screen md:shrink-0">{Sidebar}</div>
-
-        {mobileOpen && (
-          <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
-            <button type="button" className="absolute inset-0 bg-black/55" aria-label="Close menu" onClick={() => setMobileOpen(false)} />
-            <div className="absolute inset-y-0 left-0 shadow-2xl">{Sidebar}</div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas px-4 md:px-6">
+          <NavLink to="/app" aria-label="RippleOps home" className="flex items-center gap-2 text-base font-semibold text-fg sm:hidden">
+            <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-md bg-blue text-sm font-bold text-on-accent">
+              R
+            </span>
+          </NavLink>
+          <button
+            type="button"
+            onClick={() => setPalette(true)}
+            aria-label="Search pages or ask a question"
+            className="pressable touch ml-auto flex min-w-0 items-center gap-2 rounded-md border border-line bg-surface px-3 text-sm text-subtle hover:text-muted sm:ml-0 sm:max-w-md sm:flex-1"
+          >
+            <Search aria-hidden size={16} className="shrink-0" />
+            <span className="hidden min-w-0 flex-1 truncate text-left sm:block">Search or ask…</span>
+            <kbd className="hidden rounded border border-line px-1.5 text-xs text-subtle md:block">⌘K</kbd>
+          </button>
+          <div className="sm:ml-auto">
+            <AccountMenu status={status} />
           </div>
-        )}
+        </header>
 
-        <main className="min-w-0 flex-1 px-4 py-6 md:px-8 md:py-8">
-          <PageTransition>
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 pb-16 outline-none sm:pb-0">
+          {fullBleed ? (
             <Outlet />
-          </PageTransition>
+          ) : (
+            <PageContainer>
+              <PageTransition>
+                <Outlet />
+              </PageTransition>
+            </PageContainer>
+          )}
         </main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 gap-1 border-t border-fg/[0.08] bg-canvas/90 px-2 py-2 md:hidden">
-        {[
-          { to: "/app/ask", label: "Ask", end: false },
-          { to: "/app/actions", label: "Activity", end: false },
-          { to: "/app", label: "Plant", end: true },
-          { to: "/app/knowledge/graph", label: "Graph" },
-        ].map((t) => (
+      <nav aria-label="Primary tabs" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-line bg-canvas pb-[env(safe-area-inset-bottom)] sm:hidden">
+        {TABS.map((n) => (
           <NavLink
-            key={t.to}
-            to={t.to}
-            end={t.end}
-            className={({ isActive }) =>
-              `rounded-md py-2 text-center text-xs font-semibold ${isActive ? "bg-blue text-on-accent" : "text-subtle"}`
-            }
+            key={n.to}
+            to={n.to}
+            end={n.end}
+            className={({ isActive }) => cx("pressable relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium", isActive ? "text-blue-soft" : "text-subtle")}
           >
-            {t.label}
+            <n.icon aria-hidden size={22} />
+            {n.label}
+            {n.badge === "conflicts" && conflicts > 0 && <span aria-label={`${conflicts} unresolved`} className="absolute right-3 top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-warn/25 px-1 text-xs font-semibold text-warn">{conflicts}</span>}
           </NavLink>
         ))}
+        <button type="button" onClick={() => setMore(true)} aria-haspopup="dialog" className="pressable relative flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium text-subtle">
+          <MoreHorizontal aria-hidden size={22} />
+          More
+        </button>
       </nav>
-      <div className="h-16 md:hidden" />
+
+      <Sheet open={more} onClose={() => setMore(false)} title="More">
+        <div className="space-y-4 p-3">
+          <ul className="space-y-1">
+            {[...EXPLORE, ...visible(MANAGE)].map((n) => (
+              <li key={n.to}>
+                <NavLink to={n.to} onClick={() => setMore(false)} className="pressable flex min-h-12 items-center gap-3 rounded-md px-3 text-base font-medium text-fg hover:bg-fg/[0.06]">
+                  <n.icon aria-hidden size={20} className="text-muted" />
+                  {n.label}
+                  {n.badge === "conflicts" && conflicts > 0 && <span className="ml-auto rounded-full bg-warn/20 px-2 text-xs font-semibold text-warn">{conflicts}</span>}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+          <div className="border-t border-line pt-3">
+            <ThemeControls />
+          </div>
+          <button type="button" onClick={logout} className="touch w-full rounded-md border border-line px-3 text-left text-sm font-semibold text-muted">
+            Sign out
+          </button>
+        </div>
+      </Sheet>
+
+      <CommandPalette open={palette} onClose={() => setPalette(false)} />
     </div>
   );
 }

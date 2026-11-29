@@ -111,11 +111,6 @@ export function LineageView() {
   return (
     <div>
       <PageHeader
-        crumbs={[
-          { label: "Console", to: "/app" },
-          { label: "Knowledge", to: "/app/knowledge/graph" },
-          { label: "Lineage" },
-        ]}
         title="Lineage"
         description="Start from a seed entity in your org graph. Empty until you ingest documents or connectors."
       />
