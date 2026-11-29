@@ -46,7 +46,7 @@ export function Workflows() {
             type="button"
             disabled={status === "running"}
             onClick={run}
-            className="pressable curve-md bg-blue px-4 py-2.5 text-[13px] font-semibold text-white shadow-[0_10px_28px_rgba(23,54,239,0.35)] disabled:opacity-40"
+            className="pressable curve-md bg-blue px-4 py-2.5 text-[13px] font-semibold text-on-accent shadow-[0_10px_28px_rgba(23,54,239,0.35)] disabled:opacity-40"
           >
             {status === "running" ? "Running…" : "Run ingest"}
           </button>
@@ -56,7 +56,7 @@ export function Workflows() {
       <div className="flex flex-col gap-4 lg:flex-row">
         <section className="curve-xl material-elevated min-w-0 flex-1 p-5">
           <p className="caption mb-4 uppercase tracking-[0.16em]">Pipeline stages</p>
-          <ol className="relative space-y-0 border-l border-white/10 pl-5">
+          <ol className="relative space-y-0 border-l border-fg/10 pl-5">
             {STAGES.map((stage, i) => {
               const done = status === "ok";
               const current = status === "running";
@@ -65,14 +65,14 @@ export function Workflows() {
                   <span
                     className={`absolute -left-[1.4rem] top-1 h-3 w-3 rounded-full border-2 ${
                       done
-                        ? "border-emerald-400 bg-emerald-400"
+                        ? "border-ok bg-ok"
                         : current
                           ? "border-blue bg-blue animate-pulse"
-                          : "border-white/30 bg-[#070b12]"
+                          : "border-fg/30 bg-canvas"
                     }`}
                   />
-                  <p className="font-display text-[15px] font-semibold text-white capitalize">{stage}</p>
-                  <p className="mt-0.5 text-[12px] text-white/40">
+                  <p className="font-display text-[15px] font-semibold text-fg capitalize">{stage}</p>
+                  <p className="mt-0.5 text-[12px] text-subtle">
                     {done ? "Complete" : current ? "In progress" : "Pending"}
                   </p>
                 </li>
@@ -85,11 +85,11 @@ export function Workflows() {
             <Link to="/app/knowledge/docs" className="pressable curve-sm material px-3 py-1.5 text-[12px] font-semibold">
               Stage docs first →
             </Link>
-            <Link to="/app/ask" className="pressable curve-sm px-3 py-1.5 text-[12px] font-semibold text-white/50 hover:text-white">
+            <Link to="/app/ask" className="pressable curve-sm px-3 py-1.5 text-[12px] font-semibold text-subtle hover:text-fg">
               Then Ask →
             </Link>
           </div>
-          {error && <pre className="mt-3 text-sm text-red-400">{error}</pre>}
+          {error && <pre className="mt-3 text-sm text-danger">{error}</pre>}
         </section>
 
         <Inspector
@@ -108,11 +108,11 @@ export function Workflows() {
                 <div className="space-y-2 text-[12px]">
                   <p>Latest worker invocation against the corpus → graph batch upsert.</p>
                   {result ? (
-                    <pre className="max-h-64 overflow-auto rounded-lg bg-black/40 p-2 font-mono text-[10px] text-steel-200">
+                    <pre className="max-h-64 overflow-auto rounded-lg bg-sunken p-2 font-mono text-[10px] text-fg">
                       {JSON.stringify(result, null, 2)}
                     </pre>
                   ) : (
-                    <p className="text-white/40">Run ingest to populate this panel.</p>
+                    <p className="text-subtle">Run ingest to populate this panel.</p>
                   )}
                 </div>
               ),
@@ -121,7 +121,7 @@ export function Workflows() {
               id: "raw",
               label: "Raw",
               content: (
-                <pre className="max-h-72 overflow-auto font-mono text-[10px] text-white/55">
+                <pre className="max-h-72 overflow-auto font-mono text-[10px] text-subtle">
                   {JSON.stringify({ status, stages: STAGES, result, error }, null, 2)}
                 </pre>
               ),
@@ -135,10 +135,10 @@ export function Workflows() {
 
 function StatusChip({ status }: { status: RunState }) {
   const map: Record<RunState, string> = {
-    idle: "bg-white/10 text-white/60",
+    idle: "bg-fg/10 text-muted",
     running: "bg-blue/30 text-blue-soft",
-    ok: "bg-emerald-500/20 text-emerald-300",
-    error: "bg-red-500/20 text-red-300",
+    ok: "bg-ok/20 text-ok",
+    error: "bg-danger/20 text-danger",
   };
   return <span className={`curve-sm px-2.5 py-1 text-[11px] font-semibold uppercase ${map[status]}`}>{status}</span>;
 }

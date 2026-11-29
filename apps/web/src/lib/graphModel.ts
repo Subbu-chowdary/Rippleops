@@ -17,19 +17,24 @@ export type GraphEdge = {
 };
 
 export const KIND_COLOR: Record<NodeKind, string> = {
-  Machine: "#1736EF",
-  Fault: "#c47a22",
-  Part: "#2f8f6b",
-  Bin: "#667384",
-  Person: "#4d6ef0",
-  Ticket: "#8b97a8",
-  Fix: "#2f8f6b",
-  Chunk: "#b7c2d0",
-  ActionEvent: "#c23b3b",
-  Document: "#8b97a8",
+  Machine: "var(--kind-machine)",
+  Fault: "var(--kind-fault)",
+  Part: "var(--kind-part)",
+  Bin: "var(--subtle)",
+  Person: "var(--kind-person)",
+  Ticket: "var(--kind-ticket)",
+  Fix: "var(--kind-fix)",
+  Chunk: "var(--kind-doc)",
+  ActionEvent: "var(--danger)",
+  Document: "var(--kind-doc)",
 };
 
+const KNOWN_KINDS = new Set<string>(Object.keys(KIND_COLOR));
+
 export function kindFromId(id: string): NodeKind {
+  // Graph paths arrive as "Kind:id" with the stored label; trust it before guessing from the id text.
+  const prefix = id.includes(":") ? id.split(":")[0] : "";
+  if (KNOWN_KINDS.has(prefix)) return prefix as NodeKind;
   const raw = id.includes(":") ? id.split(":")[1] : id;
   const lower = raw.toLowerCase();
   if (lower.includes("fault")) return "Fault";

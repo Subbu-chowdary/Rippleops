@@ -54,13 +54,13 @@ export function AppShell() {
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     `pressable curve-sm block px-3 py-2 text-[13px] font-medium transition ${
       isActive
-        ? "bg-blue text-white shadow-[0_8px_22px_rgba(23,54,239,0.35)]"
-        : "text-white/60 hover:bg-white/[0.06] hover:text-white"
+        ? "bg-blue text-on-accent shadow-[0_8px_22px_rgba(23,54,239,0.35)]"
+        : "text-muted hover:bg-fg/[0.06] hover:text-fg"
     }`;
 
   const Sidebar = (
-    <aside className="flex h-full w-[240px] flex-col border-r border-white/[0.06] bg-[#0a0f16]/80 px-3 py-4 backdrop-blur-[28px] backdrop-saturate-150">
-      <NavLink to="/app/ask" className="mb-6 px-2 font-display text-[17px] font-semibold tracking-tight text-white">
+    <aside className="flex h-full w-[240px] flex-col border-r border-fg/[0.06] bg-sunken/80 px-3 py-4 backdrop-blur-[28px] backdrop-saturate-150">
+      <NavLink to="/app/ask" className="mb-6 px-2 font-display text-[17px] font-semibold tracking-tight text-fg">
         RippleOps
       </NavLink>
 
@@ -78,7 +78,7 @@ export function AppShell() {
         <button
           type="button"
           onClick={() => setKnowledgeOpen((v) => !v)}
-          className="caption flex w-full items-center justify-between px-2 py-1 uppercase tracking-[0.16em] text-white/45 hover:text-white/70"
+          className="caption flex w-full items-center justify-between px-2 py-1 uppercase tracking-[0.16em] text-subtle hover:text-muted"
         >
           {KNOWLEDGE.label}
           <span className="text-[10px]">{knowledgeOpen ? "▾" : "▸"}</span>
@@ -95,7 +95,7 @@ export function AppShell() {
         )}
       </div>
 
-      <div className="mt-auto space-y-1 px-2 pt-6 font-mono text-[10px] text-white/35">
+      <div className="mt-auto space-y-1 px-2 pt-6 font-mono text-[10px] text-subtle">
         <p>gateway {gw}</p>
         <p>
           {backend} · {chunks} chunks
@@ -105,9 +105,9 @@ export function AppShell() {
   );
 
   return (
-    <div className="min-h-screen bg-[#070b12] text-steel-100">
-      <div className="sticky top-0 z-40 flex items-center justify-between border-b border-white/[0.06] bg-[#070b12]/80 px-4 py-3 backdrop-blur-xl md:hidden">
-        <NavLink to="/app/ask" className="font-display text-[16px] font-semibold text-white">
+    <div className="min-h-screen bg-canvas text-fg">
+      <div className="sticky top-0 z-40 flex items-center justify-between border-b border-fg/[0.06] bg-canvas/80 px-4 py-3 backdrop-blur-xl md:hidden">
+        <NavLink to="/app/ask" className="font-display text-[16px] font-semibold text-fg">
           RippleOps
         </NavLink>
         <button
@@ -136,7 +136,7 @@ export function AppShell() {
         </main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 gap-1 border-t border-white/[0.08] bg-[#070b12]/90 px-2 py-2 backdrop-blur-xl md:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 gap-1 border-t border-fg/[0.08] bg-canvas/90 px-2 py-2 backdrop-blur-xl md:hidden">
         {[
           { to: "/app/ask", label: "Ask", end: false },
           { to: "/app/actions", label: "Activity", end: false },
@@ -148,7 +148,7 @@ export function AppShell() {
             to={t.to}
             end={t.end}
             className={({ isActive }) =>
-              `curve-sm py-2 text-center text-[11px] font-semibold ${isActive ? "bg-blue text-white" : "text-white/50"}`
+              `curve-sm py-2 text-center text-[11px] font-semibold ${isActive ? "bg-blue text-on-accent" : "text-subtle"}`
             }
           >
             {t.label}

@@ -3,31 +3,30 @@
 @import "./apple.css";
 @import "./assistant.css";
 
-@theme {
-  --color-bg: #e6ecf2;
-  --color-bg-elevated: #f3f6f9;
-  --color-bg-deep: #0e141c;
-  --color-steel-100: #d5dde7;
-  --color-steel-200: #b7c2d0;
-  --color-steel-300: #8b97a8;
-  --color-steel-400: #667384;
-  --color-steel-500: #4a5568;
-  --color-steel-700: #2a3340;
-  --color-steel-800: #1a222c;
-  --color-steel-900: #111820;
-  --color-blue: #1736ef;
-  --color-blue-soft: #4d6ef0;
-  --color-blue-deep: #1229c4;
-  --color-ink: #111820;
-  --color-muted: #5a6573;
-  --font-display: "Syne", "Segoe UI", sans-serif;
-  --font-body: "IBM Plex Sans", "Segoe UI", sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+/* `inline` makes utilities read the CSS variable at use time, so they follow [data-theme]. */
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-sunken: var(--surface-sunken);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-on-accent: var(--on-accent);
+  --color-line: var(--line);
+  --color-blue: var(--blue);
+  --color-blue-soft: var(--blue-soft);
+  --color-blue-deep: var(--blue-deep);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --font-display: var(--font-display);
+  --font-body: var(--font-body);
+  --font-mono: var(--font-mono);
 }
 
 @layer base {
   body {
-    @apply bg-bg text-ink antialiased;
+    @apply bg-canvas text-fg antialiased;
     font-family: var(--font-body);
   }
 }
@@ -39,12 +38,8 @@
   .font-mono {
     font-family: var(--font-mono);
   }
-  .steel-panel {
-    background: linear-gradient(180deg, rgba(243, 246, 249, 0.92), rgba(230, 236, 242, 0.88));
-    border: 1px solid rgba(42, 51, 64, 0.12);
-  }
-  .console-panel {
-    background: linear-gradient(180deg, #161e28, #111820);
-    border: 1px solid rgba(77, 110, 240, 0.18);
+  .touch {
+    min-height: var(--touch);
+    min-width: var(--touch);
   }
 }
