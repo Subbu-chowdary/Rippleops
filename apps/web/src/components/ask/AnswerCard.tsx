@@ -1,64 +1,77 @@
-import { useState } from "react";
+import { FileText, GitBranch, ListTree, ThumbsDown, ThumbsUp } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { Turn } from "../../lib/api";
-import { KIND_COLOR, type NodeKind } from "../../lib/graphModel";
-import { describeConflict, intentLabel, localeLabel, parsePathNode, sourceLanguages, stripInlineCite } from "../../lib/askModel";
-import { AgentTrace } from "./AgentTrace";
+import { describeConflict, followUps, intentLabel, localeLabel, sourceLanguages, stripInlineCite } from "../../lib/askModel";
+import { Button, StatusChip, cx } from "../ui";
 import { LatencyStrip } from "./LatencyStrip";
+import type { EvidenceTab } from "./EvidencePanel";
 
-function Chip({ children, tone = "neutral" }: { children: React.ReactNode; tone?: "neutral" | "warn" | "ok" }) {
-  const tones = { neutral: "bg-fg/[0.06] text-muted", warn: "bg-warn/15 text-warn", ok: "bg-ok/15 text-ok" };
-  return <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${tones[tone]}`}>{children}</span>;
+export type Feedback = "up" | "down" | undefined;
+
+type Props = {
+  turn: Turn;
+  lang: string;
+  isLast: boolean;
+  feedback: Feedback;
+  selectedSource?: number;
+  onFeedback: (f: Feedback) => void;
+  onOpenEvidence: (tab: EvidenceTab, index?: number) => void;
+  onFollowUp: (text: string) => void;
+};
+
+function shortName(id: string): string {
+  const base = id.split("/").pop() ?? id;
+  return base.length > 26 ? `${base.slice(0, 24)}…` : base;
 }
 
-export function AnswerCard({ turn, lang }: { turn: Turn; lang: string }) {
-  const [open, setOpen] = useState<number | null>(null);
+/** One answer: the text, the sources it rests on, conflicts that block action, and what to ask next. */
+export function AnswerCard({ turn, lang, isLast, feedback, selectedSource, onFeedback, onOpenEvidence, onFollowUp }: Props) {
   const citations = turn.citations ?? turn.evidence?.chunks ?? [];
   const sources = sourceLanguages(turn);
   const conflicts = turn.conflicts ?? [];
-  const path = turn.graph_path ?? [];
+  const hasPath = (turn.graph_path ?? []).length > 0;
   const isSearch = turn.intent === "search_knowledge";
+  const suggestions = isLast ? followUps(turn) : [];
 
   return (
-    <article className="space-y-3 rounded-xl border border-line bg-surface p-4 shadow-sm md:p-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <Chip>{intentLabel(turn.intent)}</Chip>
-        {turn.via === "live" && <Chip tone="ok">Gemini Live</Chip>}
-        <Chip>Asked in {localeLabel(lang)}</Chip>
-        {sources.length > 0 && <Chip>Sources in {sources.join(", ")}</Chip>}
-        {turn.interrupted && <Chip tone="warn">Interrupted</Chip>}
-        {isSearch && citations.length === 0 && <Chip tone="warn">No supporting record</Chip>}
+    <article className="space-y-3 rounded-xl border border-line bg-surface p-4 sm:p-5">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <StatusChip>{intentLabel(turn.intent)}</StatusChip>
+        {turn.via === "live" && <StatusChip tone="ok">Gemini Live</StatusChip>}
+        <StatusChip>{localeLabel(lang)}</StatusChip>
+        {sources.length > 0 && <StatusChip>Sources in {sources.join(", ")}</StatusChip>}
+        {turn.interrupted && <StatusChip tone="warn">Interrupted</StatusChip>}
+        {isSearch && citations.length === 0 && <StatusChip tone="warn">No supporting record</StatusChip>}
       </div>
 
-      <p className="text-base leading-relaxed text-fg">
-        {stripInlineCite(turn.spoken_text)}
-        {citations.slice(0, 5).map((c, i) => (
-          <button
-            key={c.id}
-            type="button"
-            aria-expanded={open === i}
-            aria-label={`Source ${i + 1}: ${c.doc_id ?? c.id}`}
-            onClick={() => setOpen(open === i ? null : i)}
-            className="ml-1 inline-flex min-h-6 min-w-6 items-center justify-center rounded-md bg-blue/15 px-1.5 align-baseline text-xs font-bold text-blue-soft hover:bg-blue/25"
-          >
-            {i + 1}
-          </button>
-        ))}
-      </p>
+      <p className="max-w-[60ch] text-base leading-relaxed text-fg">{stripInlineCite(turn.spoken_text)}</p>
 
-      {open !== null && citations[open] && (
-        <blockquote className="rounded-xl border-l-4 border-blue bg-fg/[0.04] p-3 text-sm">
-          <p className="text-fg">{citations[open].text}</p>
-          <footer className="mt-2 text-xs text-muted">
-            {citations[open].doc_id ?? "document"}
-            {citations[open].page ? ` · page ${citations[open].page}` : ""}
-            {citations[open].language ? ` · ${citations[open].language}` : ""}
-          </footer>
-        </blockquote>
+      {citations.length > 0 && (
+        <ul aria-label="Sources" className="flex flex-wrap gap-1.5">
+          {citations.slice(0, 6).map((c, i) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                title={c.doc_id ?? c.id}
+                aria-pressed={selectedSource === i}
+                onClick={() => onOpenEvidence("sources", i)}
+                className={cx(
+                  "pressable inline-flex min-h-8 max-w-[220px] items-center gap-1.5 rounded-md border px-2 text-sm hover:bg-fg/[0.06]",
+                  selectedSource === i ? "border-blue bg-blue/10 text-fg" : "border-line text-muted",
+                )}
+              >
+                <FileText aria-hidden size={14} className="shrink-0" />
+                <span className="sr-only">Source</span>
+                <span className="font-semibold text-fg">{i + 1}</span>
+                <span className="truncate">{shortName(c.doc_id ?? c.id)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
 
       {conflicts.length > 0 && (
-        <div role="alert" className="space-y-2 rounded-xl border border-warn/40 bg-warn/10 p-3 text-sm">
+        <div role="alert" className="space-y-2 rounded-md border border-warn/40 bg-warn/10 p-3 text-sm">
           {conflicts.map((c) => {
             const v = describeConflict(c);
             return (
@@ -80,30 +93,52 @@ export function AnswerCard({ turn, lang }: { turn: Turn; lang: string }) {
         </div>
       )}
 
-      {path.length > 0 && (
-        <div className="text-xs">
-          <p className="mb-1 font-semibold text-subtle">Evidence path</p>
-          <ol className="flex flex-wrap items-center gap-x-1 gap-y-1.5 text-muted">
-            {path.map((entry, i) => {
-              const { kind, id } = parsePathNode(entry);
-              const color = KIND_COLOR[kind as NodeKind] ?? "var(--subtle)";
-              return (
-                <li key={`${entry}-${i}`} className="flex items-center gap-1">
-                  {i > 0 && <span aria-hidden className="text-subtle">→</span>}
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-fg/[0.06] px-2 py-0.5">
-                    <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: color }} />
-                    {kind && <span className="text-subtle">{kind}</span>}
-                    <span className="font-mono text-fg">{id}</span>
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
-        </div>
-      )}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line pt-3">
+        <LatencyStrip turn={turn} />
+        <span className="flex-1" />
+        {hasPath && (
+          <Button variant="ghost" className="min-h-8 px-2" onClick={() => onOpenEvidence("graph")}>
+            <GitBranch aria-hidden size={14} /> Graph
+          </Button>
+        )}
+        {turn.trace && turn.trace.length > 0 && (
+          <Button variant="ghost" className="min-h-8 px-2" onClick={() => onOpenEvidence("trace")}>
+            <ListTree aria-hidden size={14} /> Trace
+          </Button>
+        )}
+        <span role="group" aria-label="Was this helpful?" className="flex">
+          <button
+            type="button"
+            aria-label="Helpful"
+            aria-pressed={feedback === "up"}
+            onClick={() => onFeedback(feedback === "up" ? undefined : "up")}
+            className={cx("pressable inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-fg/[0.06]", feedback === "up" ? "text-ok" : "text-muted")}
+          >
+            <ThumbsUp aria-hidden size={14} />
+          </button>
+          <button
+            type="button"
+            aria-label="Not helpful"
+            aria-pressed={feedback === "down"}
+            onClick={() => onFeedback(feedback === "down" ? undefined : "down")}
+            className={cx("pressable inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-fg/[0.06]", feedback === "down" ? "text-danger" : "text-muted")}
+          >
+            <ThumbsDown aria-hidden size={14} />
+          </button>
+        </span>
+      </div>
 
-      <LatencyStrip turn={turn} />
-      <AgentTrace steps={turn.trace} />
+      {suggestions.length > 0 && (
+        <ul aria-label="Follow-up questions" className="flex flex-wrap gap-2">
+          {suggestions.map((s) => (
+            <li key={s}>
+              <button type="button" onClick={() => onFollowUp(s)} className="pressable touch rounded-full border border-line px-3 text-sm text-fg hover:border-blue/60 hover:bg-fg/[0.04]">
+                {s}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </article>
   );
 }

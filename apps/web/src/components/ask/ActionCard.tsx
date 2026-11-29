@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { Button } from "../ui";
 import { canConfirm, describeConflict, type PendingAction } from "../../lib/askModel";
 
 type Props = {
@@ -89,45 +90,31 @@ export function ActionCard({ action, busy, onConfirm, onDiscard, onRecheck, wait
       {armed && allowed ? (
         <div className="space-y-2 rounded-xl bg-blue/10 p-3">
           <p className="text-sm text-fg">This writes the work order to the graph. Create it now?</p>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
+          <div className="flex flex-wrap gap-4">
+            <Button
+              variant="primary"
+              size="lg"
               disabled={busy}
               onClick={() => {
                 setArmed(false);
                 onConfirm();
               }}
-              className="pressable touch rounded-xl bg-blue px-5 py-2 text-sm font-semibold text-on-accent disabled:opacity-50"
             >
               Yes, create it
-            </button>
-            <button
-              type="button"
-              onClick={() => setArmed(false)}
-              className="pressable touch rounded-xl border border-line px-4 py-2 text-sm font-semibold text-muted hover:bg-fg/[0.06]"
-            >
+            </Button>
+            <Button size="lg" onClick={() => setArmed(false)}>
               Back
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={busy || !allowed}
-            onClick={() => setArmed(true)}
-            className="pressable touch rounded-xl bg-blue px-5 py-2 text-sm font-semibold text-on-accent disabled:cursor-not-allowed disabled:opacity-40"
-          >
+        <div className="flex flex-wrap gap-4">
+          <Button variant="primary" size="lg" disabled={busy || !allowed} onClick={() => setArmed(true)}>
             Create work order
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onDiscard}
-            className="pressable touch rounded-xl border border-line px-4 py-2 text-sm font-semibold text-muted hover:bg-fg/[0.06]"
-          >
+          </Button>
+          <Button size="lg" disabled={busy} onClick={onDiscard}>
             Discard
-          </button>
+          </Button>
         </div>
       )}
       {waitingForYou && (

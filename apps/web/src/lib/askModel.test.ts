@@ -4,6 +4,7 @@ import {
   canConfirm,
   conflictIds,
   describeConflict,
+  followUps,
   intentLabel,
   isConfirmUtterance,
   latencySegments,
@@ -137,5 +138,17 @@ describe("describeConflict", () => {
     const v = describeConflict({ conflict_id: "c1" });
     expect(v.headline).toBe("Sources disagree on this machine");
     expect(describeConflict({ conflict_id: "c2", values: [{ a: 1 }, null] }).sides[1].value).toBe("(no value)");
+  });
+});
+
+describe("followUps", () => {
+  const base: Turn = { spoken_text: "", latency_ms: 1, intent: "search_knowledge" };
+  it("suggests only what the evidence path supports", () => {
+    const f = followUps({ ...base, graph_path: ["Part:SEAL-DV-22", "Machine:LINE3-COMP", "Ticket:MT-1042"] });
+    expect(f).toEqual(["Is SEAL-DV-22 in stock?", "Which tickets were reported on LINE3-COMP?", "Create a work order for LINE3-COMP"]);
+  });
+  it("offers nothing without a path or for other intents", () => {
+    expect(followUps(base)).toEqual([]);
+    expect(followUps({ ...base, intent: "propose_work_order", graph_path: ["Machine:X"] })).toEqual([]);
   });
 });

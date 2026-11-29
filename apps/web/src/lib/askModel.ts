@@ -146,35 +146,6 @@ export type ThreadItem = {
   error?: string;
 };
 
-const THREAD_KEY = "rippleops.ask.thread";
-
-export function loadThread(): { items: ThreadItem[]; proposalId: string } {
-  try {
-    const raw = sessionStorage.getItem(THREAD_KEY);
-    if (!raw) return { items: [], proposalId: "" };
-    const d = JSON.parse(raw) as { items?: ThreadItem[]; proposalId?: string };
-    return { items: Array.isArray(d.items) ? d.items : [], proposalId: d.proposalId ?? "" };
-  } catch {
-    return { items: [], proposalId: "" };
-  }
-}
-
-export function saveThread(items: ThreadItem[], proposalId: string) {
-  try {
-    sessionStorage.setItem(THREAD_KEY, JSON.stringify({ items: items.slice(-40), proposalId }));
-  } catch {
-    /* storage unavailable: the thread then lasts for this page view only */
-  }
-}
-
-export function clearThread() {
-  try {
-    sessionStorage.removeItem(THREAD_KEY);
-  } catch {
-    /* ignore */
-  }
-}
-
 export const SAMPLE_PROMPTS: { text: string; lang: FreeVoiceLang; hint: string }[] = [
   { text: "Line 3 compressor pressure drop. What did we do last time?", lang: "en-IN", hint: "English" },
   { text: "Line 3 compressor lo pressure drop vastundi, last time em chesaru?", lang: "te-IN", hint: "Telugu + English" },
@@ -182,3 +153,16 @@ export const SAMPLE_PROMPTS: { text: string; lang: FreeVoiceLang; hint: string }
   { text: "Seal stock unda?", lang: "te-IN", hint: "Check stock" },
   { text: "Create a work order for Ravi to replace the seal", lang: "en-IN", hint: "Takes action after you confirm" },
 ];
+
+/** Up to three next questions that follow from what the answer found. Only things the graph can answer. */
+export function followUps(turn: Turn): string[] {
+  if (turn.intent !== "search_knowledge" || !turn.graph_path?.length) return [];
+  const find = (kind: string) => turn.graph_path?.map(parsePathNode).find((n) => n.kind === kind)?.id;
+  const machine = find("Machine");
+  const part = find("Part");
+  const out: string[] = [];
+  if (part) out.push(`Is ${part} in stock?`);
+  if (machine) out.push(`Which tickets were reported on ${machine}?`);
+  if (machine) out.push(`Create a work order for ${machine}`);
+  return out.slice(0, 3);
+}

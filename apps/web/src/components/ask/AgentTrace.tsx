@@ -1,9 +1,9 @@
 import type { TraceStep } from "../../lib/api";
 
-export function AgentTrace({ steps }: { steps?: TraceStep[] }) {
+export function AgentTrace({ steps, defaultOpen = false }: { steps?: TraceStep[]; defaultOpen?: boolean }) {
   if (!steps?.length) return null;
   return (
-    <details className="group text-xs">
+    <details open={defaultOpen} className="group text-xs">
       <summary className="cursor-pointer select-none text-subtle hover:text-muted">
         Agent trace · {steps.length} steps
       </summary>

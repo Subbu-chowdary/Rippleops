@@ -33,7 +33,7 @@ export function AccountMenu({ status }: { status?: string }) {
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`Account menu for ${user?.name ?? "you"}`}
+        aria-label={`${initials(user?.name)} account menu for ${user?.name ?? "you"}`}
         onClick={() => setOpen((v) => !v)}
         className="pressable touch flex h-11 w-11 items-center justify-center rounded-full bg-blue/15 text-sm font-semibold text-blue-soft hover:bg-blue/25"
       >
