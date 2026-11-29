@@ -115,3 +115,45 @@ export const ONTOLOGY: { kind: NodeKind; blurb: string }[] = [
   { kind: "Document", blurb: "SOP / source document" },
   { kind: "ActionEvent", blurb: "Agent-authorized write" },
 ];
+
+type RawNode = { id: string; labels?: string[]; properties?: Record<string, unknown> };
+type RawEdge = { id?: string; type: string; from: string; to: string };
+
+function asKind(label: string | undefined): NodeKind {
+  return label && label in KIND_COLOR ? (label as NodeKind) : "Document";
+}
+
+/** Map an API bundle (neighborhood or lineage) to the nodes and edges the explorer draws. */
+export function fromBundle(bundle: { nodes?: RawNode[]; edges?: RawEdge[] }): { nodes: GraphNode[]; edges: GraphEdge[] } {
+  const nodes: GraphNode[] = (bundle.nodes ?? []).map((n) => {
+    const p = n.properties ?? {};
+    const label = String(p.code ?? p.name ?? p.title ?? n.id);
+    const meta: Record<string, string | number> = {};
+    for (const [k, v] of Object.entries(p)) if (typeof v === "string" || typeof v === "number") meta[k] = v;
+    return { id: n.id, label, kind: asKind(n.labels?.[0]), meta };
+  });
+  const known = new Set(nodes.map((n) => n.id));
+  const edges: GraphEdge[] = (bundle.edges ?? [])
+    .filter((e) => known.has(e.from) && known.has(e.to))
+    .map((e, i) => ({ id: e.id || `e-${i}`, source: e.from, target: e.to, type: e.type }));
+  return { nodes, edges };
+}
+
+/** Ids touching `id` by one edge, plus the connections themselves (for the inspector list). */
+export function connectionsOf(id: string, nodes: GraphNode[], edges: GraphEdge[]): { edge: GraphEdge; other: GraphNode; outgoing: boolean }[] {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const out: { edge: GraphEdge; other: GraphNode; outgoing: boolean }[] = [];
+  for (const e of edges) {
+    if (e.source !== id && e.target !== id) continue;
+    const other = byId.get(e.source === id ? e.target : e.source);
+    if (other) out.push({ edge: e, other, outgoing: e.source === id });
+  }
+  return out;
+}
+
+/** Keep only nodes of visible kinds, and edges whose two ends both remain. */
+export function filterKinds(nodes: GraphNode[], edges: GraphEdge[], hidden: Set<string>): { nodes: GraphNode[]; edges: GraphEdge[] } {
+  const keep = nodes.filter((n) => !hidden.has(n.kind));
+  const ids = new Set(keep.map((n) => n.id));
+  return { nodes: keep, edges: edges.filter((e) => ids.has(e.source) && ids.has(e.target)) };
+}

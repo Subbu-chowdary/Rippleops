@@ -78,6 +78,7 @@ func main() {
 	mux.Handle("/v1/search/", proxy(graphURL, "", "", ""))
 	mux.Handle("/v1/schema", proxy(graphURL, "", "", ""))
 	mux.Handle("/v1/lineage", proxy(graphURL, "", "", ""))
+	mux.Handle("/v1/store/", proxy(graphURL, "", "", ""))
 	mux.Handle("/v1/claims/", proxy(graphURL, "", "", ""))
 	mut := safe.MutationGate(jwtSecret, serviceToken)
 	mux.Handle("/v1/seed", mut(proxy(graphURL, "", "", serviceToken)))
@@ -118,6 +119,12 @@ func main() {
 	}))
 	mux.Handle("GET /api/lineage", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, graphURL+"/v1/lineage?"+r.URL.RawQuery, "")
+	}))
+	mux.Handle("GET /api/graph/neighborhood", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, graphURL+"/v1/graph/neighborhood?"+r.URL.RawQuery, "")
+	}))
+	mux.Handle("GET /api/store/stats", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, graphURL+"/v1/store/stats", "")
 	}))
 	mux.Handle("GET /api/claims/contradictions", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.RawQuery

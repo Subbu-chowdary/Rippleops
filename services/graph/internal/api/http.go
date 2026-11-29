@@ -40,6 +40,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/fixes", authz.RequireServiceToken(s.ServiceToken, s.captureFix))
 	mux.HandleFunc("GET /v1/graph/summary", s.schema)
 	mux.HandleFunc("GET /v1/lineage", s.lineage)
+	mux.HandleFunc("GET /v1/graph/neighborhood", s.neighborhood)
+	mux.HandleFunc("GET /v1/store/stats", s.storeStats)
 	mux.HandleFunc("GET /v1/graph/lineage", s.lineage)
 	mux.HandleFunc("GET /v1/claims/contradictions", s.contradictions)
 	mux.HandleFunc("POST /v1/claims/conflicts/resolve", authz.RequireServiceToken(s.ServiceToken, s.resolveConflict))
