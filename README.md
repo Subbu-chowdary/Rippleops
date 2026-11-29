@@ -95,13 +95,34 @@ Honest status of each requirement:
 | Action with confirmation | **Working.** `propose` → read-back → `confirm` → work order written to the graph; idempotency keys; mutations need a signed-in user |
 | Cross-language retrieval | **Working for Latin-script Telugu and Hindi** (for example "seal stock unda?") over English documents. A 20-query intent evaluation runs in CI. Native-script Telugu and Hindi evaluation is not done yet |
 | Visible latency | **Working.** Each turn reports intent, retrieve and speak milliseconds. The numbers in [`docs/LATENCY_BASELINE.md`](docs/LATENCY_BASELINE.md) are targets, not published measurements |
-| Interruption | **Partial.** The UI can interrupt a spoken reply and re-ask. There is no audio barge-in yet |
-| Native real-time voice (Gemini Live audio-to-audio) | **Not wired end to end.** The Gemini Live session client exists in `services/voice/internal/live`, but the browser does not stream audio to it yet. Today's voice path is browser speech recognition and synthesis plus Gemini Flash for text. Real Live audio is the next sprint |
+| Interruption | **Working in the console, verified against a simulator.** Talking over a reply makes the server report `interrupted` and the console silences playback at once; the turn is marked "Interrupted". In browser-speech mode, the Stop button and the mic interrupt a spoken reply |
+| Native real-time voice (Gemini Live audio-to-audio) | **Built and tested against a protocol simulator; not yet run against Google.** The console streams microphone audio (AudioWorklet, 16 kHz PCM16) through the gateway to a bridge in the voice service, which relays it to Gemini Live and plays the model's audio back. Gemini's function calls run the same graph and actions logic as typed turns, and work orders still need your explicit Confirm. It needs a key and a model: see [Enable Gemini Live](#enable-gemini-live). Without them the console falls back to browser speech and says why |
 | Conflicting sources | **Working end to end on the Relate backend.** Contradictions are `CONTRADICTS` edges between `Claim` nodes. When a proposal touches a machine with an unresolved conflict, the agent says so, the console names the conflict and disables Confirm, and the server refuses the write until an operator resolves it. Escalating to an owner keeps it blocked. The Conflicts screen for resolving them is still the older design |
 
 **Target user and setting:** maintenance technicians and shift supervisors on a noisy plant floor, using a headset or rugged tablet with PPE on.
 
 **Indicative economics (assumptions, not measurements):** about ₹1 to ₹3 of model and infrastructure cost per resolved query against roughly ₹60 of labour for a ten-minute manual lookup. Pricing would be per seat or per plant.
+
+## Enable Gemini Live
+
+1. Put the key and model in `.env`, then switch the voice mode:
+
+   ```bash
+   GEMINI_API_KEY=...
+   GEMINI_LIVE_MODEL=gemini-3.8-live     # use the Live model your project has access to
+   RIPPLEOPS_VOICE_MODE=live_audio
+   # optional: GEMINI_LIVE_VOICE=Puck  RIPPLEOPS_LIVE_CONFIRM=ui  GEMINI_LIVE_SETUP_JSON='{...}'
+   ```
+2. Check the real service before starting the stack: `make live-check`. It verifies that the session setup is accepted, that the model answers with audio (and reports time to first audio and the sample rate), and that it calls a tool. If something differs from what this code expects, the failure says what to change; most API differences can be fixed with `GEMINI_LIVE_SETUP_JSON` (a JSON merge patch on the setup message) without a code change.
+3. Start the stack (`make demo` or `./dev.sh`), open the Ask screen, switch **Voice engine** to **Gemini Live** and tap the mic. Talk naturally; talk over a reply to interrupt it.
+
+Notes:
+- Model ids change and some previews are retired; there is deliberately no built-in default model.
+- Confirmation: `RIPPLEOPS_LIVE_CONFIRM=ui` (default) holds `confirm_and_execute` until you press **Create work order** in the console, even if you said yes aloud. `voice` accepts a spoken yes. The server only confirms proposals it issued in that session.
+- Cost guards: `RIPPLEOPS_LIVE_MAX_SESSIONS` (default 8) and `RIPPLEOPS_LIVE_MAX_SECONDS` (default 900).
+- The microphone needs HTTPS or `localhost`. On a phone over plain HTTP, the console explains this and uses browser speech.
+- No key? `go run ./services/voice/cmd/fakelive` is a simulator of the Live protocol for developing the audio path. It says nothing about Gemini's behaviour or latency.
+- Not implemented: Vertex AI Live (needs OAuth, a different endpoint) and session resumption.
 
 ## Demo script
 

@@ -61,6 +61,7 @@ export type Turn = {
   intent_source?: string;
   language?: string;
   trace_id?: string;
+  mode?: string;
   interrupted?: boolean;
   needs_confirm?: boolean;
   blocked?: boolean;
@@ -115,10 +116,30 @@ export async function startOAuth(provider: string, body?: { redirect_uri?: strin
   return r.json() as Promise<{ authorize_url: string; state: string; provider: string }>;
 }
 
-export async function getLiveStatus(): Promise<Record<string, unknown>> {
+export type LiveStatus = {
+  live_ready: boolean;
+  missing?: string[];
+  model?: string;
+  confirm_mode?: string;
+  mode?: string;
+};
+
+export async function getLiveStatus(): Promise<LiveStatus> {
   const r = await fetch(`${API}/api/live/status`, { headers: authHeaders() });
   if (!r.ok) throw new Error(await r.text());
   return r.json();
+}
+
+/** Credentials for the Live WebSocket, which cannot send headers (see liveSession.ts). */
+export function liveCredentials(): { token?: string; apiKey?: string } {
+  let token: string | undefined;
+  try {
+    const raw = localStorage.getItem(AUTH_KEY);
+    if (raw) token = (JSON.parse(raw) as { token?: string }).token;
+  } catch {
+    /* no stored session */
+  }
+  return { token, apiKey: import.meta.env.VITE_API_KEY || undefined };
 }
 
 export async function postTurn(body: {

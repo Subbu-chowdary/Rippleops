@@ -19,6 +19,7 @@ const INTENT_LABELS: Record<string, string> = {
   propose_work_order: "Work order proposal",
   confirm_action: "Confirmation",
   capture_fix: "Fix captured",
+  conversation: "Conversation",
 };
 
 export function intentLabel(intent: string): string {

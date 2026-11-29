@@ -36,9 +36,10 @@ type Turn struct {
 
 // Server simulates the upstream. Turns are consumed in order, one per user utterance.
 type Server struct {
-	Turns          []Turn
-	UtteranceAfter int // audio frames that count as one spoken utterance (default 8)
-	ChunkEvery     time.Duration
+	Turns         []Turn
+	SpeechFrames  int // loud frames that make up an utterance (default 3)
+	SilenceFrames int // silent frames after speech that end the utterance (default 5)
+	ChunkEvery    time.Duration
 
 	mu        sync.Mutex
 	setups    []map[string]any
@@ -51,7 +52,7 @@ type Server struct {
 }
 
 func New(turns ...Turn) *Server {
-	return &Server{Turns: turns, UtteranceAfter: 8, ChunkEvery: 20 * time.Millisecond}
+	return &Server{Turns: turns, SpeechFrames: 3, SilenceFrames: 5, ChunkEvery: 20 * time.Millisecond}
 }
 
 func (s *Server) Setups() []map[string]any {
@@ -118,7 +119,7 @@ func (s *Server) serve(conn *websocket.Conn) {
 	s.mu.Unlock()
 	send(map[string]any{"setupComplete": map[string]any{}})
 
-	utterance := 0
+	loud, quiet, heard := 0, 0, 0
 	for {
 		var msg map[string]json.RawMessage
 		if err := conn.ReadJSON(&msg); err != nil {
@@ -145,20 +146,38 @@ func (s *Server) serve(conn *websocket.Conn) {
 			if ri.Audio == nil || !strings.HasPrefix(ri.Audio.MimeType, "audio/pcm;rate=16000") {
 				continue
 			}
+			pcm, _ := base64.StdEncoding.DecodeString(ri.Audio.Data)
+			voiced := rms(pcm) > 800
 			s.mu.Lock()
 			s.frames++
 			speaking := s.speaking
 			s.mu.Unlock()
 			if speaking {
-				s.stopSpeaking()
-				send(map[string]any{"serverContent": map[string]any{"interrupted": true}})
-				utterance = 0
+				// Barge-in: sustained speech while the model is talking cuts it off.
+				if voiced {
+					loud++
+				} else {
+					loud = 0
+				}
+				if loud >= s.SpeechFrames {
+					s.stopSpeaking()
+					send(map[string]any{"serverContent": map[string]any{"interrupted": true}})
+					loud, quiet, heard = 0, 0, 0
+				}
 				continue
 			}
-			utterance++
-			if utterance >= s.UtteranceAfter {
-				utterance = 0
-				s.respond(send, "")
+			loud = 0
+			if voiced {
+				heard++
+				quiet = 0
+			} else if heard >= s.SpeechFrames {
+				quiet++
+				if quiet >= s.SilenceFrames {
+					heard, quiet = 0, 0
+					s.respond(send, "")
+				}
+			} else {
+				heard = 0
 			}
 		case msg["toolResponse"] != nil:
 			var tr struct {
@@ -171,6 +190,20 @@ func (s *Server) serve(conn *websocket.Conn) {
 			s.speak(send)
 		}
 	}
+}
+
+// rms is the root-mean-square level of 16-bit little-endian PCM.
+func rms(pcm []byte) float64 {
+	n := len(pcm) / 2
+	if n == 0 {
+		return 0
+	}
+	var sum float64
+	for i := 0; i < n; i++ {
+		v := float64(int16(binary.LittleEndian.Uint16(pcm[i*2:])))
+		sum += v * v
+	}
+	return math.Sqrt(sum / float64(n))
 }
 
 func (s *Server) currentTurn() (Turn, bool) {

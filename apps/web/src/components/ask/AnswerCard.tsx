@@ -23,6 +23,7 @@ export function AnswerCard({ turn, lang }: { turn: Turn; lang: string }) {
     <article className="space-y-3 rounded-2xl border border-line bg-surface p-4 shadow-sm md:p-5">
       <div className="flex flex-wrap items-center gap-2">
         <Chip>{intentLabel(turn.intent)}</Chip>
+        {turn.mode === "live_audio" && <Chip tone="ok">Gemini Live</Chip>}
         <Chip>Asked in {localeLabel(lang)}</Chip>
         {sources.length > 0 && <Chip>Sources in {sources.join(", ")}</Chip>}
         {turn.interrupted && <Chip tone="warn">Interrupted</Chip>}

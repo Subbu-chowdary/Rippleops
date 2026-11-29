@@ -8,9 +8,10 @@ type Props = {
   onConfirm: () => void;
   onDiscard: () => void;
   onRecheck?: () => Promise<void>;
+  waitingForYou?: boolean;
 };
 
-export function ActionCard({ action, busy, onConfirm, onDiscard, onRecheck }: Props) {
+export function ActionCard({ action, busy, onConfirm, onDiscard, onRecheck, waitingForYou }: Props) {
   const [armed, setArmed] = useState(false);
   const [checking, setChecking] = useState(false);
   const { proposal, readBack, conflicts } = action;
@@ -128,6 +129,11 @@ export function ActionCard({ action, busy, onConfirm, onDiscard, onRecheck }: Pr
             Discard
           </button>
         </div>
+      )}
+      {waitingForYou && (
+        <p role="status" className="rounded-xl bg-blue/10 p-2 text-[13px] font-semibold text-blue-soft">
+          The assistant heard your yes and is waiting for you to press Create work order.
+        </p>
       )}
       <p className="text-[12px] text-subtle">You can also say &ldquo;yes&rdquo; or &ldquo;haan&rdquo; to confirm by voice.</p>
     </section>
