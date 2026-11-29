@@ -354,11 +354,15 @@ func (r *Runner) inventory(out *TurnResponse, req TurnRequest, slots llm.SlotRes
 }
 
 func (r *Runner) propose(out *TurnResponse, req TurnRequest, slots llm.SlotResult) error {
+	return r.proposeWith(out, req, slots, "Replace discharge valve seal")
+}
+
+func (r *Runner) proposeWith(out *TurnResponse, req TurnRequest, slots llm.SlotResult, description string) error {
 	body, _ := json.Marshal(map[string]any{
 		"machine_code": slots.MachineCode,
 		"assignee":     slots.Assignee,
 		"due":          slots.Due,
-		"description":  "Replace discharge valve seal",
+		"description":  description,
 	})
 	httpReq, err := http.NewRequest(http.MethodPost, r.ActionsURL+"/v1/actions/propose", bytes.NewReader(body))
 	if err != nil {

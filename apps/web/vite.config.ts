@@ -17,7 +17,7 @@ export default defineConfig({
     host: true,
     port: 5173,
     proxy: {
-      "/api": { target: gateway, changeOrigin: true },
+      "/api": { target: gateway, changeOrigin: true, ws: true },
       "/v1": { target: gateway, changeOrigin: true },
       "/healthz": { target: gateway, changeOrigin: true },
     },

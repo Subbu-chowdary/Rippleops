@@ -153,6 +153,7 @@ func main() {
 		forward(w, r, voiceURL+"/v1/llm/slots", "")
 	}))
 	mux.Handle("/v1/llm/", proxy(voiceURL, "", "", ""))
+	mux.Handle("GET /api/live/ws", proxy(voiceURL, "/api/live", "/v1/live", ""))
 	mux.Handle("GET /api/live/status", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, voiceURL+"/v1/live/status", "")
 	}))
@@ -171,7 +172,7 @@ func main() {
 		forward(w, r, target, serviceToken)
 	})))
 
-	handler := safe.EdgeGate(apiKey, jwtSecret)(authz.CORS(corsOrigins)(mux))
+	handler := wsAuth(corsOrigins, safe.EdgeGate(apiKey, jwtSecret)(authz.CORS(corsOrigins)(mux)))
 	httpServer := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
