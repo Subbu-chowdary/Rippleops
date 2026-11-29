@@ -280,7 +280,9 @@ func (s *Server) confirmWO(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.IdempotencyKey == "" {
-		req.IdempotencyKey = "wo-" + time.Now().UTC().Format("20060102T150405")
+		// One key per proposal. A timestamp key collided for two proposals confirmed in the same second,
+		// and the graph then merged them into a single work order while both reported success.
+		req.IdempotencyKey = "wo-" + req.ProposalID
 	}
 	_ = s.Store.Patch(req.ProposalID, func(p *proposal) {
 		p.Status = statusExecuting
