@@ -14,6 +14,7 @@ type ProposalStore interface {
 	SetConfirmed(id string, confirmed bool) error
 	Patch(id string, fn func(*proposal)) error
 	Count() int
+	List(orgID string) []proposal
 }
 
 type memoryStore struct {
@@ -193,4 +194,34 @@ func (s *dirStore) Count() int {
 		return nil
 	})
 	return n
+}
+
+func (s *memoryStore) List(orgID string) []proposal {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []proposal
+	for _, p := range s.data {
+		if p.OrgID == orgID {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func (s *dirStore) List(orgID string) []proposal {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	matches, _ := filepath.Glob(filepath.Join(s.root, filepath.Base(orgID), "*.json"))
+	var out []proposal
+	for _, path := range matches {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		var p proposal
+		if json.Unmarshal(raw, &p) == nil && p.OrgID == orgID {
+			out = append(out, p)
+		}
+	}
+	return out
 }

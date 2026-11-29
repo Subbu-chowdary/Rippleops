@@ -34,3 +34,22 @@ func TestDirStoreSurvivesRestart(t *testing.T) {
 		t.Fatalf("count %d path %s", s2.Count(), filepath.Join(root, "org-a"))
 	}
 }
+
+func TestStoreListIsScopedToOrganisation(t *testing.T) {
+	dir, _ := newDirStore(t.TempDir())
+	for name, s := range map[string]ProposalStore{"memory": newMemoryStore(), "dir": dir} {
+		_ = s.Put(proposal{ID: "a1", OrgID: "org-a", CreatedAt: "2026-11-29T10:00:00Z"})
+		_ = s.Put(proposal{ID: "a2", OrgID: "org-a", CreatedAt: "2026-11-29T11:00:00Z"})
+		_ = s.Put(proposal{ID: "b1", OrgID: "org-b"})
+		got := sortedProposals(s.List("org-a"), 10)
+		if len(got) != 2 || got[0].ID != "a2" || got[1].ID != "a1" {
+			t.Fatalf("%s: want a2,a1 newest first, got %#v", name, got)
+		}
+		if n := len(s.List("org-zzz")); n != 0 {
+			t.Fatalf("%s: unknown org must list nothing, got %d", name, n)
+		}
+		if n := len(s.List("../org-a")); n != 0 {
+			t.Fatalf("%s: path traversal in org id must list nothing, got %d", name, n)
+		}
+	}
+}
