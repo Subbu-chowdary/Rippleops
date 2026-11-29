@@ -48,7 +48,7 @@ jobs:
         run: |
           cd services/voice && go test ./internal/agent/ -run TestMultilingualIntentEval -count=1 -v
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
