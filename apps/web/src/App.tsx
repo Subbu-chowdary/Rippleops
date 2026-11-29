@@ -2,7 +2,6 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { AppShell } from "./components/AppShell";
 import { Landing } from "./pages/Landing";
-import { Assistant } from "./pages/Assistant";
 import { Login } from "./pages/Login";
 import { Register } from "./pages/Register";
 import { Admin } from "./pages/Admin";
@@ -33,14 +32,7 @@ export function App() {
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
-          <Route
-            path="/home"
-            element={
-              <RequireAuth>
-                <Assistant />
-              </RequireAuth>
-            }
-          />
+          <Route path="/home" element={<Navigate to="/app/ask" replace />} />
           <Route
             path="/admin"
             element={

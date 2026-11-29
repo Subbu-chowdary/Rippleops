@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { postTurn, type Turn } from "../lib/api";
-import { freeVoiceSupported, listenOnce, speak, stopSpeaking } from "../freeVoice";
+import { freeVoiceSupported, listenOnce, speak, stopSpeaking, type FreeVoiceLang } from "../freeVoice";
 import { useAuth } from "../lib/auth";
 
 type OnboardingAction = { label: string; to?: string; ask?: string };
@@ -36,7 +36,7 @@ export function Assistant() {
   const [proposalId, setProposalId] = useState("");
   const [voice, setVoice] = useState<VoiceState>("idle");
   const [error, setError] = useState<string | null>(null);
-  const [lang, setLang] = useState("en-IN");
+  const [lang, setLang] = useState<FreeVoiceLang>("en-IN");
   const [panel, setPanel] = useState<"none" | "history" | "menu">("none");
   const deepLinkDone = useRef(false);
   const speakingRef = useRef(false);
@@ -255,7 +255,7 @@ export function Assistant() {
             placeholder="Ask anything about your workspace knowledge…"
             aria-label="Ask"
           />
-          <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Language">
+          <select value={lang} onChange={(e) => setLang(e.target.value as FreeVoiceLang)} aria-label="Language">
             <option value="te-IN">te-IN</option>
             <option value="hi-IN">hi-IN</option>
             <option value="en-IN">en-IN</option>

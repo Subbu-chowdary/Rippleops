@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { freeVoiceSupported, listenOnce, speak, stopSpeaking, type FreeVoiceLang } from "../freeVoice";
 import { getLiveStatus, getSchema, postTurn, type Schema, type Turn } from "../lib/api";
 import { PageHeader } from "../components/PageHeader";
@@ -15,6 +15,7 @@ function speechErrorMessage(err: unknown): string {
 }
 
 export function VoiceConsole() {
+  const [searchParams] = useSearchParams();
   const [schema, setSchema] = useState<Schema | null>(null);
   const [liveStatus, setLiveStatus] = useState<Record<string, unknown> | null>(null);
   const [query, setQuery] = useState("");
@@ -27,6 +28,7 @@ export function VoiceConsole() {
   const [lang, setLang] = useState<FreeVoiceLang>("en-IN");
   const [ttsOn, setTtsOn] = useState(false);
   const [advanced, setAdvanced] = useState(false);
+  const autoSubmitDone = useRef(false);
   const freeVoiceOk = freeVoiceSupported();
 
   useEffect(() => {
@@ -37,6 +39,23 @@ export function VoiceConsole() {
       window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
     }
   }, []);
+
+  // Honor ?q= deep-links from Graph "Use in Ask"
+  useEffect(() => {
+    const q = searchParams.get("q");
+    if (!q || autoSubmitDone.current) return;
+    setQuery(q);
+    autoSubmitDone.current = true;
+    // Auto-submit once schema has loaded (or after a brief delay if already loaded)
+    const submit = () => runTurn(q);
+    if (schema !== null) {
+      submit();
+    } else {
+      const tid = setTimeout(submit, 800);
+      return () => clearTimeout(tid);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, schema]);
 
   async function runTurn(text: string, opts?: { interrupted?: boolean; confirm?: boolean; speakReply?: boolean }) {
     setBusy(true);
@@ -93,11 +112,6 @@ export function VoiceConsole() {
         crumbs={[{ label: "Console", to: "/app" }, { label: "Ask" }]}
         title="Ask the agent"
         description="Ask → interrupt → propose → confirm. Prefer typed Ask when mic fails."
-        actions={
-          <Link to="/home" className="pressable curve-md material px-4 py-2.5 text-[13px] font-semibold">
-            Full assistant →
-          </Link>
-        }
       />
 
       <ol className="grid grid-cols-4 gap-2">
@@ -174,6 +188,22 @@ export function VoiceConsole() {
             {advanced ? "Hide extras" : "More controls"}
           </button>
         </div>
+
+        {/* Sticky confirm tray — always visible when a proposal is pending */}
+        {proposalId && (
+          <div className="mt-3 rounded-lg border border-blue/40 bg-blue/10 p-3">
+            <p className="mb-2 text-[13px] font-semibold text-white">Pending action — confirm to execute</p>
+            <div className="flex flex-wrap gap-2">
+              <Btn disabled={busy} onClick={() => runTurn("yes", { confirm: true })}>
+                Confirm
+              </Btn>
+              <Btn disabled={busy} variant="ghost" onClick={() => { setProposalId(""); setStep(0); }}>
+                Cancel
+              </Btn>
+            </div>
+          </div>
+        )}
+
         {advanced && (
           <div className="mt-3 flex flex-wrap gap-2 border-t border-white/10 pt-3">
             <Btn disabled={busy || listening || !freeVoiceOk} onClick={() => micTurn({ interrupted: true })} variant="ghost">
@@ -182,18 +212,27 @@ export function VoiceConsole() {
             <Btn disabled={busy} onClick={() => stopSpeaking()} variant="ghost">
               Stop TTS
             </Btn>
-            <Btn
-              disabled={busy || !proposalId}
-              onClick={() => runTurn("yes", { confirm: true })}
-              variant="ghost"
-            >
-              Confirm proposal
-            </Btn>
           </div>
         )}
       </section>
 
       {error && <pre className="text-sm text-red-400">{error}</pre>}
+
+      {/* Empty state — shown when no sources are indexed */}
+      {schema !== null && schema.chunk_count === 0 && turns.length === 0 && (
+        <div className="curve-xl material-elevated flex flex-col items-center gap-3 p-8 text-center">
+          <p className="text-[16px] font-semibold text-white">No knowledge indexed yet</p>
+          <p className="max-w-sm text-[13px] text-steel-300">
+            Answers need connected sources. Connect your first data source to start asking questions.
+          </p>
+          <Link
+            to="/app/knowledge/connectors"
+            className="pressable curve-md bg-blue px-5 py-2.5 text-[13px] font-semibold text-white shadow-[0_8px_24px_rgba(23,54,239,0.35)] hover:bg-blue-soft"
+          >
+            Connect a source
+          </Link>
+        </div>
+      )}
 
       <section className="grid gap-3">
         {turns.map((t, i) => (
@@ -228,21 +267,8 @@ export function VoiceConsole() {
             )}
           </article>
         ))}
-        {!turns.length && (
-          <p className="text-[13px] text-white/40">
-            No turns yet. Type a question
-            {(schema?.chunk_count ?? 0) === 0 && (
-              <>
-                {" "}
-                — or{" "}
-                <Link className="underline underline-offset-2" to="/app/knowledge/connectors">
-                  connect a source
-                </Link>{" "}
-                first
-              </>
-            )}
-            .
-          </p>
+        {!turns.length && (schema?.chunk_count ?? 0) > 0 && (
+          <p className="text-[13px] text-white/40">No turns yet. Type a question or use the mic.</p>
         )}
       </section>
     </div>
