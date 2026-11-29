@@ -16,9 +16,9 @@ const turn = {
   trace: [{ name: "intent", ms: 4, detail: "search_knowledge via rules" }, { name: "graph.search", ms: 37, detail: "3 chunks, 6 graph nodes, ranker=rust" }, { name: "speak", ms: 2, detail: "template" }],
 };
 const connectors = [
-  { id: "c1", name: "Plant SOP drive", kind: "gdrive", status: "ready", docs: 128, last_sync: "2026-11-29T05:40:00Z" },
-  { id: "c2", name: "Maintenance tickets", kind: "jira", status: "syncing", docs: 412, last_sync: "2026-11-29T06:10:00Z" },
-  { id: "c3", name: "Shift chat", kind: "slack", status: "needs_reauth", docs: 0, last_sync: null },
+  { id: "c1", name: "Plant SOP drive", kind: "gdrive", status: "ready", docs_ingested: 128, last_sync_at: "2026-11-29T05:40:00Z" },
+  { id: "c2", name: "Maintenance tickets", kind: "jira", status: "syncing", docs_ingested: 412, last_sync_at: "2026-11-29T06:10:00Z" },
+  { id: "c3", name: "Shift chat", kind: "slack", status: "needs_reauth", docs_ingested: 0, last_sync_at: null },
 ];
 let conflicts = [{ conflict_id: "conflict:claim-oem-torque:claim-sop-torque", status: "unresolved", subject: "LINE3-COMP", predicate: "REQUIRES", values: ["torque 52 Nm", "torque 45 Nm"],
   claims: [{ id: "claim-oem-torque", properties: { doc_id: "doc-oem-bulletin-7" } }, { id: "claim-sop-torque", properties: { doc_id: "doc-sop-comp" } }] }];
