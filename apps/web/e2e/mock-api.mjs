@@ -23,6 +23,15 @@ const connectors = [
 let conflicts = [{ conflict_id: "conflict:claim-oem-torque:claim-sop-torque", status: "unresolved", subject: "LINE3-COMP", predicate: "REQUIRES", values: ["torque 52 Nm", "torque 45 Nm"],
   claims: [{ id: "claim-oem-torque", properties: { doc_id: "doc-oem-bulletin-7" } }, { id: "claim-sop-torque", properties: { doc_id: "doc-sop-comp" } }] }];
 
+const proposal = { id: "wo-1", machine_code: "LINE3-COMP", assignee: "Ravi", description: "Replace the discharge valve seal" };
+function turnFor(b) {
+  const text = String(b.text || "").toLowerCase();
+  if (b.confirm) return { spoken_text: "Work order wo-1 created for Ravi.", latency_ms: 40, intent: "confirm_action", language: "en-IN", action: { proposal } };
+  if (/work order/.test(text)) return { spoken_text: "I can create this work order. Say yes to confirm.", latency_ms: 60, intent: "create_work_order", language: "en-IN", needs_confirm: true, blocked: /torque/.test(text), conflicts: /torque/.test(text) ? conflicts : [], action: { proposal, read_back: "Replace the discharge valve seal on LINE3-COMP, assigned to Ravi, high priority." } };
+  if (/slow/.test(text)) return new Promise((r) => setTimeout(() => r(turn), 800));
+  return turn;
+}
+function readBody(req) { return new Promise((r) => { let d = ""; req.on("data", (c) => (d += c)); req.on("end", () => { try { r(JSON.parse(d || "{}")); } catch { r({}); } }); }); }
 const json = (res, body, code = 200) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
 
 http.createServer((req, res) => {
@@ -39,7 +48,7 @@ http.createServer((req, res) => {
   if (p === "/api/live/status") return json(res, { live_ready: false, missing: ["GEMINI_API_KEY"], mode: "text_turn" });
   if (p === "/api/claims/contradictions") return json(res, { conflicts });
   if (p === "/api/claims/conflicts/resolve") { conflicts = []; return json(res, { status: "resolved" }); }
-  if (p === "/api/turn") return json(res, turn);
+  if (p === "/api/turn") return readBody(req).then((b) => json(res, turnFor(b)));
   if (p === "/api/search") return json(res, { chunks, graph_path: path, latency_ms: 3 });
   if (p === "/api/connectors" || p === "/v1/connectors") return json(res, { connectors });
   if (p.startsWith("/api/inventory/")) return json(res, { part_code: "SEAL-DV-22", qty: 3, bin: "B-14" });

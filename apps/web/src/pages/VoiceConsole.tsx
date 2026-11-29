@@ -1,24 +1,30 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { History, PanelRight } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { freeVoiceSupported, listenOnce, speak, stopSpeaking, type FreeVoiceLang } from "../freeVoice";
 import { getClaimConflicts, getSchema, postTurn, type Schema } from "../lib/api";
 import { useLiveVoice } from "../lib/useLiveVoice";
 import type { LiveTurn } from "../lib/liveTurns";
+import { SAMPLE_PROMPTS, isConfirmUtterance, localeLabel, pendingAction, turnCompletedAction, type ThreadItem } from "../lib/askModel";
 import {
-  LOCALES,
-  SAMPLE_PROMPTS,
-  clearThread,
-  isConfirmUtterance,
-  loadThread,
-  localeLabel,
-  pendingAction,
-  saveThread,
-  turnCompletedAction,
-  type ThreadItem,
-} from "../lib/askModel";
+  getCurrentId,
+  loadAll,
+  newConversation,
+  remove as removeConversation,
+  saveAll,
+  setCurrentId,
+  titleFrom,
+  upsert,
+  type Conversation,
+} from "../lib/conversations";
+import { useSizeClass } from "../lib/useSizeClass";
 import { ActionCard } from "../components/ask/ActionCard";
-import { AnswerCard } from "../components/ask/AnswerCard";
+import { AnswerCard, type Feedback } from "../components/ask/AnswerCard";
+import { Composer } from "../components/ask/Composer";
+import { EvidencePanel, type EvidenceTab } from "../components/ask/EvidencePanel";
+import { HistoryRail } from "../components/ask/HistoryRail";
 import { ErrorNotice } from "../components/ErrorNotice";
+import { Button, EmptyState, IconButton, Sheet, cx } from "../components/ui";
 
 const MIC_UNAVAILABLE = "Speech recognition isn't available in this browser. Type your question instead, or use Chrome or Edge.";
 
@@ -28,20 +34,28 @@ function micErrorMessage(err: unknown): string {
   return raw;
 }
 
-function MicIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-      <rect x="9" y="3" width="6" height="11" rx="3" />
-      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-    </svg>
-  );
+function useInitialConversation(): Conversation {
+  return useMemo(() => {
+    const all = loadAll();
+    return all.find((c) => c.id === getCurrentId()) ?? newConversation();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 }
 
 export function VoiceConsole() {
   const [params, setParams] = useSearchParams();
-  const initial = useRef(loadThread()).current;
+  const size = useSizeClass();
+  const initial = useInitialConversation();
+  const [conversations, setConversations] = useState<Conversation[]>(() => loadAll());
+  const [conv, setConv] = useState<Conversation>(initial);
   const [items, setItems] = useState<ThreadItem[]>(initial.items);
   const [proposalId, setProposalId] = useState(initial.proposalId);
+  const [feedback, setFeedback] = useState<Record<string, Feedback>>({});
+  const [evidenceOpen, setEvidenceOpen] = useState(false);
+  const [evidenceTab, setEvidenceTab] = useState<EvidenceTab>("sources");
+  const [evidenceItem, setEvidenceItem] = useState<string>("");
+  const [evidenceSource, setEvidenceSource] = useState<number | undefined>();
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [schema, setSchema] = useState<Schema | null>(null);
   const [engine, setEngine] = useState<"live" | "browser">("live");
   const [waitingConfirm, setWaitingConfirm] = useState("");
@@ -57,13 +71,18 @@ export function VoiceConsole() {
   const qHandled = useRef(false);
   const micOk = freeVoiceSupported();
 
+  const showHistoryRail = size === "large" || size === "xl";
+  const dockedEvidence = size === "xl";
+  const inlineEvidence = size === "expanded" || size === "large";
+  const sheetEvidence = size === "compact" || size === "medium";
+
   useEffect(() => {
     getSchema().then(setSchema).catch((e) => setSchemaError(String(e)));
   }, []);
 
   /** A turn finished by Gemini Live joins the same thread and action flow as a typed turn. */
   function onLiveTurn(lt: LiveTurn) {
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const id = newItemId();
     setItems((prev) => [...prev, { id, query: lt.query, lang, at: Date.now(), turn: lt.turn }]);
     const pending = pendingAction(lt.turn);
     if (pending) setProposalId(pending.proposal.id);
@@ -81,11 +100,19 @@ export function VoiceConsole() {
     if (live.error && !live.active) setEngine("browser");
   }, [live.error, live.active]);
 
+  // Persist the current conversation whenever it changes, and keep the history list in step.
   useEffect(() => {
-    saveThread(items, proposalId);
+    const next: Conversation = { ...conv, items, proposalId, title: titleFrom(items), updatedAt: items.length ? Date.now() : conv.updatedAt };
+    setConversations((prev) => {
+      const list = upsert(prev, next);
+      saveAll(list);
+      return list;
+    });
+    setCurrentId(conv.id);
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     endRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "end" });
-  }, [items, proposalId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, proposalId, conv.id]);
 
   useEffect(() => {
     const q = params.get("q");
@@ -107,7 +134,7 @@ export function VoiceConsole() {
     }
     // Only an explicit "yes" may touch a pending proposal; any other request must leave it pending.
     const confirm = !!proposalId && isConfirmUtterance(trimmed);
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const id = newItemId();
     setItems((prev) => [...prev, { id, query: opts.display ?? trimmed, lang: useLang, at: Date.now() }]);
     setQuery("");
     setBusy(true);
@@ -176,14 +203,46 @@ export function VoiceConsole() {
     setSpeaking(false);
   }
 
-  function newConversation() {
+  function resetTo(next: Conversation) {
     stop();
     live.stop();
-    clearThread();
-    setItems([]);
-    setProposalId("");
+    setConv(next);
+    setItems(next.items);
+    setProposalId(next.proposalId);
+    setWaitingConfirm("");
     setMicError(null);
+    setEvidenceOpen(false);
+    setEvidenceItem("");
+    setHistoryOpen(false);
   }
+
+  function startNew() {
+    // An empty conversation is already "new"; do not stack blank ones.
+    if (items.length === 0) return;
+    resetTo(newConversation());
+  }
+
+  function openConversation(id: string) {
+    if (id === conv.id) return setHistoryOpen(false);
+    const found = conversations.find((c) => c.id === id);
+    if (found) resetTo(found);
+  }
+
+  function deleteConversation(id: string) {
+    setConversations((prev) => {
+      const list = removeConversation(prev, id);
+      saveAll(list);
+      return list;
+    });
+    if (id === conv.id) resetTo(newConversation());
+  }
+
+  const openEvidence = useCallback((itemId: string, tab: EvidenceTab, index?: number) => {
+    setEvidenceItem(itemId);
+    setEvidenceTab(tab);
+    setEvidenceSource(index);
+    setEvidenceOpen(true);
+  }, []);
 
   /** Re-read conflicts after the operator resolved them elsewhere. Confirm is still re-checked by the server. */
   async function recheckConflicts() {
@@ -201,18 +260,6 @@ export function VoiceConsole() {
     }
   }
 
-  function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    void send(query);
-  }
-
-  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      void send(query);
-    }
-  }
-
   // The proposal stays on screen until it is confirmed or discarded, even after other questions.
   const pendingItem = proposalId
     ? [...items].reverse().find((it) => it.turn && pendingAction(it.turn)?.proposal.id === proposalId)
@@ -220,240 +267,225 @@ export function VoiceConsole() {
   const pending = pendingItem?.turn ? pendingAction(pendingItem.turn) : null;
   const empty = items.length === 0;
   const noKnowledge = schema !== null && schema.chunk_count === 0;
+
+  // Evidence shows the answer the user picked, or else the latest answer that has one.
+  const lastAnswered = [...items].reverse().find((it) => it.turn);
+  const evidenceTurnItem = items.find((it) => it.id === evidenceItem && it.turn) ?? lastAnswered;
+  const evidencePanelOpen = dockedEvidence || evidenceOpen;
+
   const liveLabels = { idle: "Tap the mic to start Gemini Live", connecting: "Connecting…", listening: "Listening. Just talk.", thinking: "Thinking…", speaking: "Speaking. Talk to interrupt." } as const;
-  const voiceState = liveMode
+  const statusText = liveMode
     ? liveLabels[live.ui]
     : listening
-    ? "Listening…"
-    : busy
-      ? "Thinking…"
-      : speaking
-        ? "Speaking. Tap the mic to interrupt."
-        : micOk
-          ? "Tap the mic to speak"
-          : "Mic unavailable, type instead";
+      ? "Listening…"
+      : busy
+        ? "Thinking…"
+        : speaking
+          ? "Speaking. Tap the mic to interrupt."
+          : micOk
+            ? "Tap the mic to speak"
+            : "Mic unavailable, type instead";
+
+  const evidencePanel = (onClose?: () => void) => (
+    <EvidencePanel turn={evidenceTurnItem?.turn} tab={evidenceTab} onTab={setEvidenceTab} selected={evidenceSource} onClose={onClose} />
+  );
+  const historyRail = (
+    <HistoryRail conversations={conversations} currentId={conv.id} onSelect={openConversation} onNew={startNew} onDelete={deleteConversation} />
+  );
+
+  const cols = showHistoryRail
+    ? dockedEvidence
+      ? "grid-cols-[320px_minmax(0,1fr)_480px]"
+      : evidencePanelOpen
+        ? "grid-cols-[280px_minmax(0,1fr)_400px]"
+        : "grid-cols-[280px_minmax(0,1fr)]"
+    : inlineEvidence && evidencePanelOpen
+      ? "grid-cols-[minmax(0,1fr)_380px]"
+      : "grid-cols-[minmax(0,1fr)]";
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6 md:px-6">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-semibold tracking-tight text-fg">Ask</h1>
-          <p className="mt-1 text-sm text-muted">
-            {schema ? `Graph: ${schema.backend} · ${schema.chunk_count} indexed chunks` : "Connecting to the graph…"} · Voice:{" "}
-            {liveMode ? (
-              `Gemini Live${live.status?.model ? ` (${live.status.model})` : ""}`
-            ) : live.unsupported && live.configured ? (
-              <span title={live.unsupported}>browser speech (Gemini Live needs HTTPS or localhost)</span>
-            ) : (
-              <span title={live.status?.missing?.length ? `Gemini Live needs: ${live.status.missing.join(", ")}` : undefined}>
-                browser speech{live.configured ? "" : " (Gemini Live not configured)"}
-              </span>
-            )}
-          </p>
-        </div>
-        {live.available && (
-          <div role="radiogroup" aria-label="Voice engine" className="grid grid-cols-2 gap-1 rounded-xl bg-fg/[0.06] p-1 text-xs">
-            {(["live", "browser"] as const).map((e) => (
-              <button
-                key={e}
-                type="button"
-                role="radio"
-                aria-checked={engine === e}
-                disabled={live.active}
-                onClick={() => setEngine(e)}
-                className={`touch rounded-md px-3 font-semibold disabled:opacity-60 ${engine === e ? "bg-blue text-on-accent" : "text-muted hover:bg-fg/[0.06]"}`}
-              >
-                {e === "live" ? "Gemini Live" : "Browser"}
-              </button>
-            ))}
+    <div className={cx("grid h-[calc(100dvh-7.5rem)] min-h-0 sm:h-[calc(100dvh-3.5rem)]", cols)} data-testid="ask-workspace" data-size={size}>
+      {showHistoryRail && <aside aria-label="History" className="min-h-0 border-r border-line bg-sunken">{historyRail}</aside>}
+
+      <section aria-label="Conversation" className="flex min-h-0 min-w-0 flex-col">
+        <div className="flex items-center gap-2 border-b border-line px-4 py-2 md:px-6">
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-lg font-semibold text-fg">{items.length ? titleFrom(items) : "Ask"}</h1>
+            <p className="truncate text-xs text-subtle">
+              {schema ? `${schema.backend} · ${schema.chunk_count} indexed chunks` : "Connecting to the graph…"} ·{" "}
+              {liveMode ? (
+                `Gemini Live${live.status?.model ? ` (${live.status.model})` : ""}`
+              ) : live.unsupported && live.configured ? (
+                <span title={live.unsupported}>browser speech (Gemini Live needs HTTPS or localhost)</span>
+              ) : (
+                <span title={live.status?.missing?.length ? `Gemini Live needs: ${live.status.missing.join(", ")}` : undefined}>
+                  browser speech{live.configured ? "" : " (Gemini Live not configured)"}
+                </span>
+              )}
+            </p>
           </div>
-        )}
-        {!empty && (
-          <button
-            type="button"
-            onClick={newConversation}
-            className="pressable touch rounded-xl border border-line px-3 py-1.5 text-sm font-semibold text-muted hover:bg-fg/[0.06]"
-          >
-            New conversation
-          </button>
-        )}
-      </header>
-
-      {schemaError && <ErrorNotice error={schemaError} />}
-
-      {empty && noKnowledge && (
-        <div className="rounded-xl border border-line bg-surface p-8 text-center">
-          <p className="text-base font-semibold text-fg">No knowledge indexed yet</p>
-          <p className="mx-auto mt-2 max-w-sm text-sm text-muted">
-            Answers need connected sources. Connect your first data source to start asking questions.
-          </p>
-          <Link
-            to="/app/knowledge/connectors"
-            className="pressable touch mt-4 inline-flex items-center rounded-xl bg-blue px-5 py-2 text-sm font-semibold text-on-accent"
-          >
-            Connect a source
-          </Link>
+          {!showHistoryRail && (
+            <IconButton label="History" onClick={() => setHistoryOpen(true)}>
+              <History aria-hidden size={18} />
+            </IconButton>
+          )}
+          {!dockedEvidence && (
+            <IconButton label={evidenceOpen ? "Hide evidence" : "Show evidence"} active={evidenceOpen} onClick={() => setEvidenceOpen((o) => !o)}>
+              <PanelRight aria-hidden size={18} />
+            </IconButton>
+          )}
         </div>
-      )}
 
-      {empty && !noKnowledge && (
-        <section aria-label="Sample questions" className="space-y-3">
-          <p className="text-sm text-muted">
-            Ask in the language you speak. Answers cite the source they came from, and nothing is written until you confirm.
-          </p>
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {SAMPLE_PROMPTS.map((p) => (
-              <li key={p.text}>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => {
-                    setLang(p.lang);
-                    void send(p.text, { lang: p.lang });
-                  }}
-                  className="pressable touch h-full w-full rounded-xl border border-line bg-surface p-3 text-left hover:border-blue/60 disabled:opacity-50"
-                >
-                  <span className="block text-sm text-fg">{p.text}</span>
-                  <span className="mt-1 block text-xs text-subtle">
-                    {p.hint} · {localeLabel(p.lang)}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-[760px] space-y-5 px-4 py-6 md:px-6">
+            {schemaError && <ErrorNotice error={schemaError} />}
 
-      <div role="log" aria-live="polite" aria-label="Conversation" className="space-y-5">
-        {items.map((item, idx) => (
-          <section key={item.id} className="space-y-3">
-            <p className="ml-auto w-fit max-w-[85%] rounded-xl rounded-br-md bg-blue px-4 py-2 text-sm text-on-accent">{item.query}</p>
-            {item.error ? (
-              <ErrorNotice
-                error={item.error}
-                onRetry={idx === items.length - 1 ? () => void send(item.query, { lang: item.lang as FreeVoiceLang }) : undefined}
+            {empty && noKnowledge && (
+              <EmptyState
+                title="No knowledge indexed yet"
+                description="Answers need connected sources. Connect your first data source to start asking questions."
+                action={
+                  <Link to="/app/knowledge/connectors" className="pressable touch inline-flex items-center rounded-md bg-blue px-5 text-sm font-semibold text-on-accent">
+                    Connect a source
+                  </Link>
+                }
               />
-            ) : item.turn ? (
-              <AnswerCard turn={item.turn} lang={item.lang} />
-            ) : (
-              <div aria-busy="true" className="animate-pulse space-y-2 rounded-xl border border-line bg-surface p-5">
-                <div className="h-3 w-2/3 rounded bg-fg/10" />
-                <div className="h-3 w-1/2 rounded bg-fg/10" />
-                <p className="sr-only">Thinking</p>
-              </div>
             )}
-          </section>
-        ))}
-        {liveMode && live.active && (live.partial.query || live.partial.answer) && (
-          <section aria-label="Live conversation in progress" className="space-y-2">
-            {live.partial.query && (
-              <p className="ml-auto w-fit max-w-[85%] rounded-xl rounded-br-md bg-blue/70 px-4 py-2 text-sm text-on-accent">{live.partial.query}</p>
-            )}
-            {live.partial.answer && (
-              <p className="rounded-xl border border-line bg-surface p-4 text-base leading-relaxed text-fg">{live.partial.answer}</p>
-            )}
-          </section>
-        )}
-        {pending && (
-          <ActionCard
-            action={pending}
-            busy={busy}
-            waitingForYou={waitingConfirm === pending.proposal.id}
-            onConfirm={() => {
-              // Only the Live session that issued a proposal can confirm it; any other proposal (typed earlier,
-              // restored after a reload, or made before Live started) goes through the regular confirm path.
-              if (liveMode && live.active && live.issued(pending.proposal.id)) live.uiConfirm(pending.proposal.id);
-              else void send("yes", { display: "Yes, create the work order", forceText: true });
-            }}
-            onDiscard={() => {
-              if (liveMode && live.active && live.issued(pending.proposal.id)) live.uiDiscard(pending.proposal.id);
-              setProposalId("");
-              setWaitingConfirm("");
-            }}
-            onRecheck={recheckConflicts}
-          />
-        )}
-      </div>
-      <div ref={endRef} className="h-px scroll-mb-80 md:scroll-mb-56" />
 
-      <form
-        onSubmit={onSubmit}
-        className="sticky bottom-[4.75rem] z-10 rounded-xl border border-line bg-surface p-2 shadow-xl sm:bottom-4"
-      >
-        <label htmlFor="ask-input" className="sr-only">
-          Ask a question
-        </label>
-        <textarea
-          id="ask-input"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={onKeyDown}
-          rows={2}
-          placeholder="Ask about a machine, a part or a procedure…"
-          className="w-full resize-none rounded-xl bg-transparent p-2 text-base text-fg outline-none placeholder:text-subtle"
-        />
-        <div className="flex flex-wrap items-center gap-2 px-1 pb-1">
-          <label className="sr-only" htmlFor="ask-lang">
-            Language
-          </label>
-          <select
-            id="ask-lang"
-            value={lang}
-            onChange={(e) => setLang(e.target.value as FreeVoiceLang)}
-            className="touch rounded-md border border-line bg-surface px-2 text-sm text-fg"
-          >
-            {LOCALES.map((l) => (
-              <option key={l.code} value={l.code}>
-                {l.label}
-              </option>
-            ))}
-          </select>
-          {!liveMode && (
-            <label className="flex cursor-pointer items-center gap-1.5 text-sm text-muted">
-              <input type="checkbox" checked={ttsOn} onChange={(e) => setTtsOn(e.target.checked)} />
-              Speak replies
-            </label>
-          )}
-          <span className="flex-1" />
-          <span className="sr-only sm:not-sr-only sm:text-right sm:text-xs sm:text-subtle" role="status">
-            {voiceState}
-          </span>
-          {!liveMode && (speaking || busy) && (
-            <button
-              type="button"
-              onClick={stop}
-              className="pressable touch rounded-md border border-line px-3 text-sm font-semibold text-muted hover:bg-fg/[0.06]"
-            >
-              Stop
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => void micTurn()}
-            disabled={liveMode ? live.ui === "connecting" : listening || (busy && !speaking)}
-            aria-pressed={liveMode ? live.active : listening}
-            aria-label={liveMode ? (live.active ? "End Gemini Live" : "Start Gemini Live") : listening ? "Listening" : speaking ? "Interrupt and speak" : "Speak"}
-            style={liveMode && live.ui === "listening" ? { boxShadow: `0 0 0 ${Math.min(14, Math.round(live.level * 90))}px color-mix(in srgb, var(--blue) 30%, transparent)` } : undefined}
-            className={`pressable flex h-14 w-14 items-center justify-center rounded-full bg-blue text-on-accent shadow-md disabled:opacity-50 ${
-              listening || live.ui === "connecting" ? "animate-pulse ring-4 ring-blue/30" : ""
-            } ${liveMode && live.ui === "speaking" ? "ring-4 ring-ok/40" : ""}`}
-          >
-            {liveMode && live.active ? <span aria-hidden className="h-4 w-4 rounded-md bg-current" /> : <MicIcon />}
-          </button>
-          <button
-            type="submit"
-            disabled={busy || !query.trim()}
-            className="pressable touch rounded-xl bg-blue px-4 text-sm font-semibold text-on-accent disabled:opacity-40"
-          >
-            Send
-          </button>
+            {empty && !noKnowledge && (
+              <section aria-label="Sample questions" className="space-y-4 pt-4">
+                <div>
+                  <h2 className="text-2xl font-semibold text-fg">What do you need to know?</h2>
+                  <p className="mt-1 max-w-[60ch] text-sm text-muted">
+                    Ask in the language you speak. Answers cite the source they came from, and nothing is written until you confirm.
+                  </p>
+                </div>
+                <ul className="grid gap-2 sm:grid-cols-2">
+                  {SAMPLE_PROMPTS.map((p) => (
+                    <li key={p.text}>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setLang(p.lang);
+                          void send(p.text, { lang: p.lang });
+                        }}
+                        className="pressable touch h-full w-full rounded-xl border border-line bg-surface p-3 text-left hover:border-blue/60 disabled:opacity-50"
+                      >
+                        <span className="block text-sm text-fg">{p.text}</span>
+                        <span className="mt-1 block text-xs text-subtle">
+                          {p.hint} · {localeLabel(p.lang)}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            <div role="log" aria-live="polite" aria-label="Conversation" className="space-y-5">
+              {items.map((item, idx) => (
+                <section key={item.id} className="space-y-3">
+                  <p className="ml-auto w-fit max-w-[85%] rounded-xl bg-blue px-4 py-2 text-sm text-on-accent">{item.query}</p>
+                  {item.error ? (
+                    <ErrorNotice
+                      error={item.error}
+                      onRetry={idx === items.length - 1 ? () => void send(item.query, { lang: item.lang as FreeVoiceLang }) : undefined}
+                    />
+                  ) : item.turn ? (
+                    <AnswerCard
+                      turn={item.turn}
+                      lang={item.lang}
+                      isLast={idx === items.length - 1}
+                      feedback={feedback[item.id]}
+                      selectedSource={evidencePanelOpen && evidenceTurnItem?.id === item.id && evidenceTab === "sources" ? evidenceSource : undefined}
+                      onFeedback={(f) => setFeedback((prev) => ({ ...prev, [item.id]: f }))}
+                      onOpenEvidence={(tab, i) => openEvidence(item.id, tab, i)}
+                      onFollowUp={(t) => void send(t)}
+                    />
+                  ) : (
+                    <div aria-busy="true" className="animate-pulse space-y-2 rounded-xl border border-line bg-surface p-5">
+                      <div className="h-3 w-2/3 rounded-md bg-fg/10" />
+                      <div className="h-3 w-1/2 rounded-md bg-fg/10" />
+                      <p className="sr-only">Thinking</p>
+                    </div>
+                  )}
+                </section>
+              ))}
+              {liveMode && live.active && (live.partial.query || live.partial.answer) && (
+                <section aria-label="Live conversation in progress" className="space-y-2">
+                  {live.partial.query && <p className="ml-auto w-fit max-w-[85%] rounded-xl bg-blue/70 px-4 py-2 text-sm text-on-accent">{live.partial.query}</p>}
+                  {live.partial.answer && <p className="max-w-[60ch] rounded-xl border border-line bg-surface p-4 text-base leading-relaxed text-fg">{live.partial.answer}</p>}
+                </section>
+              )}
+              {pending && (
+                <ActionCard
+                  action={pending}
+                  busy={busy}
+                  waitingForYou={waitingConfirm === pending.proposal.id}
+                  onConfirm={() => {
+                    // Only the Live session that issued a proposal can confirm it; any other proposal (typed earlier,
+                    // restored after a reload, or made before Live started) goes through the regular confirm path.
+                    if (liveMode && live.active && live.issued(pending.proposal.id)) live.uiConfirm(pending.proposal.id);
+                    else void send("yes", { display: "Yes, create the work order", forceText: true });
+                  }}
+                  onDiscard={() => {
+                    if (liveMode && live.active && live.issued(pending.proposal.id)) live.uiDiscard(pending.proposal.id);
+                    setProposalId("");
+                    setWaitingConfirm("");
+                  }}
+                  onRecheck={recheckConflicts}
+                />
+              )}
+            </div>
+            <div ref={endRef} className="h-px" />
+          </div>
         </div>
-        {micError && (
-          <p role="alert" className="px-2 pb-1 text-xs text-warn">
-            {micError}
-          </p>
-        )}
-      </form>
+
+        <div className="border-t border-line bg-canvas px-4 py-3 md:px-6">
+          <Composer
+            query={query}
+            onQuery={setQuery}
+            onSend={() => void send(query)}
+            lang={lang}
+            onLang={setLang}
+            liveAvailable={live.available}
+            liveMode={liveMode}
+            liveActive={live.active}
+            liveConnecting={live.ui === "connecting"}
+            liveSpeaking={live.ui === "speaking"}
+            engine={engine}
+            onEngine={setEngine}
+            listening={listening}
+            busy={busy}
+            speaking={speaking}
+            ttsOn={ttsOn}
+            onTts={setTtsOn}
+            statusText={statusText}
+            micError={micError}
+            micLevel={live.level}
+            onMic={() => void micTurn()}
+            onStop={stop}
+          />
+        </div>
+      </section>
+
+      {!sheetEvidence && evidencePanelOpen && (
+        <aside aria-label="Evidence" className="min-h-0 border-l border-line">
+          {evidencePanel(dockedEvidence ? undefined : () => setEvidenceOpen(false))}
+        </aside>
+      )}
+
+      <Sheet open={sheetEvidence && evidenceOpen} onClose={() => setEvidenceOpen(false)} title="Evidence" side={size === "compact" ? "bottom" : "right"}>
+        {evidencePanel()}
+      </Sheet>
+      <Sheet open={!showHistoryRail && historyOpen} onClose={() => setHistoryOpen(false)} title="History" side={size === "compact" ? "bottom" : "right"}>
+        {historyRail}
+      </Sheet>
     </div>
   );
+}
+
+function newItemId(): string {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }

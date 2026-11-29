@@ -148,12 +148,11 @@ export function AppShell() {
           <button
             type="button"
             onClick={() => setPalette(true)}
-            aria-label="Search pages or ask a question"
             className="pressable touch ml-auto flex min-w-0 items-center gap-2 rounded-md border border-line bg-surface px-3 text-sm text-subtle hover:text-muted sm:ml-0 sm:max-w-md sm:flex-1"
           >
             <Search aria-hidden size={16} className="shrink-0" />
-            <span className="hidden min-w-0 flex-1 truncate text-left sm:block">Search or ask…</span>
-            <kbd className="hidden rounded border border-line px-1.5 text-xs text-subtle md:block">⌘K</kbd>
+            <span className="sr-only min-w-0 flex-1 truncate text-left sm:not-sr-only">Search or ask</span>
+            <kbd aria-hidden className="hidden rounded border border-line px-1.5 text-xs text-subtle md:block">⌘K</kbd>
           </button>
           <div className="sm:ml-auto">
             <AccountMenu status={status} />
