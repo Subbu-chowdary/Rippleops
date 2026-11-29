@@ -73,6 +73,7 @@ Five size classes are designed and tested equally: phone, tablet portrait, table
 The screenshots are rendered by `npm run screenshots` from fixture data (the same demo domain as the committed Relate store), not from a live stack.
 
 ```bash
+make accept                 # one command: PASS / FAIL / NOT RUN for every check (FULL=1 adds the browser suite)
 cd apps/web
 npm test                    # unit tests
 npx playwright test         # layout, keyboard and axe accessibility at 7 viewports, light and dark

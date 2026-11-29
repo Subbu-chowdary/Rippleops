@@ -1,4 +1,4 @@
-.PHONY: help build dev stop restart status prod-up prod-down workers tidy test test-relate fast test-fast e2e e2e-edge demo demo-down demo-conflict live-check fetch-ffi seed inspect
+.PHONY: accept help build dev stop restart status prod-up prod-down workers tidy test test-relate fast test-fast e2e e2e-edge demo demo-down demo-conflict live-check fetch-ffi seed inspect
 
 help:
 	@echo "RippleOps make targets:"
@@ -90,3 +90,6 @@ tidy:
 	cd services/gateway && go mod tidy
 	cd services/actions && go mod tidy
 	cd services/voice && go mod tidy
+
+accept:
+	./scripts/accept.sh
