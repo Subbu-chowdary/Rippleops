@@ -63,6 +63,22 @@ Open http://127.0.0.1:5173 and sign in with `demo@rippleops.dev` / `rippleops-de
 
 `make demo` needs no Gemini key. Without one, voice uses your browser's speech recognition and synthesis (Chrome or Edge) and typed input always works.
 
+### The console
+
+Five size classes are designed and tested equally: phone, tablet portrait, tablet landscape or laptop, desktop and wide. Ask is three panes on a large screen (history, thread, evidence) and the evidence becomes a sheet on smaller ones. Graph and Lineage fill the screen. Light, dark and a large-controls mode are in the account menu.
+
+![Ask at 1440 wide](docs/screenshots/ask-1440.png)
+![Ask on a phone](docs/screenshots/ask-390.png)
+
+The screenshots are rendered by `npm run screenshots` from fixture data (the same demo domain as the committed Relate store), not from a live stack.
+
+```bash
+cd apps/web
+npm test                    # unit tests
+npx playwright test         # layout, keyboard and axe accessibility at 7 viewports, light and dark
+npm run check:bundle        # first-load JS budget
+```
+
 ### Develop locally
 
 ```bash
@@ -137,6 +153,10 @@ Notes:
 **Optional beat: sources that disagree.** Run `make demo-conflict` before step 3. It adds an OEM bulletin that contradicts the SOP (torque 52 Nm against 45 Nm). The agent then warns by voice, the work order card names both sources and disables Confirm, and Confirm only unlocks after you pick a source on the Conflicts screen. Verify the trail with `make inspect Q='"MATCH (a:Chunk)-[:SUPPORTS]->(c:Claim)-[:CONTRADICTS]->(d:Claim)<-[:SUPPORTS]-(b:Chunk) RETURN c.object, a.doc_id, d.object, b.doc_id"'`. Reset with `make demo-down && git checkout data/rippleops-store/demo`.
 
 More scenarios (conflicting evidence, zero stock, abort and idempotency, prompt injection) are in [`usecases/`](usecases).
+
+## Video storyboard (about 2 minutes)
+
+See [`docs/DEMO_VIDEO.md`](docs/DEMO_VIDEO.md).
 
 ## Architecture
 
