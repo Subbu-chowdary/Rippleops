@@ -46,7 +46,11 @@ func main() {
 	for {
 		m, err := s.Read()
 		if err != nil {
-			fail("setup was rejected: %v\n        Usually the model id is wrong or not enabled for this key (GEMINI_LIVE_MODEL),\n        or the API expects different setup fields: adjust them with GEMINI_LIVE_SETUP_JSON.", err)
+			hint := "Usually the model id is wrong or not enabled for this key (GEMINI_LIVE_MODEL),\n        or the API expects different setup fields: adjust them with GEMINI_LIVE_SETUP_JSON."
+			if strings.Contains(err.Error(), "API key not valid") || strings.Contains(err.Error(), "API_KEY_INVALID") {
+				hint = "Google reached us and rejected the key itself. Check GEMINI_API_KEY (create one in Google AI Studio)."
+			}
+			fail("setup was rejected: %v\n        %s", err, hint)
 		}
 		if m.SetupComplete != nil {
 			ok("setup accepted")
