@@ -154,6 +154,14 @@ func (s *Store) Migrate(ctx context.Context) error {
 			return fmt.Errorf("migrate stageQueueSQL fallback: %w", err)
 		}
 	}
+	// Multiple graphs per organisation.
+	dir := "migrations"
+	if i := strings.LastIndex(path, "/"); i >= 0 {
+		dir = path[:i]
+	}
+	if err := s.migrateGraphs(ctx, dir); err != nil {
+		return err
+	}
 	return nil
 }
 

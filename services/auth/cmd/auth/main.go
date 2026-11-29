@@ -165,6 +165,8 @@ func main() {
 		})
 	})
 
+	registerGraphRoutes(mux, st, jwtSecret)
+
 	// P8: OAuth browser consent — authorize URL + PKCE; tokens stay vault-backed (refs only).
 	mux.HandleFunc("POST /v1/auth/oauth/{provider}/start", func(w http.ResponseWriter, r *http.Request) {
 		c, err := claimsFrom(r, jwtSecret)

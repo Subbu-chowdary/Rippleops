@@ -5,7 +5,7 @@ import { getClaimConflicts, getLiveStatus, getSchema, listConnectors, type Conne
 import { SAMPLE_PROMPTS } from "../lib/askModel";
 import { useAuth } from "../lib/auth";
 import { connectorState, needsAttention } from "../lib/connectorStatus";
-import { loadAll } from "../lib/conversations";
+import { loadAll, setCurrentId } from "../lib/conversations";
 import { Button, Card, EmptyState, Skeleton, StatusChip } from "../components/ui";
 
 function greeting(now = new Date()): string {
@@ -132,7 +132,7 @@ export function Home() {
             <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
               {recent.map((c) => (
                 <li key={c.id}>
-                  <Link to="/app/ask" onClick={() => { try { localStorage.setItem("rippleops.ask.current", c.id); } catch { /* ignore */ } }} className="pressable touch flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-fg/[0.04]">
+                  <Link to="/app/ask" onClick={() => setCurrentId(c.id)} className="pressable touch flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-fg/[0.04]">
                     <span className="min-w-0 flex-1 truncate text-fg">{c.title}</span>
                     <span className="shrink-0 text-xs text-subtle">{new Date(c.updatedAt).toLocaleDateString()}</span>
                   </Link>

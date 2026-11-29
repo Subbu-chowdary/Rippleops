@@ -12,6 +12,11 @@ const (
 	HeaderServiceToken = "X-RippleOps-Service-Token"
 	HeaderOrgID        = "X-RippleOps-Org"
 	HeaderStoreKey     = "X-RippleOps-Store-Key"
+	// HeaderGraph is how a client asks for one of its organisation's graphs. The gateway checks access and then
+	// replaces the store key; the header itself is never trusted by upstream services.
+	HeaderGraph = "X-RippleOps-Graph"
+	// HeaderGraphKey is set only by the gateway after access was granted. Clients' copies are always removed.
+	HeaderGraphKey = "X-RippleOps-Graph-Key"
 )
 
 // APIKeyFromRequest reads X-API-Key or Authorization: Bearer.
@@ -155,7 +160,7 @@ func CORS(allowlist []string) func(http.Handler) http.Handler {
 					w.Header().Set("Access-Control-Allow-Credentials", "true")
 				}
 			}
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key, X-Trace-Id, X-RippleOps-Service-Token, X-RippleOps-Org, X-RippleOps-Store-Key")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key, X-Trace-Id, X-RippleOps-Service-Token, X-RippleOps-Org, X-RippleOps-Store-Key, X-RippleOps-Graph")
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 			if r.Method == http.MethodOptions {
 				w.WriteHeader(http.StatusNoContent)

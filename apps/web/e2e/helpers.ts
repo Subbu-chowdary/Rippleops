@@ -1,9 +1,9 @@
 import type { Page } from "@playwright/test";
 
-export async function openApp(page: Page, to: string, theme: "light" | "dark" = "light") {
+export async function openApp(page: Page, to: string, theme: "light" | "dark" = "light", graph = "") {
   // Each test gets its own mock-API state, so tests that change data never affect each other.
   await page.context().setExtraHTTPHeaders({ "x-test-id": `${Date.now()}-${Math.random().toString(36).slice(2)}` });
-  await page.goto(`/api/seed?theme=${theme}&to=${encodeURIComponent(to)}`);
+  await page.goto(`/api/seed?theme=${theme}&to=${encodeURIComponent(to)}${graph ? `&graph=${graph}` : ""}`);
   await page.waitForURL((u) => u.pathname + u.search === to || u.pathname === to.split("?")[0]);
   await page.waitForLoadState("networkidle");
 }
@@ -17,6 +17,7 @@ export const PAGES = [
   "/app/knowledge/graph",
   "/app/knowledge/lineage",
   "/app/knowledge/relationships",
+  "/app/graphs",
   "/app/knowledge/semantics",
   "/app/knowledge/docs",
   "/app/knowledge/workflows",

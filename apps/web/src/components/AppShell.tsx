@@ -6,6 +6,8 @@ import { useAuth } from "../lib/auth";
 import { ThemeControls } from "./ThemeControls";
 import { PageTransition } from "./PageTransition";
 import { AccountMenu } from "./shell/AccountMenu";
+import { GraphSwitcher } from "./shell/GraphSwitcher";
+import { useGraph } from "../lib/graphContext";
 import { CommandPalette } from "./shell/CommandPalette";
 import { EXPLORE, MANAGE, PRIMARY, TABS, type NavItem } from "./shell/nav";
 import { useConflictCount } from "./shell/useConflictCount";
@@ -28,6 +30,7 @@ function readCollapsed(): boolean {
 export function AppShell() {
   const loc = useLocation();
   const { isAdmin, logout } = useAuth();
+  const { current: graph } = useGraph();
   const conflicts = useConflictCount();
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [palette, setPalette] = useState(false);
@@ -154,18 +157,20 @@ export function AppShell() {
             <span className="sr-only min-w-0 flex-1 truncate text-left sm:not-sr-only">Search or ask</span>
             <kbd aria-hidden className="hidden rounded border border-line px-1.5 text-xs text-subtle md:block">⌘K</kbd>
           </button>
-          <div className="sm:ml-auto">
+          <div className="flex items-center gap-2 sm:ml-auto">
+            <GraphSwitcher />
             <AccountMenu status={status} />
           </div>
         </header>
 
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 pb-16 outline-none sm:pb-0">
+          {/* Keyed by graph: switching graphs remounts the page, so everything on it is read again from the new graph. */}
           {fullBleed ? (
-            <Outlet />
+            <Outlet key={graph.id} />
           ) : (
             <PageContainer>
               <PageTransition>
-                <Outlet />
+                <Outlet key={graph.id} />
               </PageTransition>
             </PageContainer>
           )}

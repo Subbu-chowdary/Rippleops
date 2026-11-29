@@ -68,3 +68,34 @@ Relate keeps graph + indexes **in process memory**, with **one writer per store*
 
 Full review: [ARCHITECTURE_REVIEW_V2.md](./ARCHITECTURE_REVIEW_V2.md).  
 Architecture lock: [ADR-010](./adr/ADR-010-architecture-lock-2026-11-28.md) · [PRODUCTION_ARCHITECTURE.md](./PRODUCTION_ARCHITECTURE.md).
+
+## Multiple graphs per organisation
+
+An organisation owns its **default graph** (the original store at `{org store key}`) and any number of further graphs.
+
+```
+RIPPLEOPS_STORE_PATH/
+  {org}/                  <- default graph
+  {org}--g0123456789ab/   <- another graph (a sibling directory, never a child: Relate cannot open a store inside a store)
+```
+
+| Piece | Where |
+|---|---|
+| `graphs`, `graph_members` tables | PostgreSQL, `services/auth/migrations/005_graphs.sql` |
+| Access decision (pure function, tested as a matrix) | `authz.GraphAccess`, `packages/go/authz/graphs.go` |
+| Store key for a graph | `authz.GraphStoreKey` (strict id pattern, length limit, no `--` in the org key) |
+| Graph API | `GET/POST /api/graphs`, `GET/DELETE /api/graphs/{id}`, `GET/PUT/DELETE /api/graphs/{id}/members[/{user}]` |
+| Enforcement | gateway `graphscope.go`: asks the auth service with the user's own token, then replaces the store key |
+| Selection | the browser sends `X-RippleOps-Graph` (or `?graph=` for WebSockets); nothing is sent for the default graph |
+
+Rules: only organisation admins create graphs; the default graph is readable by everyone in the organisation and writable by operators and admins; any other graph is open only to its members (viewer reads, editor also writes, admin also manages members); organisation admins administer every graph of their own organisation and nothing of another. A graph you may not open answers **404, not 403**, so ids cannot be probed. Viewers get 403 on any write. If the auth service cannot be reached the request fails (502) and the failure is not cached.
+
+Every service behind the gateway already stores data under the store key, so they needed no graph logic: Ask, Explore, Relationships, work orders and Live voice follow the selected graph. Ingest keeps the store key per request, so syncing a source or pushing a document writes into the selected graph.
+
+Limits and caveats:
+
+- At most `RIPPLEOPS_MAX_GRAPHS_PER_ORG` (default 10) graphs per organisation, because each is a separate embedded store held in memory.
+- Deleting a graph hides it and its memberships; its directory is kept so an operator can restore it.
+- Connectors and work-order proposals belong to the organisation, not to a graph. A connector syncs into whichever graph is selected when you sync.
+- A queued stage run writes to `payload.store_key` if present; nothing sets it on the queue path yet, so queued runs write to the default graph.
+- Access answers are cached for 15 seconds, so a revoked member can keep access for up to that long.

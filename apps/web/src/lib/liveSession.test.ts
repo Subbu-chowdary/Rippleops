@@ -262,6 +262,8 @@ describe("liveSocketUrl", () => {
     expect(liveSocketUrl("", "en-IN", { protocol: "http:", host: "localhost:5173" })).toBe("ws://localhost:5173/api/live/ws?lang=en-IN");
   });
   it("honours an absolute API base", () => {
+    expect(liveSocketUrl("", "en-IN", { protocol: "http:", host: "h" }, "g0123456789ab")).toBe("ws://h/api/live/ws?lang=en-IN&graph=g0123456789ab");
+    expect(liveSocketUrl("", "en-IN", { protocol: "http:", host: "h" }, "default")).toBe("ws://h/api/live/ws?lang=en-IN");
     expect(liveSocketUrl("https://api.example.com/", "hi-IN", { protocol: "http:", host: "x" })).toBe("wss://api.example.com/api/live/ws?lang=hi-IN");
   });
 });

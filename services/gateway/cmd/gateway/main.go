@@ -72,6 +72,10 @@ func main() {
 	// Public reads + voice/actions through gateway. Graph WO is NOT proxied —
 	// writes must go through actions confirm.
 	mux.Handle("/v1/auth/", proxy(authURL, "", "", ""))
+	mux.Handle("/v1/graphs", proxy(authURL, "", "", ""))
+	mux.Handle("/v1/graphs/", proxy(authURL, "", "", ""))
+	mux.Handle("/api/graphs", proxy(authURL, "/api/graphs", "/v1/graphs", ""))
+	mux.Handle("/api/graphs/", proxy(authURL, "/api/graphs", "/v1/graphs", ""))
 	mux.Handle("/v1/admin/", proxy(authURL, "", "", ""))
 	mux.Handle("/v1/graph/", proxy(graphURL, "/v1/graph", "", ""))
 	mux.Handle("/v1/search", proxy(graphURL, "", "", ""))
@@ -189,7 +193,8 @@ func main() {
 		forward(w, r, target, serviceToken)
 	})))
 
-	handler := wsAuth(corsOrigins, safe.EdgeGate(apiKey, jwtSecret)(authz.CORS(corsOrigins)(mux)))
+	graphs := newGraphResolver(authURL)
+	handler := wsAuth(corsOrigins, safe.EdgeGate(apiKey, jwtSecret)(authz.CORS(corsOrigins)(graphs.Middleware(mux))))
 	httpServer := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -248,6 +253,7 @@ func injectOrgHeaderWithDefault(r *http.Request, defaultOrg string) {
 	// Ripple Safe: resolve tenant (JWT wins, strip spoof, default org for API-key).
 	ten := safe.FromRequest(r, defaultOrg)
 	safe.Apply(r, ten)
+	applyGraphKey(r, ten.Source == "jwt")
 }
 
 func injectServiceToken(r *http.Request, token string) {

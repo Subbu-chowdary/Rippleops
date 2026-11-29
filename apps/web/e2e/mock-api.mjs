@@ -49,10 +49,21 @@ const gedges = [
   { id: "e5", type: "HANDLED_BY", from: "MT-1042", to: "ravi" },
   { id: "e6", type: "RESOLVED_BY", from: "MT-1042", to: "fix-seal" },
 ];
+const ENG = "g0123456789ab";
+const VIEW = "g0000000000a1";
 const states = new Map();
 function st(req) {
   const id = String(req.headers["x-test-id"] || "");
-  if (!states.has(id)) states.set(id, { connectors: structuredClone(baseConnectors), conflicts: structuredClone(baseConflicts) });
+  if (!states.has(id)) states.set(id, {
+    connectors: structuredClone(baseConnectors),
+    conflicts: structuredClone(baseConflicts),
+    graphs: [
+      { id: "default", name: "Default", description: "", is_default: true, role: "admin" },
+      { id: ENG, name: "Engineering", description: "Engineering docs", is_default: false, role: "admin", created_at: "2026-11-20T10:00:00Z" },
+      { id: VIEW, name: "Finance (read only)", description: "Finance", is_default: false, role: "viewer", created_at: "2026-11-21T10:00:00Z" },
+    ],
+    members: [{ user_id: "usr-2", email: "sam@rippleops.dev", name: "Sam", role: "viewer" }],
+  });
   return states.get(id);
 }
 const json = (res, body, code = 200) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
@@ -63,9 +74,9 @@ http.createServer((req, res) => {
   const S = st(req);
   if (p === "/healthz") return json(res, { ok: true });
   if (p === "/api/seed") {
-    const theme = u.searchParams.get("theme") || "light", to = u.searchParams.get("to") || "/app/ask";
+    const theme = u.searchParams.get("theme") || "light", to = u.searchParams.get("to") || "/app/ask", graph = u.searchParams.get("graph") || "";
     res.writeHead(200, { "content-type": "text/html" });
-    return res.end(`<script>localStorage.setItem("rippleops.theme","${theme}");localStorage.setItem("rippleops.auth",JSON.stringify({token:"t",user:${JSON.stringify(user)},org:${JSON.stringify(org)}}));sessionStorage.clear();location.replace("${to}")</script>`);
+    return res.end(`<script>localStorage.setItem("rippleops.theme","${theme}");${graph ? `localStorage.setItem("rippleops.graph","${graph}");` : ""}localStorage.setItem("rippleops.auth",JSON.stringify({token:"t",user:${JSON.stringify(user)},org:${JSON.stringify(org)}}));sessionStorage.clear();location.replace("${to}")</script>`);
   }
   if (p === "/api/auth/me") return json(res, { user, org });
   if (p === "/api/schema") return json(res, { backend: "relate", chunk_count: 3, node_counts: { Machine: 1, Ticket: 1, Part: 1, Fix: 1, Person: 2, Bin: 1, Chunk: 3 }, edge_counts: { REPORTED_ON: 1, RESOLVED_BY: 1, USES_PART: 1 } });
@@ -76,6 +87,26 @@ http.createServer((req, res) => {
     const seed = u.searchParams.get("seed") || "";
     if (!gnodes.some((n) => n.id.toLowerCase() === seed.toLowerCase())) return json(res, { seed, nodes: [], edges: [] });
     return json(res, { seed, hops: 2, nodes: gnodes, edges: gedges, truncated: false });
+  }
+  if (p === "/api/graphs" && req.method === "GET") return json(res, { graphs: S.graphs });
+  if (p === "/api/graphs" && req.method === "POST") return readBody(req).then((b) => {
+    if (S.graphs.some((g) => g.name.toLowerCase() === String(b.name).toLowerCase())) { res.writeHead(409, { "content-type": "text/plain" }); return res.end("a graph with that name already exists"); }
+    const g = { id: "g" + String(S.graphs.length).padStart(12, "0"), name: b.name, description: b.description || "", is_default: false, role: "admin", created_at: new Date().toISOString() };
+    S.graphs = [...S.graphs, g]; res.writeHead(201, { "content-type": "application/json" }); return res.end(JSON.stringify(g));
+  });
+  const gm = p.match(/^\/api\/graphs\/([^/]+)(\/members(?:\/([^/]+))?)?$/);
+  if (gm) {
+    if (req.method === "DELETE" && !gm[2]) { S.graphs = S.graphs.filter((g) => g.id !== gm[1]); res.writeHead(204); return res.end(); }
+    if (gm[2] && req.method === "GET") return json(res, { members: S.members });
+    if (gm[2] && req.method === "PUT") return readBody(req).then((b) => { S.members = S.members.some((m) => m.user_id === gm[3]) ? S.members.map((m) => (m.user_id === gm[3] ? { ...m, role: b.role } : m)) : [...S.members, { user_id: gm[3], ...({ "usr-3": { email: "lee@rippleops.dev", name: "Lee" }, "usr-1": { email: "demo@rippleops.dev", name: "Demo Judge" } }[gm[3]] || { email: gm[3] + "@rippleops.dev", name: gm[3] }), role: b.role }]; res.writeHead(204); return res.end(); });
+    if (gm[2] && req.method === "DELETE") { S.members = S.members.filter((m) => m.user_id !== gm[3]); res.writeHead(204); return res.end(); }
+  }
+  if (p === "/v1/admin/users") return json(res, { users: [{ id: "usr-1", email: "demo@rippleops.dev", name: "Demo Judge" }, { id: "usr-2", email: "sam@rippleops.dev", name: "Sam" }, { id: "usr-3", email: "lee@rippleops.dev", name: "Lee" }] });
+  const scoped = String(req.headers["x-rippleops-graph"] || "");
+  if (scoped === ENG && (p === "/api/graph/overview" || p === "/api/schema" || p === "/api/graph/relationships/summary")) {
+    if (p === "/api/schema") return json(res, { backend: "relate", chunk_count: 1, node_counts: { Service: 1 }, edge_counts: {} });
+    if (p === "/api/graph/relationships/summary") return json(res, { groups: [{ source_kind: "Service", type: "DEPENDS_ON", target_kind: "Service", count: 2 }], total: 2 });
+    return json(res, { nodes: [{ id: "eng-1", labels: ["Machine"], properties: { code: "ENG-SERVICE", name: "Payments service" } }], edges: [], total_nodes: 1, total_edges: 0, shown: 1, kind_counts: { Machine: 1 } });
   }
   if (p === "/api/graph/overview") {
     const org = [

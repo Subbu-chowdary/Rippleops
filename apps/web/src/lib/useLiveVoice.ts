@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { API, getLiveStatus, liveCredentials, type LiveStatus } from "./api";
 import { liveUnsupportedReason } from "./liveAudio";
+import { currentGraphId } from "./graphs";
 import { LiveSession, liveSocketUrl, type LiveUiState } from "./liveSession";
 import type { LiveTurn } from "./liveTurns";
 
@@ -46,7 +47,7 @@ export function useLiveVoice(o: Options) {
     setError(null);
     const { token, apiKey } = liveCredentials();
     const s = new LiveSession({
-      url: liveSocketUrl(API, opts.current.language),
+      url: liveSocketUrl(API, opts.current.language, window.location, currentGraphId()),
       token,
       apiKey,
       language: opts.current.language,

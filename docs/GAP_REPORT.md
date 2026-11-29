@@ -23,10 +23,10 @@ Written 2026-11-29 against commit `main` after the UI revamp. "Verified" means I
 
 | Plan item | State | Size |
 |---|---|---|
-| Workspace and multiple graphs per organisation | Not built. The model is one graph per organisation (`orgs.store_key`). No `graphs`, `workspaces` or graph membership tables | L, needs a migration and a decision (below) |
+| Multiple graphs per organisation | **Built** (option 1 below; see `docs/TENANCY.md`). Workspaces as a separate level are not built | done |
 | RBAC with resource permissions | Partial. JWT carries a role; checks are `HasRole("admin")`. No permission names such as `graph.read`, no Graph Administrator / Data Engineer / Analyst / Viewer roles | M |
-| Graph-level ACL (user to graph) | Not built (depends on multiple graphs) | M |
-| Graph-scoped API paths (`/graphs/{id}/...`) | Not built. Endpoints are org-scoped (`/api/graph/overview`) | M |
+| Graph-level ACL (user to graph) | **Built**: viewer, editor, admin per graph; 404 for graphs you cannot open | done |
+| Graph-scoped API paths (`/graphs/{id}/...`) | Partly: graphs are selected with the `X-RippleOps-Graph` header rather than in the path. Same enforcement, different URL shape | S |
 | Cross-tenant negative tests for every endpoint | Partial. Search is covered. The explorer endpoints and the proposals list had none; added in this change | S |
 | Cursor pagination on graph reads | Not built. Reads are bounded by node caps instead | S |
 | Path discovery, aggregation, relationship summary | Relationship summary added in this change. Path discovery not built | M |

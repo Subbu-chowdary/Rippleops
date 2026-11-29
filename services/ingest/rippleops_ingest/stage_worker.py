@@ -134,6 +134,10 @@ def _handle_graph_write(run: dict[str, Any]) -> dict[str, Any]:
     org_id = str(run.get("org_id") or "")
     if text and connector_id:
         from rippleops_ingest.document_ingest import ingest_text_document
+        from rippleops_ingest.staged_pipeline import STORE_KEY
+
+        # A queued run keeps its target graph in the payload (the request that created it is long gone).
+        STORE_KEY.set(str(payload.get("store_key") or "").strip() or None)
 
         result = ingest_text_document(
             connector_id=connector_id,

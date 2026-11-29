@@ -9,7 +9,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from rippleops_ingest.logging_setup import configure_logging, get_logger
-from rippleops_ingest.staged_pipeline import notify_auth_job, run_staged_pipeline
+from rippleops_ingest.staged_pipeline import STORE_KEY, notify_auth_job, run_staged_pipeline
 
 configure_logging()
 log = get_logger("ingest")
@@ -72,7 +72,12 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def _bind_tenant(self) -> None:
+        """Write to the graph the gateway selected for this request (its store key), or the organisation's own."""
+        STORE_KEY.set((self.headers.get("X-RippleOps-Store-Key") or "").strip() or None)
+
     def do_GET(self) -> None:  # noqa: N802
+        self._bind_tenant()
         path = self.path.split("?", 1)[0]
         if path.startswith("/healthz"):
             from rippleops_ingest.temporal_workflow import temporal_enabled
@@ -116,6 +121,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json(404, {"error": "not found"})
 
     def do_POST(self) -> None:  # noqa: N802
+        self._bind_tenant()
         path = self.path.split("?", 1)[0]
         if path.startswith("/v1/workers/run") or path.startswith("/v1/run"):
             if not self._authorized():

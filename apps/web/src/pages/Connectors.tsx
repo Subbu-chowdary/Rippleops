@@ -13,6 +13,7 @@ import {
   type Connector,
 } from "../lib/api";
 import { connectorState } from "../lib/connectorStatus";
+import { useGraph } from "../lib/graphContext";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorNotice } from "../components/ErrorNotice";
 import { Button, Card, DataTable, EmptyState, Sheet, Skeleton, StatusChip, cx } from "../components/ui";
@@ -51,6 +52,7 @@ export function Connectors() {
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const { current: graph, canWrite } = useGraph();
 
   const refresh = useCallback(async () => {
     try {
@@ -73,13 +75,18 @@ export function Connectors() {
     <div className="space-y-5">
       <PageHeader
         title="Sources"
-        description="Where answers come from. Connect a source, test it, sync it into the graph, then ask."
+        description={`Where answers come from. Connect a source, test it, sync it into the graph, then ask. Syncing writes into "${graph.name}".`}
         actions={
-          <Button variant="primary" onClick={() => setAdding(true)}>
+          <Button variant="primary" disabled={!canWrite} title={canWrite ? undefined : "This graph is read-only for you"} onClick={() => setAdding(true)}>
             <Plus aria-hidden size={16} /> Add source
           </Button>
         }
       />
+      {!canWrite && (
+        <p role="status" className="rounded-md border border-line bg-surface px-4 py-2 text-sm text-muted">
+          You can read "{graph.name}" but not change it, so syncing and adding sources are turned off.
+        </p>
+      )}
       {error && <ErrorNotice error={error} onRetry={() => void refresh()} />}
 
       <Card padded={false} className="overflow-hidden">
@@ -142,6 +149,7 @@ export function Connectors() {
 
 function SourceDetails({ connector: c, onChanged }: { connector: Connector; onChanged: () => Promise<void> }) {
   const st = connectorState(c);
+  const { current: graph, canWrite } = useGraph();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -190,10 +198,10 @@ function SourceDetails({ connector: c, onChanged }: { connector: Connector; onCh
         ))}
       </dl>
       <div className="flex flex-wrap gap-2">
-        <Button variant="primary" disabled={busy} onClick={() => void act("Sync", async () => { const out = await syncConnector(c.id); const s = (out as { sync?: { docs?: number; chunks?: number } }).sync; return `Synced ${s?.docs ?? 0} documents, ${s?.chunks ?? 0} chunks.`; })}>
+        <Button variant="primary" disabled={busy || !canWrite} onClick={() => void act("Sync", async () => { const out = await syncConnector(c.id); const s = (out as { sync?: { docs?: number; chunks?: number } }).sync; return `Synced ${s?.docs ?? 0} documents, ${s?.chunks ?? 0} chunks.`; })}>
           {busy ? "Working…" : "Sync now"}
         </Button>
-        <Button disabled={busy} onClick={() => void act("Test", async () => { await testConnector(c.id); return "Connection works."; })}>
+        <Button disabled={busy || !canWrite} onClick={() => void act("Test", async () => { await testConnector(c.id); return "Connection works."; })}>
           Test connection
         </Button>
       </div>
@@ -221,8 +229,8 @@ function SourceDetails({ connector: c, onChanged }: { connector: Connector; onCh
             Text
             <textarea value={text} onChange={(e) => setText(e.target.value)} rows={5} className={cx(INPUT, "py-2")} placeholder="Paste knowledge to ground answers…" />
           </label>
-          <Button type="submit" disabled={busy || !text.trim()}>
-            Push to graph
+          <Button type="submit" disabled={busy || !text.trim() || !canWrite}>
+            Push to "{graph.name}"
           </Button>
         </form>
       </details>

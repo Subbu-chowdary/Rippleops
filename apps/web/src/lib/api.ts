@@ -3,12 +3,19 @@ export const API = import.meta.env.DEV ? "" : import.meta.env.VITE_API_BASE || "
 
 const AUTH_KEY = "rippleops.auth";
 
+// Which graph requests are scoped to. lib/graphs.ts registers this; keeping it here avoids a circular import.
+let scopeHeaders: () => Record<string, string> = () => ({});
+export function setScopeHeaders(fn: () => Record<string, string>): void {
+  scopeHeaders = fn;
+}
+
 export function authHeaders(extra?: HeadersInit): HeadersInit {
   const h: Record<string, string> = {
     ...(extra as Record<string, string> | undefined),
   };
   const apiKey = import.meta.env.VITE_API_KEY || "";
   if (apiKey) h["X-API-Key"] = apiKey;
+  Object.assign(h, scopeHeaders());
   try {
     const raw = localStorage.getItem(AUTH_KEY);
     if (raw) {
