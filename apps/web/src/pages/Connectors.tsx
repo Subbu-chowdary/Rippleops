@@ -1,4 +1,5 @@
-import { FormEvent, useEffect, useState } from "react";
+import { Plus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   getConnectorCatalog,
@@ -11,616 +12,344 @@ import {
   type CatalogItem,
   type Connector,
 } from "../lib/api";
-
-const OAUTH_BY_KIND: Record<string, string> = {
-  gdrive: "google",
-  "google-drive": "google",
-  slack: "slack",
-  jira: "atlassian",
-  sharepoint: "microsoft",
-  github: "github",
-};
+import { connectorState } from "../lib/connectorStatus";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorNotice } from "../components/ErrorNotice";
+import { Button, Card, DataTable, EmptyState, Sheet, Skeleton, StatusChip, cx } from "../components/ui";
 
-function statusChip(status?: string) {
-  const s = (status || "not_connected").toLowerCase();
-  const styles: Record<string, string> = {
-    ready: "border-ok/40 bg-ok/15 text-ok",
-    syncing: "border-blue/40 bg-blue/15 text-blue-soft",
-    setup_incomplete: "border-warn/40 bg-warn/15 text-warn",
-    error: "border-danger/40 bg-danger/15 text-danger",
-    connected: "border-ok/40 bg-ok/15 text-ok",
-    not_connected: "border-fg/15 bg-fg/5 text-muted",
-  };
-  const label = s.replace(/_/g, " ");
-  return (
-    <span className={`rounded-md border px-2 py-0.5 text-xs font-semibold capitalize ${styles[s] || styles.not_connected}`}>
-      {label}
-    </span>
-  );
+const OAUTH_BY_KIND: Record<string, string> = { gdrive: "google", "google-drive": "google", slack: "slack", jira: "atlassian", sharepoint: "microsoft", github: "github" };
+
+/** Every setup field a connector template can ask for. A template lists which of these it needs. */
+const FIELDS: Record<string, { label: string; placeholder?: string; required?: boolean }> = {
+  path: { label: "Folder path", placeholder: "/path/to/docs", required: true },
+  endpoint: { label: "MCP endpoint URL", placeholder: "https://…/mcp" },
+  base_url: { label: "Jira base URL", placeholder: "https://your-domain.atlassian.net", required: true },
+  email: { label: "Atlassian email", placeholder: "you@company.com", required: true },
+  project: { label: "Project key (optional)", placeholder: "PAY" },
+  secret_ref: { label: "Secret ref (token)", placeholder: "jira_tok → RIPPLEOPS_SECRET_jira_tok", required: true },
+  channel_id: { label: "Slack channel ID", placeholder: "C01234567", required: true },
+  owner: { label: "GitHub owner", placeholder: "acme", required: true },
+  repo: { label: "GitHub repo", placeholder: "platform", required: true },
+  drive_id: { label: "SharePoint drive ID", placeholder: "b!…" },
+  site_id: { label: "SharePoint site ID (if no drive)", placeholder: "contoso.sharepoint.com,…" },
+  folder_id: { label: "Drive folder ID (optional)", placeholder: "1abc…" },
+  auth_headers: { label: "Authorization header (optional)", placeholder: "Bearer …" },
+};
+
+const INPUT = "touch mt-1 w-full rounded-md border border-line bg-surface px-3 text-sm text-fg placeholder:text-subtle";
+
+function ago(iso?: string | null): string {
+  if (!iso) return "Never";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "Never" : d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
+/** Sources: one table of everything connected, a drawer per source, and a short wizard to add another. */
 export function Connectors() {
-  const [connectors, setConnectors] = useState<Connector[]>([]);
+  const [connectors, setConnectors] = useState<Connector[] | null>(null);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
-  const [showCatalog, setShowCatalog] = useState(false);
-  const [selected, setSelected] = useState<CatalogItem | null>(null);
-  const [appId, setAppId] = useState("");
-  const [name, setName] = useState("");
-  const [endpoint, setEndpoint] = useState("");
-  const [path, setPath] = useState("");
-  const [baseUrl, setBaseUrl] = useState("");
-  const [email, setEmail] = useState("");
-  const [project, setProject] = useState("");
-  const [secretRef, setSecretRef] = useState("");
-  const [channelId, setChannelId] = useState("");
-  const [folderId, setFolderId] = useState("");
-  const [owner, setOwner] = useState("");
-  const [repo, setRepo] = useState("");
-  const [driveId, setDriveId] = useState("");
-  const [siteId, setSiteId] = useState("");
-  const [authHeader, setAuthHeader] = useState("");
-  const [title, setTitle] = useState("");
-  const [text, setText] = useState("");
-  const [pushId, setPushId] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<"all" | "connected" | "available">("all");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     try {
       const [listed, cat] = await Promise.all([listConnectors(), getConnectorCatalog()]);
-      setConnectors(listed.connectors || []);
-      setCatalog(cat.catalog || []);
-      if (!pushId && listed.connectors?.[0]?.id) setPushId(listed.connectors[0].id);
+      setConnectors(listed.connectors ?? []);
+      setCatalog(cat.catalog ?? []);
+      setError(null);
     } catch (e) {
       setError(String(e));
+      setConnectors((c) => c ?? []);
     }
-  }
-
+  }, []);
   useEffect(() => {
     void refresh();
-  }, []);
+  }, [refresh]);
 
-  function openTemplate(item: CatalogItem) {
-    setSelected(item);
-    setAppId(item.id);
-    setName(item.name);
-    setEndpoint("");
-    setPath("");
-    setBaseUrl("");
-    setEmail("");
-    setProject("");
-    setSecretRef("");
-    setChannelId("");
-    setFolderId("");
-    setOwner("");
-    setRepo("");
-    setDriveId("");
-    setSiteId("");
-    setAuthHeader("");
-    setShowCatalog(true);
-  }
-
-  async function onOAuthConsent() {
-    if (!selected) return;
-    const provider = OAUTH_BY_KIND[selected.kind] || OAUTH_BY_KIND[selected.id];
-    if (!provider) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const out = await startOAuth(provider, {
-        redirect_uri: `${window.location.origin}/app/knowledge/connectors`,
-        connector_id: appId.trim() || selected.id,
-      });
-      setNote(`OAuth ready for ${provider} — opening consent…`);
-      window.open(out.authorize_url, "_blank", "noopener,noreferrer");
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function onConnect(e: FormEvent) {
-    e.preventDefault();
-    if (!selected) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const payload: Record<string, unknown> = {
-        template_id: selected.id,
-        app_id: appId.trim() || selected.id,
-        name: name.trim() || selected.name,
-        kind: selected.kind,
-        mode: selected.mode,
-        transport: selected.transport,
-        description: selected.description,
-      };
-      if (endpoint.trim()) payload.endpoint = endpoint.trim();
-      if (path.trim()) payload.path = path.trim();
-      if (baseUrl.trim()) payload.base_url = baseUrl.trim();
-      if (email.trim()) payload.email = email.trim();
-      if (project.trim()) payload.project = project.trim();
-      if (secretRef.trim()) payload.secret_ref = secretRef.trim();
-      if (channelId.trim()) payload.channel_id = channelId.trim();
-      if (folderId.trim()) payload.folder_id = folderId.trim();
-      if (owner.trim()) payload.owner = owner.trim();
-      if (repo.trim()) payload.repo = repo.trim();
-      if (driveId.trim()) payload.drive_id = driveId.trim();
-      if (siteId.trim()) payload.site_id = siteId.trim();
-      if (authHeader.trim()) {
-        payload.auth_headers = { Authorization: authHeader.trim() };
-      }
-      const out = await registerConnector(payload);
-      const conn = (out as { connector?: Connector }).connector;
-      setNote(`Connected ${conn?.name || appId}`);
-      setShowCatalog(false);
-      setSelected(null);
-      await refresh();
-      if (conn?.id) setPushId(conn.id);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function onTest(id: string) {
-    setBusy(true);
-    setError(null);
-    try {
-      const out = await testConnector(id);
-      setNote(`Test ${id}: ${JSON.stringify(out.capabilities || out)}`);
-      await refresh();
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function onSync(id: string) {
-    setBusy(true);
-    setError(null);
-    try {
-      const out = await syncConnector(id);
-      const sync = (out as { sync?: { docs?: number; chunks?: number } }).sync;
-      setNote(`Synced ${id}: ${sync?.docs ?? 0} docs · ${sync?.chunks ?? 0} chunks`);
-      await refresh();
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function onIngest(e: FormEvent) {
-    e.preventDefault();
-    if (!pushId.trim() || !text.trim()) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const out = await ingestConnectorDocument({
-        connector_id: pushId.trim(),
-        title: title.trim() || "Untitled",
-        text,
-        content_type: "txt",
-      });
-      setNote(`Pushed ${(out as { doc_id?: string }).doc_id || "doc"} → graph (${(out as { chunks?: number }).chunks || 0} chunks)`);
-      setText("");
-      await refresh();
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const connectedIds = new Set(connectors.map((c) => (c.metadata?.template_id as string) || c.kind || c.id));
-  const catalogView = catalog.filter((item) => {
-    if (filter === "all") return true;
-    const connected = connectors.some((c) => c.kind === item.kind || c.metadata?.template_id === item.id || c.id === item.id);
-    return filter === "connected" ? connected : !connected;
-  });
+  const open = connectors?.find((c) => c.id === openId) ?? null;
 
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Connectors"
-        description="Catalog → setup → test → sync into your org graph. Indexing pulls knowledge; MCP tools stay live."
+        title="Sources"
+        description="Where answers come from. Connect a source, test it, sync it into the graph, then ask."
         actions={
-          <button
-            type="button"
-            onClick={() => {
-              setShowCatalog(true);
-              setSelected(null);
-            }}
-            className="pressable rounded-xl bg-blue px-4 py-2.5 text-sm font-semibold text-on-accent"
-          >
-            Add connector
-          </button>
+          <Button variant="primary" onClick={() => setAdding(true)}>
+            <Plus aria-hidden size={16} /> Add source
+          </Button>
         }
       />
+      {error && <ErrorNotice error={error} onRetry={() => void refresh()} />}
 
-      <p className="rounded-xl border border-blue/25 bg-blue/10 px-4 py-3 text-sm text-fg">
-        Keep inbound push from Cursor/Claude via <code className="text-fg">services/mcp</code>. Outbound MCP
-        hosts sync resources into the graph with <strong>Sync now</strong>.
+      <Card padded={false} className="overflow-hidden">
+        {connectors === null ? (
+          <div className="space-y-2 p-4">
+            <Skeleton className="h-8 w-full" />
+            <Skeleton className="h-8 w-full" />
+          </div>
+        ) : (
+          <DataTable
+            caption="Connected sources"
+            rows={connectors}
+            rowKey={(c) => c.id}
+            onRowClick={(c) => setOpenId(c.id)}
+            empty={
+              <EmptyState
+                title="No sources yet"
+                description="Connect Google Drive, Jira, Slack, GitHub, a folder or an MCP server and RippleOps indexes it into the graph."
+                action={
+                  <Button variant="primary" onClick={() => setAdding(true)}>
+                    Add your first source
+                  </Button>
+                }
+              />
+            }
+            columns={[
+              {
+                key: "name",
+                label: "Source",
+                render: (c) => (
+                  <button type="button" onClick={(e) => { e.stopPropagation(); setOpenId(c.id); }} className="text-left">
+                    <span className="block font-medium text-fg hover:underline">{c.name}</span>
+                    <span className="block text-xs text-subtle">{c.kind}</span>
+                  </button>
+                ),
+              },
+              { key: "status", label: "Status", render: (c) => { const s = connectorState(c); return <StatusChip tone={s.tone} dot>{s.label}</StatusChip>; } },
+              { key: "docs_ingested", label: "Documents", className: "tabular-nums", render: (c) => c.docs_ingested ?? 0 },
+              { key: "last_sync_at", label: "Last synced", render: (c) => <span className="text-muted">{ago(c.last_sync_at)}</span> },
+            ]}
+          />
+        )}
+      </Card>
+
+      <p className="text-sm text-muted">
+        After a sync, <Link className="font-semibold text-blue-soft underline underline-offset-2" to="/app/ask">ask a question</Link> or look at the{" "}
+        <Link className="font-semibold text-blue-soft underline underline-offset-2" to="/app/knowledge/graph">graph</Link>. Pipeline runs are on the{" "}
+        <Link className="font-semibold text-blue-soft underline underline-offset-2" to="/app/knowledge/workflows">Ingest</Link> page.
       </p>
 
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display text-lg text-fg">Your sources</h2>
-          <div className="flex gap-1 text-xs">
-            {(["all", "connected", "available"] as const).map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setFilter(f)}
-                className={`rounded-md px-2.5 py-1 capitalize ${filter === f ? "bg-blue text-on-accent" : "text-subtle hover:text-on-accent"}`}
-              >
-                {f}
-              </button>
-            ))}
-          </div>
-        </div>
+      <Sheet open={!!open} onClose={() => setOpenId(null)} title={open?.name ?? "Source"} side="right">
+        {open && <SourceDetails connector={open} onChanged={refresh} />}
+      </Sheet>
+      <Sheet open={adding} onClose={() => setAdding(false)} title="Add a source" side="right">
+        <AddSource catalog={catalog} connectors={connectors ?? []} onAdded={async (c) => { setAdding(false); await refresh(); if (c?.id) setOpenId(c.id); }} />
+      </Sheet>
+    </div>
+  );
+}
 
-        {!connectors.length && (
-          <div className="rounded-xl border border-line bg-surface p-5">
-            <p className="text-sm text-muted">No sources yet — pick from the catalog to ground answers.</p>
-            <button
-              type="button"
-              className="pressable rounded-xl mt-3 bg-blue px-4 py-2 text-sm font-semibold text-on-accent"
-              onClick={() => setShowCatalog(true)}
-            >
-              Browse catalog
-            </button>
-          </div>
-        )}
+function SourceDetails({ connector: c, onChanged }: { connector: Connector; onChanged: () => Promise<void> }) {
+  const st = connectorState(c);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
+  const [text, setText] = useState("");
 
-        {connectors.map((c) => (
-          <div key={c.id} className="rounded-xl border border-line bg-surface flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="text-sm font-semibold text-fg">{c.name}</p>
-                {statusChip(c.status)}
-                <span className="text-xs text-subtle">{c.kind}</span>
-              </div>
-              <p className="mt-1 font-mono text-xs text-subtle">
-                {c.id}
-                {c.endpoint ? ` · ${c.endpoint}` : ""}
-                {c.metadata?.path ? ` · ${String(c.metadata.path)}` : ""}
-                {" · "}docs {c.docs_ingested ?? 0}
-                {c.last_sync_at ? ` · synced ${c.last_sync_at}` : ""}
-              </p>
-              {c.last_error && <p className="mt-1 text-xs text-danger">{c.last_error}</p>}
-              {!!c.capabilities?.tools?.length && (
-                <p className="mt-1 text-xs text-subtle">{c.capabilities.tools.length} tools discovered</p>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                className="pressable rounded-md border border-fg/15 px-3 py-1.5 text-xs font-semibold text-fg disabled:opacity-40"
-                onClick={() => void onTest(c.id)}
-              >
-                Test
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                className="pressable rounded-md bg-blue px-3 py-1.5 text-xs font-semibold text-on-accent disabled:opacity-40"
-                onClick={() => void onSync(c.id)}
-              >
-                Sync now
-              </button>
-              <button
-                type="button"
-                className="pressable rounded-md px-2 py-1.5 text-xs text-blue-soft"
-                onClick={() => setPushId(c.id)}
-              >
-                Push into…
-              </button>
-            </div>
+  async function act(label: string, fn: () => Promise<string>) {
+    setBusy(true);
+    setNote(null);
+    setError(null);
+    try {
+      setNote(await fn());
+      await onChanged();
+    } catch (e) {
+      setError(`${label} failed. ${String(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const rows: [string, string | undefined][] = [
+    ["Id", c.id],
+    ["Type", c.kind],
+    ["Endpoint", c.endpoint],
+    ["Path", c.metadata?.path ? String(c.metadata.path) : undefined],
+    ["Documents", String(c.docs_ingested ?? 0)],
+    ["Last synced", ago(c.last_sync_at)],
+    ["Tools found", c.capabilities?.tools?.length ? String(c.capabilities.tools.length) : undefined],
+  ];
+
+  return (
+    <div className="space-y-5 p-4">
+      <StatusChip tone={st.tone} dot>
+        {st.label}
+      </StatusChip>
+      {c.last_error && (
+        <p role="alert" className="rounded-md border border-danger/40 bg-danger/10 p-3 text-sm text-danger break-words">
+          {c.last_error}
+        </p>
+      )}
+      <dl className="divide-y divide-line rounded-md border border-line text-sm">
+        {rows.filter(([, v]) => v).map(([k, v]) => (
+          <div key={k} className="grid grid-cols-[110px_minmax(0,1fr)] gap-2 px-3 py-2">
+            <dt className="text-muted">{k}</dt>
+            <dd className="break-all text-fg">{v}</dd>
           </div>
         ))}
-      </section>
-
-      {showCatalog && (
-        <section className="rounded-xl border border-line bg-surface space-y-4 p-4 md:p-5">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-lg text-fg">{selected ? `Setup · ${selected.name}` : "Add connector"}</h2>
-            <button type="button" className="text-xs text-subtle" onClick={() => { setShowCatalog(false); setSelected(null); }}>
-              Close
-            </button>
-          </div>
-
-          {!selected && (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {catalogView.map((item) => {
-                const connected = connectedIds.has(item.id) || connectors.some((c) => c.kind === item.kind);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => openTemplate(item)}
-                    className="rounded-xl border border-line bg-black/20 p-4 text-left hover:bg-fg/[0.04]"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="font-semibold text-fg">{item.name}</p>
-                      <span className="text-xs uppercase tracking-wider text-subtle">{item.category}</span>
-                    </div>
-                    <p className="mt-2 text-xs leading-relaxed text-subtle">{item.description}</p>
-                    <p className="mt-3 text-xs text-blue-soft">
-                      {item.capabilities.indexing ? "Indexing" : ""}
-                      {item.capabilities.indexing && item.capabilities.tools ? " · " : ""}
-                      {item.capabilities.tools ? "Tools" : ""}
-                      {connected ? " · already used" : ""}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {selected && (
-            <form onSubmit={onConnect} className="grid max-w-xl gap-3">
-              <label className="block text-xs text-subtle">
-                Connector id
-                <input
-                  value={appId}
-                  onChange={(e) => setAppId(e.target.value)}
-                  className="rounded-xl mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
-                  required
-                />
-              </label>
-              <label className="block text-xs text-subtle">
-                Display name
-                <input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="rounded-xl mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
-                  required
-                />
-              </label>
-              {selected.fields.includes("path") && (
-                <label className="block text-xs text-subtle">
-                  Folder path
-                  <input
-                    value={path}
-                    onChange={(e) => setPath(e.target.value)}
-                    placeholder="/path/to/docs"
-                    className="rounded-xl mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
-                    required
-                  />
-                </label>
-              )}
-              {selected.fields.includes("endpoint") && (
-                <label className="block text-xs text-subtle">
-                  MCP endpoint URL
-                  <input
-                    value={endpoint}
-                    onChange={(e) => setEndpoint(e.target.value)}
-                    placeholder="https://…/mcp"
-                    className="rounded-xl mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
-                  />
-                </label>
-              )}
-              {selected.fields.includes("base_url") && (
-                <label className="block text-xs text-subtle">
-                  Jira base URL
-                  <input
-                    value={baseUrl}
-                    onChange={(e) => setBaseUrl(e.target.value)}
-                    placeholder="https://your-domain.atlassian.net"
-                    className="rounded-xl mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
-                    required
-                  />
-                </label>
-              )}
-              {selected.fields.includes("email") && (
-                <label className="block text-xs text-subtle">
-                  Atlassian email
-                  <input
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@company.com"
-                    className="rounded-xl mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
-                    required
-                  />
-                </label>
-              )}
-              {selected.fields.includes("project") && (
-                <label className="block text-xs text-subtle">
-                  Project key (optional)
-                  <input
-                    value={project}
-                    onChange={(e) => setProject(e.target.value)}
-                    placeholder="PAY"
-                    className="rounded-xl mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
-                  />
-                </label>
-              )}
-              {selected.fields.includes("secret_ref") && (
-                <label className="block text-xs text-subtle">
-                  Secret ref (token)
-                  <input
-                    value={secretRef}
-                    onChange={(e) => setSecretRef(e.target.value)}
-                    placeholder="jira_tok → RIPPLEOPS_SECRET_jira_tok"
-                    className="rounded-xl mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
-                    required
-                  />
-                </label>
-              )}
-              {selected.fields.includes("channel_id") && (
-                <label className="block text-xs text-subtle">
-                  Slack channel ID
-                  <input
-                    value={channelId}
-                    onChange={(e) => setChannelId(e.target.value)}
-                    placeholder="C01234567"
-                    className="rounded-xl mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
-                    required
-                  />
-                </label>
-              )}
-              {selected.fields.includes("owner") && (
-                <label className="block text-xs text-subtle">
-                  GitHub owner
-                  <input
-                    value={owner}
-                    onChange={(e) => setOwner(e.target.value)}
-                    placeholder="acme"
-                    className="rounded-xl mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
-                    required
-                  />
-                </label>
-              )}
-              {selected.fields.includes("repo") && (
-                <label className="block text-xs text-subtle">
-                  GitHub repo
-                  <input
-                    value={repo}
-                    onChange={(e) => setRepo(e.target.value)}
-                    placeholder="platform"
-                    className="rounded-xl mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
-                    required
-                  />
-                </label>
-              )}
-              {selected.fields.includes("drive_id") && (
-                <label className="block text-xs text-subtle">
-                  SharePoint drive ID
-                  <input
-                    value={driveId}
-                    onChange={(e) => setDriveId(e.target.value)}
-                    placeholder="b!…"
-                    className="rounded-xl mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
-                  />
-                </label>
-              )}
-              {selected.fields.includes("site_id") && (
-                <label className="block text-xs text-subtle">
-                  SharePoint site ID (if no drive)
-                  <input
-                    value={siteId}
-                    onChange={(e) => setSiteId(e.target.value)}
-                    placeholder="contoso.sharepoint.com,…"
-                    className="rounded-xl mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
-                  />
-                </label>
-              )}
-              {selected.fields.includes("folder_id") && (
-                <label className="block text-xs text-subtle">
-                  Drive folder ID (optional)
-                  <input
-                    value={folderId}
-                    onChange={(e) => setFolderId(e.target.value)}
-                    placeholder="1abc…"
-                    className="rounded-xl mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
-                  />
-                </label>
-              )}
-              {selected.fields.includes("auth_headers") && (
-                <label className="block text-xs text-subtle">
-                  Authorization header (optional)
-                  <input
-                    value={authHeader}
-                    onChange={(e) => setAuthHeader(e.target.value)}
-                    placeholder="Bearer …"
-                    className="rounded-xl mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
-                  />
-                </label>
-              )}
-              <div className="flex flex-wrap gap-2">
-                {(OAUTH_BY_KIND[selected.kind] || OAUTH_BY_KIND[selected.id]) && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void onOAuthConsent()}
-                    className="pressable rounded-xl border border-line bg-surface px-4 py-2 text-sm font-semibold disabled:opacity-40"
-                  >
-                    Browser OAuth
-                  </button>
-                )}
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="pressable rounded-xl bg-blue px-4 py-2 text-sm font-semibold text-on-accent disabled:opacity-40"
-                >
-                  Finish setup
-                </button>
-                <button
-                  type="button"
-                  className="pressable rounded-xl px-3 py-2 text-sm text-subtle"
-                  onClick={() => setSelected(null)}
-                >
-                  Back
-                </button>
-              </div>
-            </form>
-          )}
-        </section>
-      )}
-
-      <form onSubmit={onIngest} className="rounded-xl border border-line bg-surface space-y-3 p-4">
-        <h2 className="font-display text-lg text-fg">Push document</h2>
-        <p className="text-xs text-subtle">Manual inbound paste — secondary to Sync now.</p>
-        <label className="block text-xs text-subtle">
-          Connector id
-          <input
-            value={pushId}
-            onChange={(e) => setPushId(e.target.value)}
-            className="rounded-xl mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
-            placeholder="Select via Push into… or type id"
-          />
-        </label>
-        <label className="block text-xs text-subtle">
-          Title
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            className="rounded-xl mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
-            placeholder="Document title"
-          />
-        </label>
-        <label className="block text-xs text-subtle">
-          Body
-          <textarea
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            rows={5}
-            placeholder="Paste knowledge to ground answers…"
-            className="rounded-xl mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={busy || !text.trim() || !pushId.trim()}
-          className="pressable rounded-xl bg-blue px-4 py-2 text-sm font-semibold text-on-accent disabled:opacity-40"
-        >
-          Push → graph
-        </button>
-      </form>
-
-      {note && <p className="rounded-xl border border-ok/30 bg-ok/10 px-3 py-2 text-sm text-ok">{note}</p>}
+      </dl>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="primary" disabled={busy} onClick={() => void act("Sync", async () => { const out = await syncConnector(c.id); const s = (out as { sync?: { docs?: number; chunks?: number } }).sync; return `Synced ${s?.docs ?? 0} documents, ${s?.chunks ?? 0} chunks.`; })}>
+          {busy ? "Working…" : "Sync now"}
+        </Button>
+        <Button disabled={busy} onClick={() => void act("Test", async () => { await testConnector(c.id); return "Connection works."; })}>
+          Test connection
+        </Button>
+      </div>
+      {note && <p role="status" className="rounded-md border border-ok/40 bg-ok/10 px-3 py-2 text-sm text-ok">{note}</p>}
       {error && <ErrorNotice error={error} />}
 
-      <p className="text-xs text-subtle">
-        After sync, ask on{" "}
-        <Link className="underline underline-offset-2" to="/app/ask">
-          Ask
-        </Link>{" "}
-        or explore the{" "}
-        <Link className="underline underline-offset-2" to="/app/knowledge/graph">
-          Graph
-        </Link>
-        .
-      </p>
+      <details className="rounded-md border border-line">
+        <summary className="touch cursor-pointer px-3 py-3 text-sm font-semibold text-fg">Push a document by hand</summary>
+        <form
+          className="space-y-3 border-t border-line p-3"
+          onSubmit={(e: FormEvent) => {
+            e.preventDefault();
+            void act("Push", async () => {
+              const out = (await ingestConnectorDocument({ connector_id: c.id, title: title.trim() || "Untitled", text, content_type: "txt" })) as { chunks?: number };
+              setText("");
+              return `Pushed into the graph (${out.chunks ?? 0} chunks).`;
+            });
+          }}
+        >
+          <label className="block text-sm text-muted">
+            Title
+            <input value={title} onChange={(e) => setTitle(e.target.value)} className={INPUT} placeholder="Document title" />
+          </label>
+          <label className="block text-sm text-muted">
+            Text
+            <textarea value={text} onChange={(e) => setText(e.target.value)} rows={5} className={cx(INPUT, "py-2")} placeholder="Paste knowledge to ground answers…" />
+          </label>
+          <Button type="submit" disabled={busy || !text.trim()}>
+            Push to graph
+          </Button>
+        </form>
+      </details>
     </div>
+  );
+}
+
+function AddSource({ catalog, connectors, onAdded }: { catalog: CatalogItem[]; connectors: Connector[]; onAdded: (c?: Connector) => Promise<void> }) {
+  const [selected, setSelected] = useState<CatalogItem | null>(null);
+  const [filter, setFilter] = useState<"all" | "connected" | "available">("all");
+  const [id, setId] = useState("");
+  const [name, setName] = useState("");
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const isConnected = (item: CatalogItem) => connectors.some((c) => c.kind === item.kind || c.metadata?.template_id === item.id || c.id === item.id);
+  const shown = useMemo(() => catalog.filter((i) => (filter === "all" ? true : filter === "connected" ? isConnected(i) : !isConnected(i))), [catalog, connectors, filter]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function pick(item: CatalogItem) {
+    setSelected(item);
+    setId(item.id);
+    setName(item.name);
+    setValues({});
+    setError(null);
+  }
+  const provider = selected ? OAUTH_BY_KIND[selected.kind] || OAUTH_BY_KIND[selected.id] : undefined;
+
+  async function oauth() {
+    if (!selected || !provider) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const out = await startOAuth(provider, { redirect_uri: `${window.location.origin}/app/knowledge/connectors`, connector_id: id.trim() || selected.id });
+      window.open(out.authorize_url, "_blank", "noopener,noreferrer");
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function connect(e: FormEvent) {
+    e.preventDefault();
+    if (!selected) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const payload: Record<string, unknown> = { template_id: selected.id, app_id: id.trim() || selected.id, name: name.trim() || selected.name, kind: selected.kind, mode: selected.mode, transport: selected.transport, description: selected.description };
+      for (const [k, v] of Object.entries(values)) {
+        if (!v.trim() || !selected.fields.includes(k)) continue;
+        if (k === "auth_headers") payload.auth_headers = { Authorization: v.trim() };
+        else payload[k] = v.trim();
+      }
+      const out = (await registerConnector(payload)) as { connector?: Connector };
+      await onAdded(out.connector);
+    } catch (err) {
+      setError(String(err));
+      setBusy(false);
+    }
+  }
+
+  if (!selected) {
+    return (
+      <div className="space-y-4 p-4">
+        <div role="group" aria-label="Show" className="flex gap-1.5">
+          {(["all", "available", "connected"] as const).map((f) => (
+            <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={cx("pressable touch rounded-full border px-3 text-sm capitalize", filter === f ? "border-blue bg-blue/10 font-semibold text-fg" : "border-line text-muted")}>
+              {f}
+            </button>
+          ))}
+        </div>
+        {shown.length === 0 ? (
+          <p className="text-sm text-muted">Nothing in this view.</p>
+        ) : (
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {shown.map((item) => (
+              <li key={item.id}>
+                <button type="button" onClick={() => pick(item)} className="pressable flex aspect-[3/2] min-h-32 w-full flex-col rounded-xl border border-line bg-surface p-4 text-left hover:border-blue/60">
+                  <span className="flex items-start justify-between gap-2">
+                    <span className="font-semibold text-fg">{item.name}</span>
+                    <span className="text-xs uppercase tracking-wider text-subtle">{item.category}</span>
+                  </span>
+                  <span className="mt-2 line-clamp-3 flex-1 text-sm text-muted">{item.description}</span>
+                  <span className="text-xs font-semibold text-blue-soft">
+                    {[item.capabilities.indexing && "Indexing", item.capabilities.tools && "Tools", isConnected(item) && "Already connected"].filter(Boolean).join(" · ")}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={connect} className="space-y-3 p-4">
+      <h3 className="text-base font-semibold text-fg">Set up {selected.name}</h3>
+      <label className="block text-sm text-muted">
+        Source id
+        <input required value={id} onChange={(e) => setId(e.target.value)} className={INPUT} />
+      </label>
+      <label className="block text-sm text-muted">
+        Display name
+        <input required value={name} onChange={(e) => setName(e.target.value)} className={INPUT} />
+      </label>
+      {selected.fields.filter((f) => FIELDS[f]).map((f) => (
+        <label key={f} className="block text-sm text-muted">
+          {FIELDS[f].label}
+          <input required={FIELDS[f].required} value={values[f] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [f]: e.target.value }))} placeholder={FIELDS[f].placeholder} className={INPUT} />
+        </label>
+      ))}
+      {error && <ErrorNotice error={error} />}
+      <div className="flex flex-wrap gap-2 pt-1">
+        <Button type="submit" variant="primary" disabled={busy}>
+          {busy ? "Connecting…" : "Connect"}
+        </Button>
+        {provider && (
+          <Button disabled={busy} onClick={() => void oauth()}>
+            Sign in with {provider}
+          </Button>
+        )}
+        <Button variant="ghost" onClick={() => setSelected(null)}>
+          Back
+        </Button>
+      </div>
+    </form>
   );
 }

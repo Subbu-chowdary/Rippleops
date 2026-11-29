@@ -4,6 +4,8 @@ import { getClaimConflicts, resolveClaimConflict, type ClaimConflict } from "../
 import { describeConflict } from "../lib/askModel";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorNotice } from "../components/ErrorNotice";
+import { Button, Card, EmptyState, Skeleton, StatusChip } from "../components/ui";
+import { CheckCircle2 } from "lucide-react";
 
 type Resolution = "prefer_a" | "prefer_b" | "scope_both" | "escalate";
 
@@ -53,85 +55,77 @@ export function Conflicts() {
     }
   }
 
+  const excerptOf = (c: ClaimConflict, i: number): string | undefined => {
+    const p = c.claims?.[i]?.properties;
+    const t = p?.text ?? p?.excerpt ?? p?.evidence;
+    return typeof t === "string" && t ? t : undefined;
+  };
+
   return (
     <div>
       <PageHeader
-        title="Claim conflicts"
+        title="Conflicts"
         description="Sources that disagree stay visible until an operator resolves them. Nothing is merged silently, and unresolved conflicts block work-order confirmation."
       />
 
-      {error && <ErrorNotice error={error} />}
+      {error && <ErrorNotice error={error} onRetry={() => void refresh()} className="mb-4" />}
       {notice && (
-        <p role="status" className="mb-3 rounded-xl border border-ok/40 bg-ok/10 px-4 py-2 text-sm text-ok">
+        <p role="status" className="mb-4 rounded-md border border-ok/40 bg-ok/10 px-4 py-2 text-sm text-ok">
           {notice}
         </p>
       )}
-      {loading && <p className="text-sm text-subtle">Loading…</p>}
+      {loading && <Skeleton className="h-40 w-full" />}
 
       {!loading && !error && conflicts.length === 0 && (
-        <p className="mb-4 text-sm text-muted">
-          No unresolved conflicts. They appear here when two sources make contradicting claims about the same thing.
-        </p>
+        <EmptyState icon={CheckCircle2} title="No unresolved conflicts" description="They appear here when two sources make contradicting claims about the same thing." />
       )}
 
-      <section className="grid gap-4">
+      <section aria-label="Conflicts" className="grid gap-4">
         {conflicts.map((c) => {
           const v = describeConflict(c);
           return (
-            <article key={c.conflict_id} className="rounded-xl border border-line bg-surface p-4 shadow-sm">
+            <Card key={c.conflict_id} aria-label={`${v.subject} ${v.predicate}`.trim()} className="space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className={`text-xs font-bold uppercase tracking-wider ${v.escalated ? "text-blue-soft" : "text-warn"}`}>
-                    {v.escalated ? "Escalated: still blocking work orders" : "Unresolved: blocking work orders"}
-                  </p>
-                  <h2 className="mt-1 font-display text-lg font-semibold text-fg">
+                <div className="min-w-0">
+                  <StatusChip tone={v.escalated ? "info" : "warn"} dot>
+                    {v.escalated ? "Escalated, still blocking work orders" : "Unresolved, blocking work orders"}
+                  </StatusChip>
+                  <h2 className="mt-2 text-lg font-semibold text-fg">
                     {v.subject}
                     {v.predicate ? ` · ${v.predicate}` : ""}
                   </h2>
                 </div>
-                <span className="font-mono text-xs text-subtle">{v.id}</span>
+                <span className="font-mono text-xs text-subtle break-all">{v.id}</span>
               </div>
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+
+              <div className="grid gap-3 md:grid-cols-2">
                 {v.sides.map((side, i) => (
-                  <div key={i} className="rounded-xl border border-line bg-fg/[0.03] p-3">
-                    <p className="text-xs font-bold uppercase tracking-wider text-subtle">{side.source ?? `Source ${i + 1}`}</p>
-                    <p className="mt-1 text-base font-medium text-fg">{side.value}</p>
-                    <button
-                      type="button"
-                      disabled={!!busy}
-                      onClick={() => void onResolve(c, i === 0 ? "prefer_a" : "prefer_b", side.value)}
-                      className="pressable touch mt-2 rounded-md bg-blue px-3 py-1 text-sm font-semibold text-on-accent disabled:opacity-40"
-                    >
-                      Prefer this
-                    </button>
+                  <div key={i} className="flex flex-col gap-2 rounded-md border border-line bg-sunken p-4">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-subtle">Source {i + 1}</p>
+                    <p className="font-mono text-sm text-muted break-all">{side.source ?? "unknown source"}</p>
+                    <p className="text-xl font-semibold text-fg">{side.value}</p>
+                    {excerptOf(c, i) && <p className="max-h-28 overflow-y-auto rounded-md bg-surface p-2 text-sm text-muted">{excerptOf(c, i)}</p>}
+                    <div className="mt-auto pt-1">
+                      <Button variant="primary" disabled={!!busy} onClick={() => void onResolve(c, i === 0 ? "prefer_a" : "prefer_b", side.value)}>
+                        Prefer this value
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={!!busy}
-                  onClick={() => void onResolve(c, "scope_both")}
-                  className="pressable touch rounded-md border border-line px-3 py-1 text-sm font-semibold text-muted hover:bg-fg/[0.06] disabled:opacity-40"
-                >
+
+              <div className="flex flex-wrap gap-2">
+                <Button disabled={!!busy} onClick={() => void onResolve(c, "scope_both")}>
                   Keep both (reviewed)
-                </button>
-                <button
-                  type="button"
-                  disabled={!!busy || v.escalated}
-                  onClick={() => void onResolve(c, "escalate")}
-                  className="pressable touch rounded-md border border-line px-3 py-1 text-sm font-semibold text-muted hover:bg-fg/[0.06] disabled:opacity-40"
-                >
+                </Button>
+                <Button disabled={!!busy || v.escalated} onClick={() => void onResolve(c, "escalate")}>
                   {v.escalated ? "Escalated" : "Escalate to owner"}
-                </button>
-                <Link
-                  to="/app/knowledge/graph"
-                  className="pressable touch inline-flex items-center rounded-md border border-line px-3 py-1 text-sm font-semibold text-muted hover:bg-fg/[0.06]"
-                >
+                </Button>
+                <Link to={`/app/knowledge/graph?seed=${encodeURIComponent(v.subject)}`} className="pressable touch inline-flex items-center rounded-md px-4 text-sm font-semibold text-blue-soft hover:bg-fg/[0.06]">
                   Inspect in Graph
                 </Link>
               </div>
-            </article>
+            </Card>
           );
         })}
       </section>

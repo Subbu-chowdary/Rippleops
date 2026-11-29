@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { adminCreateInvite, adminCreateJob, adminListInvites, adminListJobs, adminListUsers, runWorkers } from "../lib/api";
@@ -58,18 +59,9 @@ export function Admin() {
             <Button disabled={busy} onClick={() => void run(() => adminCreateInvite("operator"), (r) => (r as { message?: string; invite?: { code?: string } }).message || `Invite: ${(r as { invite?: { code?: string } }).invite?.code}`)}>
               Create invite code
             </Button>
-            <Button
-              variant="primary"
-              disabled={busy}
-              onClick={() =>
-                void run(async () => {
-                  const created = (await adminCreateJob()) as { job?: { id?: string } };
-                  return runWorkers(created.job?.id);
-                }, () => "Ingest started. Follow it under Ingest runs.")
-              }
-            >
-              Run ingest
-            </Button>
+            <Link to="/app/knowledge/workflows" className="pressable touch inline-flex items-center rounded-md bg-blue px-4 text-sm font-semibold text-on-accent">
+              Ingest runs
+            </Link>
             <Button variant="ghost" onClick={() => void refresh()}>
               Refresh
             </Button>

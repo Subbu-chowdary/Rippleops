@@ -15,19 +15,19 @@ const turn = {
   graph_path: path, citations: chunks, evidence: { chunks, ranker: "rust" },
   trace: [{ name: "intent", ms: 4, detail: "search_knowledge via rules" }, { name: "graph.search", ms: 37, detail: "3 chunks, 6 graph nodes, ranker=rust" }, { name: "speak", ms: 2, detail: "template" }],
 };
-const connectors = [
+const baseConnectors = [
   { id: "c1", name: "Plant SOP drive", kind: "gdrive", status: "ready", docs_ingested: 128, last_sync_at: "2026-11-29T05:40:00Z" },
   { id: "c2", name: "Maintenance tickets", kind: "jira", status: "syncing", docs_ingested: 412, last_sync_at: "2026-11-29T06:10:00Z" },
   { id: "c3", name: "Shift chat", kind: "slack", status: "needs_reauth", docs_ingested: 0, last_sync_at: null },
 ];
-let conflicts = [{ conflict_id: "conflict:claim-oem-torque:claim-sop-torque", status: "unresolved", subject: "LINE3-COMP", predicate: "REQUIRES", values: ["torque 52 Nm", "torque 45 Nm"],
-  claims: [{ id: "claim-oem-torque", properties: { doc_id: "doc-oem-bulletin-7" } }, { id: "claim-sop-torque", properties: { doc_id: "doc-sop-comp" } }] }];
+const baseConflicts = [{ conflict_id: "conflict:claim-oem-torque:claim-sop-torque", status: "unresolved", subject: "LINE3-COMP", predicate: "REQUIRES", values: ["torque 52 Nm", "torque 45 Nm"],
+  claims: [{ id: "claim-oem-torque", properties: { doc_id: "doc-oem-bulletin-7", text: "OEM bulletin 7: tighten the discharge flange to 52 Nm." } }, { id: "claim-sop-torque", properties: { doc_id: "doc-sop-comp", text: "SOP step 6: torque the flange to 45 Nm." } }] }];
 
 const proposal = { id: "wo-1", machine_code: "LINE3-COMP", assignee: "Ravi", description: "Replace the discharge valve seal" };
 function turnFor(b) {
   const text = String(b.text || "").toLowerCase();
   if (b.confirm) return { spoken_text: "Work order wo-1 created for Ravi.", latency_ms: 40, intent: "confirm_action", language: "en-IN", action: { proposal } };
-  if (/work order/.test(text)) return { spoken_text: "I can create this work order. Say yes to confirm.", latency_ms: 60, intent: "create_work_order", language: "en-IN", needs_confirm: true, blocked: /torque/.test(text), conflicts: /torque/.test(text) ? conflicts : [], action: { proposal, read_back: "Replace the discharge valve seal on LINE3-COMP, assigned to Ravi, high priority." } };
+  if (/work order/.test(text)) return { spoken_text: "I can create this work order. Say yes to confirm.", latency_ms: 60, intent: "create_work_order", language: "en-IN", needs_confirm: true, blocked: /torque/.test(text), conflicts: /torque/.test(text) ? baseConflicts : [], action: { proposal, read_back: "Replace the discharge valve seal on LINE3-COMP, assigned to Ravi, high priority." } };
   if (/slow/.test(text)) return new Promise((r) => setTimeout(() => r(turn), 800));
   return turn;
 }
@@ -49,11 +49,18 @@ const gedges = [
   { id: "e5", type: "HANDLED_BY", from: "MT-1042", to: "ravi" },
   { id: "e6", type: "RESOLVED_BY", from: "MT-1042", to: "fix-seal" },
 ];
+const states = new Map();
+function st(req) {
+  const id = String(req.headers["x-test-id"] || "");
+  if (!states.has(id)) states.set(id, { connectors: structuredClone(baseConnectors), conflicts: structuredClone(baseConflicts) });
+  return states.get(id);
+}
 const json = (res, body, code = 200) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
 
 http.createServer((req, res) => {
   const u = new URL(req.url, "http://x");
   const p = u.pathname;
+  const S = st(req);
   if (p === "/healthz") return json(res, { ok: true });
   if (p === "/api/seed") {
     const theme = u.searchParams.get("theme") || "light", to = u.searchParams.get("to") || "/app/ask";
@@ -63,8 +70,8 @@ http.createServer((req, res) => {
   if (p === "/api/auth/me") return json(res, { user, org });
   if (p === "/api/schema") return json(res, { backend: "relate", chunk_count: 3, node_counts: { Machine: 1, Ticket: 1, Part: 1, Fix: 1, Person: 2, Bin: 1, Chunk: 3 }, edge_counts: { REPORTED_ON: 1, RESOLVED_BY: 1, USES_PART: 1 } });
   if (p === "/api/live/status") return json(res, { live_ready: false, missing: ["GEMINI_API_KEY"], mode: "text_turn" });
-  if (p === "/api/claims/contradictions") return json(res, { conflicts });
-  if (p === "/api/claims/conflicts/resolve") { conflicts = []; return json(res, { status: "resolved" }); }
+  if (p === "/api/claims/contradictions") return json(res, { conflicts: S.conflicts });
+  if (p === "/api/claims/conflicts/resolve") { S.conflicts = []; return json(res, { status: "resolved" }); }
   if (p === "/api/graph/neighborhood" || p === "/api/lineage") {
     const seed = u.searchParams.get("seed") || "";
     if (!gnodes.some((n) => n.id.toLowerCase() === seed.toLowerCase())) return json(res, { seed, nodes: [], edges: [] });
@@ -73,7 +80,21 @@ http.createServer((req, res) => {
   if (p === "/api/store/stats") return json(res, { mode: "relate", store: "demo", nodes: 7, edges: 6, chunks: 3, node_counts: { Machine: 1 }, edge_counts: { REPORTED_ON: 1 } });
   if (p === "/api/turn") return readBody(req).then((b) => json(res, turnFor(b)));
   if (p === "/api/search") return readBody(req).then((b) => (/nope/i.test(String(b.query)) ? json(res, { chunks: [], graph_path: [], latency_ms: 2 }) : json(res, { chunks, graph_path: path, latency_ms: 3 })));
-  if (p === "/api/connectors" || p === "/v1/connectors") return json(res, { connectors });
+  if (p === "/api/connectors/catalog") return json(res, { catalog: [
+    { id: "gdrive", name: "Google Drive", kind: "gdrive", category: "Files", description: "Index documents from a Drive folder.", mode: "index", transport: "http", fields: ["folder_id"], capabilities: { indexing: true } },
+    { id: "jira", name: "Jira", kind: "jira", category: "Tickets", description: "Index issues and comments from a Jira project.", mode: "index", transport: "http", fields: ["base_url", "email", "secret_ref", "project"], capabilities: { indexing: true } },
+    { id: "filesystem", name: "Folder", kind: "filesystem", category: "Files", description: "Index a folder on the server.", mode: "index", transport: "local", fields: ["path"], capabilities: { indexing: true } },
+  ] });
+  if (p === "/api/connectors" && req.method === "POST") return readBody(req).then((b) => { const c = { id: b.app_id, name: b.name, kind: b.kind, status: "connected", docs_ingested: 0, last_sync_at: null }; S.connectors = [...S.connectors, c]; return json(res, { connector: c }); });
+  if (/^\/api\/connectors\/[^/]+\/(test|sync)$/.test(p)) return json(res, p.endsWith("sync") ? { sync: { docs: 12, chunks: 40 } } : { capabilities: { tools: [] } });
+  if (p === "/api/connectors" || p === "/v1/connectors") return json(res, { connectors: S.connectors });
+  if (p === "/api/actions/proposals") return json(res, { proposals: [
+    { id: "prop-3", machine_code: "LINE3-COMP", assignee: "Ravi", description: "Replace discharge valve seal", confirmed: true, status: "SUCCEEDED", external_id: "WO-49338756", created_at: "2026-11-29T06:16:37Z" },
+    { id: "prop-2", machine_code: "PUMP-7", assignee: "Suresh", description: "Check bearing noise", confirmed: false, status: "PROPOSED", created_at: "2026-11-29T05:10:00Z" },
+    { id: "prop-1", machine_code: "LINE1-CONV", assignee: "Meena", description: "Belt tension", confirmed: true, status: "FAILED", last_error: "graph write failed: 502", created_at: "2026-11-28T09:00:00Z" },
+  ] });
+  if (p === "/v1/admin/ingest-jobs") return json(res, { job: { id: "job-1" } });
+  if (p === "/v1/workers/run") return json(res, { status: "ok", docs: 3, chunks: 9 });
   if (p.startsWith("/api/inventory/")) return json(res, { part_code: "SEAL-DV-22", qty: 3, bin: "B-14" });
   res.writeHead(404, { "content-type": "text/plain" }); res.end("not found: " + p);
 }).listen(18180, "127.0.0.1", () => console.log("mock api on 18180"));
