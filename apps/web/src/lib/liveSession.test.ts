@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mic, MicHandlers, PcmPlayer } from "./liveAudio";
 import { LIVE_SUBPROTOCOL, LiveSession, liveSocketUrl, type LiveHandlers, type LiveUiState } from "./liveSession";
 import type { LiveTurn } from "./liveTurns";
@@ -206,6 +206,53 @@ describe("LiveSession", () => {
     expect(r.errors).toEqual([]);
     expect(r.mic.stopped).toBe(true);
     expect(r.player.state.flushed).toBeGreaterThan(0);
+  });
+});
+
+describe("LiveSession with a late transcript", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("attaches a transcript that arrives after turn_complete to that turn instead of splitting it", async () => {
+    vi.useFakeTimers();
+    const r = await rig();
+    r.ws.emit({ type: "ready", model: "m", confirm_mode: "ui", input_rate: 16000 });
+    await Promise.resolve();
+    r.ws.emit({ type: "transcript_out", text: "Three in bin B-14." });
+    r.ws.emit({ type: "turn_complete" });
+    expect(r.turns).toHaveLength(0); // held: the question has not been transcribed yet
+    r.ws.emit({ type: "transcript_in", text: "seal stock " });
+    r.ws.emit({ type: "transcript_in", text: "unda?" });
+    vi.advanceTimersByTime(700);
+    expect(r.turns).toHaveLength(1);
+    expect(r.turns[0].query).toBe("seal stock unda?");
+    expect(r.turns[0].turn.spoken_text).toBe("Three in bin B-14.");
+  });
+
+  it("shows a turn with a placeholder question if the transcript never arrives", async () => {
+    vi.useFakeTimers();
+    const r = await rig();
+    r.ws.emit({ type: "transcript_out", text: "Hello." });
+    r.ws.emit({ type: "turn_complete" });
+    vi.advanceTimersByTime(1600);
+    expect(r.turns).toHaveLength(1);
+    expect(r.turns[0].query).toBe("(voice)");
+  });
+
+  it("does not lose a held turn when the session stops", async () => {
+    vi.useFakeTimers();
+    const r = await rig();
+    r.ws.emit({ type: "transcript_out", text: "Hello." });
+    r.ws.emit({ type: "turn_complete" });
+    r.session.stop();
+    expect(r.turns).toHaveLength(1);
+  });
+
+  it("remembers which proposals this session issued", async () => {
+    const r = await rig();
+    r.ws.emit({ type: "tool_call", id: "t1", name: "propose_action", args: {} });
+    r.ws.emit({ type: "tool_result", id: "t1", name: "propose_action", ms: 5, result: { proposal_id: "prop-7" } });
+    expect(r.session.issued("prop-7")).toBe(true);
+    expect(r.session.issued("prop-typed-earlier")).toBe(false);
   });
 });
 

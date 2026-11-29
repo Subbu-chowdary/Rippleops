@@ -391,3 +391,62 @@ func TestPerOrgCapLeavesOtherOrgsAlone(t *testing.T) {
 		t.Fatalf("a second session for the same org must get 429, got err=%v resp=%v", err, resp)
 	}
 }
+
+func TestConsoleConfirmBeforeTheModelAsksCreatesTheOrderOnce(t *testing.T) {
+	// Turn 1 proposes. The user presses the console button before saying anything. Turn 2 is the model
+	// later calling confirm_and_execute: it must get the original result, not write a second order.
+	h := setup(t, "ui", proposeThenConfirm()...)
+	c := h.dial(t)
+	c.next(t, "ready")
+	c.speak(8)
+	c.next(t, "tool_result") // propose
+	c.next(t, "turn_complete")
+
+	c.send(map[string]any{"type": "ui_confirm", "proposal_id": "prop-1"})
+	res := c.next(t, "tool_result")
+	if res["name"] != "confirm_and_execute" || res["result"].(map[string]any)["status"] != "created" {
+		t.Fatalf("the console button must create the order itself: %#v", res)
+	}
+	if n := h.tools.count("confirm_and_execute"); n != 1 {
+		t.Fatalf("created %d times", n)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && len(h.fake.Texts()) == 0 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if texts := h.fake.Texts(); len(texts) == 0 || !strings.Contains(texts[0], "confirmed work order proposal prop-1 in the console") {
+		t.Fatalf("the model must be told what happened: %v", texts)
+	}
+
+	// The model now asks anyway (the scripted second turn): same result, no second write, no wait for the button.
+	c.speak(8)
+	c.next(t, "tool_result")
+	if n := h.tools.count("confirm_and_execute"); n != 1 {
+		t.Fatalf("a repeat confirm must not write again, tools ran %d times", n)
+	}
+}
+
+func TestConsoleConfirmForAnUnissuedProposalIsRefused(t *testing.T) {
+	h := setup(t, "ui", fakelive.Turn{Reply: "x"})
+	c := h.dial(t)
+	c.next(t, "ready")
+	c.send(map[string]any{"type": "ui_confirm", "proposal_id": "prop-NEVER-ISSUED"})
+	if e := c.next(t, "error"); e["fatal"] == true || !strings.Contains(e["message"].(string), "not proposed in this voice session") {
+		t.Fatalf("must explain, not crash the session: %#v", e)
+	}
+	if n := h.tools.count("confirm_and_execute"); n != 0 {
+		t.Fatalf("an unissued proposal must never reach the tools (calls=%d)", n)
+	}
+}
+
+func TestLateInputTranscriptionStillReachesTheBrowser(t *testing.T) {
+	h := setup(t, "ui", fakelive.Turn{Transcript: "seal stock unda?", Reply: "Three in bin B-14.", AudioMS: 100})
+	h.fake.LateTranscript = true
+	c := h.dial(t)
+	c.next(t, "ready")
+	c.speak(8)
+	c.next(t, "audio_format") // the reply has started...
+	if in := c.next(t, "transcript_in"); in["text"] != "seal stock unda?" { // ...and only then is the question transcribed
+		t.Fatalf("transcript_in: %#v", in)
+	}
+}
