@@ -65,7 +65,7 @@ export function AppShell() {
     });
   }, []);
 
-  const fullBleed = ["/app/ask", "/app/knowledge/graph", "/app/knowledge/lineage"].includes(loc.pathname);
+  const fullBleed = ["/app/ask", "/app/knowledge/graph", "/app/knowledge/lineage", "/app/knowledge/relationships"].includes(loc.pathname);
   const visible = (items: NavItem[]) => items.filter((n) => !n.adminOnly || isAdmin);
 
   const badge = (n: NavItem) =>

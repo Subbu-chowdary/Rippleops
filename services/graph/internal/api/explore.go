@@ -141,3 +141,79 @@ func (s *Server) storeStats(w http.ResponseWriter, r *http.Request) {
 	sum.OrgID = orgID
 	writeJSON(w, http.StatusOK, statsFrom(sum))
 }
+
+const (
+	defaultOverviewNodes = 120
+	maxOverviewNodes     = 200
+)
+
+// OverviewResponse is the organisation-level picture for the console: the most connected entities, how many
+// of each kind exist in the whole graph, and whether the view is a subset.
+type OverviewResponse struct {
+	Nodes      []graph.Node   `json:"nodes"`
+	Edges      []graph.Edge   `json:"edges"`
+	TotalNodes int            `json:"total_nodes"`
+	TotalEdges int            `json:"total_edges"`
+	Shown      int            `json:"shown"`
+	Truncated  bool           `json:"truncated"`
+	KindCounts map[string]int `json:"kind_counts"`
+}
+
+func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
+	ctx, span := otel.Tracer("graph").Start(r.Context(), "api.overview")
+	defer span.End()
+	store, _, err := s.storeFor(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	limit := defaultOverviewNodes
+	if n, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && n > 0 {
+		limit = n
+	}
+	if limit > maxOverviewNodes {
+		limit = maxOverviewNodes
+	}
+	ov, err := store.Overview(ctx, limit)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	// Same display-safety rules as a neighborhood: no chunk nodes, no free text, no embeddings.
+	safe := publicNeighborhood(graph.LineageBundle{Nodes: ov.Nodes, Edges: ov.Edges})
+	counts := map[string]int{}
+	if sum, err := store.Schema(ctx); err == nil {
+		for k, v := range sum.NodeCounts {
+			if k != "Chunk" {
+				counts[k] = v
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, OverviewResponse{
+		Nodes: safe.Nodes, Edges: safe.Edges, TotalNodes: ov.TotalNodes, TotalEdges: ov.TotalEdges,
+		Shown: len(safe.Nodes), Truncated: ov.TotalNodes > len(safe.Nodes), KindCounts: counts,
+	})
+}
+
+func (s *Server) relationshipSummary(w http.ResponseWriter, r *http.Request) {
+	ctx, span := otel.Tracer("graph").Start(r.Context(), "api.relationshipSummary")
+	defer span.End()
+	store, _, err := s.storeFor(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	groups, err := store.RelationshipSummary(ctx)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if groups == nil {
+		groups = []graph.RelationshipGroup{}
+	}
+	total := 0
+	for _, g := range groups {
+		total += g.Count
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"groups": groups, "total": total})
+}

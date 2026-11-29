@@ -77,6 +77,30 @@ http.createServer((req, res) => {
     if (!gnodes.some((n) => n.id.toLowerCase() === seed.toLowerCase())) return json(res, { seed, nodes: [], edges: [] });
     return json(res, { seed, hops: 2, nodes: gnodes, edges: gedges, truncated: false });
   }
+  if (p === "/api/graph/overview") {
+    const org = [
+      { id: "plant-1", labels: ["Plant"], properties: { name: "Plant 1" } },
+      { id: "line-3", labels: ["Line"], properties: { name: "Line 3" } },
+      { id: "m-l3", labels: ["Machine"], properties: { code: "LINE3-COMP", name: "Line 3 compressor", type: "screw_compressor" } },
+      ...gnodes.slice(1),
+      { id: "doc-sop", labels: ["Document"], properties: { name: "Compressor SOP" } },
+    ];
+    const edges = [{ id: "o1", type: "PART_OF", from: "line-3", to: "plant-1" }, { id: "o2", type: "ON_LINE", from: "m-l3", to: "line-3" }, ...gedges.map((e) => ({ ...e, to: e.to === "LINE3-COMP" ? "m-l3" : e.to })), { id: "o3", type: "MENTIONS", from: "doc-sop", to: "m-l3" }];
+    const kind_counts = {}; for (const n of org) kind_counts[n.labels[0]] = (kind_counts[n.labels[0]] || 0) + 1;
+    return json(res, { nodes: org, edges, total_nodes: org.length, total_edges: edges.length, shown: org.length, truncated: false, kind_counts });
+  }
+  if (p === "/api/graph/relationships/summary") {
+    const groups = [
+      { source_kind: "Ticket", type: "REPORTED_ON", target_kind: "Machine", count: 14 },
+      { source_kind: "Document", type: "MENTIONS", target_kind: "Machine", count: 9 },
+      { source_kind: "Ticket", type: "HANDLED_BY", target_kind: "Person", count: 8 },
+      { source_kind: "Machine", type: "OWNED_BY", target_kind: "Person", count: 5 },
+      { source_kind: "Ticket", type: "RESOLVED_BY", target_kind: "Fix", count: 6 },
+      { source_kind: "Fix", type: "USES_PART", target_kind: "Part", count: 4 },
+      { source_kind: "Part", type: "STOCKED_IN", target_kind: "Bin", count: 4 },
+    ];
+    return json(res, { groups, total: groups.reduce((s, g) => s + g.count, 0) });
+  }
   if (p === "/api/store/stats") return json(res, { mode: "relate", store: "demo", nodes: 7, edges: 6, chunks: 3, node_counts: { Machine: 1 }, edge_counts: { REPORTED_ON: 1 } });
   if (p === "/api/turn") return readBody(req).then((b) => json(res, turnFor(b)));
   if (p === "/api/search") return readBody(req).then((b) => (/nope/i.test(String(b.query)) ? json(res, { chunks: [], graph_path: [], latency_ms: 2 }) : json(res, { chunks, graph_path: path, latency_ms: 3 })));

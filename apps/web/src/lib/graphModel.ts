@@ -1,12 +1,14 @@
 /** Ontology helpers for graph / lineage / semantics views (live data only — no plant demo injection). */
 
-export type NodeKind = "Machine" | "Fault" | "Part" | "Bin" | "Person" | "Ticket" | "Fix" | "Chunk" | "ActionEvent" | "Document";
+export type NodeKind = "Plant" | "Line" | "Machine" | "Component" | "Fault" | "Part" | "Bin" | "Person" | "Ticket" | "Fix" | "Step" | "WorkOrder" | "Chunk" | "ActionEvent" | "Document";
 
 export type GraphNode = {
   id: string;
   label: string;
   kind: NodeKind;
   meta?: Record<string, string | number>;
+  /** Number of relationships in the current view; the canvas sizes nodes by it. */
+  degree?: number;
 };
 
 export type GraphEdge = {
@@ -17,6 +19,11 @@ export type GraphEdge = {
 };
 
 export const KIND_COLOR: Record<NodeKind, string> = {
+  Plant: "var(--kind-plant)",
+  Line: "var(--kind-line)",
+  Component: "var(--kind-component)",
+  Step: "var(--kind-step)",
+  WorkOrder: "var(--kind-workorder)",
   Machine: "var(--kind-machine)",
   Fault: "var(--kind-fault)",
   Part: "var(--kind-part)",
@@ -104,8 +111,13 @@ export function layoutNodes(nodes: GraphNode[], width = 640, height = 420): Reco
 }
 
 export const ONTOLOGY: { kind: NodeKind; blurb: string }[] = [
+  { kind: "Plant", blurb: "A site" },
+  { kind: "Line", blurb: "A production line in a plant" },
   { kind: "Machine", blurb: "Assets / equipment / lines" },
+  { kind: "Component", blurb: "A part of a machine" },
   { kind: "Fault", blurb: "Symptom or failure mode" },
+  { kind: "Step", blurb: "A step in a procedure" },
+  { kind: "WorkOrder", blurb: "A confirmed maintenance job" },
   { kind: "Fix", blurb: "Proven remediation" },
   { kind: "Part", blurb: "Spare / consumable" },
   { kind: "Bin", blurb: "Stores location + qty" },
@@ -136,6 +148,12 @@ export function fromBundle(bundle: { nodes?: RawNode[]; edges?: RawEdge[] }): { 
   const edges: GraphEdge[] = (bundle.edges ?? [])
     .filter((e) => known.has(e.from) && known.has(e.to))
     .map((e, i) => ({ id: e.id || `e-${i}`, source: e.from, target: e.to, type: e.type }));
+  const degree = new Map<string, number>();
+  for (const e of edges) {
+    degree.set(e.source, (degree.get(e.source) ?? 0) + 1);
+    degree.set(e.target, (degree.get(e.target) ?? 0) + 1);
+  }
+  for (const n of nodes) n.degree = degree.get(n.id) ?? 0;
   return { nodes, edges };
 }
 

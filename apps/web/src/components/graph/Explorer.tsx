@@ -1,7 +1,7 @@
 import { Search } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { getLineage, getNeighborhood, getSchema, getStoreStats, searchKnowledge, type GraphBundle, type Schema, type StoreStats } from "../../lib/api";
+import { getLineage, getNeighborhood, getOverview, getSchema, getStoreStats, searchKnowledge, type GraphBundle, type OverviewResponse, type Schema, type StoreStats } from "../../lib/api";
 import { SAMPLE_PROMPTS } from "../../lib/askModel";
 import { connectionsOf, filterKinds, fromBundle, KIND_COLOR, type GraphEdge, type GraphNode } from "../../lib/graphModel";
 import { useSizeClass } from "../../lib/useSizeClass";
@@ -28,8 +28,10 @@ export function Explorer({ mode }: { mode: Mode }) {
   const [params, setParams] = useSearchParams();
   const size = useSizeClass();
   const docked = size === "expanded" || size === "large" || size === "xl";
-  const [input, setInput] = useState(params.get("seed") ?? storedSeed());
-  const [seed, setSeed] = useState(params.get("seed") ?? storedSeed());
+  // Graph opens on the whole organisation unless a link names an entity; Lineage remembers the last one.
+  const initialSeed = params.get("seed") ?? (mode === "lineage" ? storedSeed() : "");
+  const [input, setInput] = useState(initialSeed);
+  const [seed, setSeed] = useState(initialSeed);
   const [dir, setDir] = useState<Dir>("both");
   const [hops, setHops] = useState(2);
   const [bundle, setBundle] = useState<GraphBundle | null>(null);
@@ -40,11 +42,28 @@ export function Explorer({ mode }: { mode: Mode }) {
   const [selected, setSelected] = useState<string | null>(null);
   const [schema, setSchema] = useState<Schema | null>(null);
   const [stats, setStats] = useState<StoreStats | null>(null);
+  const [overview, setOverview] = useState<OverviewResponse | null>(null);
 
   useEffect(() => {
     getSchema().then(setSchema).catch(() => setSchema(null));
     getStoreStats().then(setStats).catch(() => setStats(null));
   }, []);
+
+  // The Graph page opens on the whole organisation. Lineage always starts from a chosen entity.
+  const showOverview = mode === "graph" && !seed.trim();
+  useEffect(() => {
+    if (!showOverview) return;
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    getOverview(120)
+      .then((o) => !cancelled && setOverview(o))
+      .catch((e) => !cancelled && setError(String(e)))
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [showOverview]);
 
   useEffect(() => {
     if (!seed.trim()) {
@@ -93,11 +112,13 @@ export function Explorer({ mode }: { mode: Mode }) {
     };
   }, [seed, dir, hops, mode]);
 
-  const all = useMemo(() => (bundle ? fromBundle(bundle) : { nodes: [] as GraphNode[], edges: [] as GraphEdge[] }), [bundle]);
+  const source = showOverview ? overview : bundle;
+  const all = useMemo(() => (source ? fromBundle(source) : { nodes: [] as GraphNode[], edges: [] as GraphEdge[] }), [source]);
   const view = useMemo(() => filterKinds(all.nodes, all.edges, hidden), [all, hidden]);
   const kinds = useMemo(() => [...new Set(all.nodes.map((n) => n.kind))].sort(), [all.nodes]);
   const node = view.nodes.find((n) => n.id === selected) ?? null;
-  const empty = !seed.trim();
+  const emptyOrg = showOverview && overview !== null && overview.nodes.length === 0;
+  const empty = (!seed.trim() && !showOverview) || emptyOrg;
 
   function go(next: string) {
     const v = next.trim();
@@ -176,12 +197,23 @@ export function Explorer({ mode }: { mode: Mode }) {
                 >
                   <span aria-hidden className="h-2.5 w-2.5 rounded-full" style={{ background: KIND_COLOR[k] }} />
                   {k}
+                  <span className="tabular-nums text-subtle">{all.nodes.filter((n) => n.kind === k).length}</span>
                 </button>
               </li>
             ))}
           </ul>
         )}
         <span className="flex-1" />
+        {showOverview && overview && (
+          <span role="status" className="text-xs text-muted">
+            Whole organisation: {overview.shown === overview.total_nodes ? `all ${overview.total_nodes} entities` : `the ${overview.shown} most connected of ${overview.total_nodes} entities`}, {overview.edges.length} relationships. Click one to explore around it.
+          </span>
+        )}
+        {!showOverview && mode === "graph" && (
+          <Button variant="ghost" onClick={() => go("")}>
+            Back to organisation
+          </Button>
+        )}
         {stats && (
           <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted" title="Counts from the organisation's graph store. `make inspect` queries the same store.">
             <StatusChip tone="info">{stats.mode}</StatusChip>
@@ -228,7 +260,7 @@ export function Explorer({ mode }: { mode: Mode }) {
           ) : notFound && !loading ? (
             <EmptyState title="Nothing found" description={`No entity or answer matches "${seed}". Try a machine, part or ticket id.`} />
           ) : (
-            <GraphCanvas nodes={view.nodes} edges={view.edges} selected={selected} onSelect={setSelected} seed={seed} />
+            <GraphCanvas nodes={view.nodes} edges={view.edges} selected={selected} onSelect={setSelected} seed={seed} overview={showOverview} />
           )}
           {bundle?.truncated && (
             <p role="status" className="absolute left-3 top-3 rounded-md border border-line bg-surface px-3 py-1 text-xs text-muted">

@@ -643,3 +643,140 @@ func cosine(a, b []float32) float64 {
 	}
 	return dot / (math.Sqrt(na) * math.Sqrt(nb))
 }
+
+func isChunkNode(n Node) bool {
+	for _, l := range n.Labels {
+		if l == "Chunk" {
+			return true
+		}
+	}
+	return false
+}
+
+// Overview ranks entities by how many relationships they have, keeps the top `limit`, and returns the edges among them.
+func (s *MemoryStore) Overview(ctx context.Context, limit int) (OverviewBundle, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	degree := map[string]int{}
+	for _, e := range s.edges {
+		degree[e.From]++
+		degree[e.To]++
+	}
+	var ents []Node
+	for _, n := range s.nodes {
+		if !isChunkNode(n) {
+			ents = append(ents, n)
+		}
+	}
+	sort.Slice(ents, func(i, j int) bool {
+		if degree[ents[i].ID] != degree[ents[j].ID] {
+			return degree[ents[i].ID] > degree[ents[j].ID]
+		}
+		return ents[i].ID < ents[j].ID
+	})
+	out := OverviewBundle{TotalNodes: len(ents)}
+	for _, e := range s.edges { // entity relationships only, matching the nodes counted above
+		a, aok := s.nodes[e.From]
+		b, bok := s.nodes[e.To]
+		if aok && bok && !isChunkNode(a) && !isChunkNode(b) {
+			out.TotalEdges++
+		}
+	}
+	keep := map[string]bool{}
+	for i, n := range ents {
+		if limit > 0 && i >= limit {
+			break
+		}
+		keep[n.ID] = true
+		out.Nodes = append(out.Nodes, n)
+	}
+	for _, e := range s.edges {
+		if keep[e.From] && keep[e.To] {
+			out.Edges = append(out.Edges, e)
+		}
+	}
+	// Document -> entity links through the (hidden) chunks, as on the Relate store.
+	docOf := map[string]string{}
+	for _, e := range s.edges {
+		if e.Type == "FROM" {
+			docOf[e.From] = e.To
+		}
+	}
+	seen := map[string]bool{}
+	for _, e := range s.edges {
+		if e.Type != "MENTIONS" {
+			continue
+		}
+		d, ok := docOf[e.From]
+		if !ok || !keep[d] || !keep[e.To] || seen[d+"|"+e.To] {
+			continue
+		}
+		seen[d+"|"+e.To] = true
+		out.Edges = append(out.Edges, Edge{ID: "d-" + d + "-" + e.To, Type: "MENTIONS", From: d, To: e.To})
+	}
+	return out, nil
+}
+
+func firstLabel(n Node) string {
+	if len(n.Labels) == 0 {
+		return "Entity"
+	}
+	return n.Labels[0]
+}
+
+// RelationshipSummary aggregates direct relationships and document-to-entity mentions by kind and type.
+func (s *MemoryStore) RelationshipSummary(ctx context.Context) ([]RelationshipGroup, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	counts := map[RelationshipGroup]int{}
+	for _, e := range s.edges {
+		a, aok := s.nodes[e.From]
+		b, bok := s.nodes[e.To]
+		if !aok || !bok || isChunkNode(a) || isChunkNode(b) {
+			continue
+		}
+		counts[RelationshipGroup{SourceKind: firstLabel(a), Type: e.Type, TargetKind: firstLabel(b)}]++
+	}
+	docOf := map[string]string{}
+	for _, e := range s.edges {
+		if e.Type == "FROM" {
+			docOf[e.From] = e.To
+		}
+	}
+	seen := map[string]bool{}
+	for _, e := range s.edges {
+		if e.Type != "MENTIONS" {
+			continue
+		}
+		d, dok := docOf[e.From]
+		ent, eok := s.nodes[e.To]
+		doc, docok := s.nodes[d]
+		if !dok || !eok || !docok || isChunkNode(ent) || seen[d+"|"+e.To] {
+			continue
+		}
+		seen[d+"|"+e.To] = true
+		counts[RelationshipGroup{SourceKind: firstLabel(doc), Type: "MENTIONS", TargetKind: firstLabel(ent)}]++
+	}
+	return sortedGroups(counts), nil
+}
+
+func sortedGroups(m map[RelationshipGroup]int) []RelationshipGroup {
+	out := make([]RelationshipGroup, 0, len(m))
+	for g, c := range m {
+		g.Count = c
+		out = append(out, g)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Count != out[j].Count {
+			return out[i].Count > out[j].Count
+		}
+		if out[i].SourceKind != out[j].SourceKind {
+			return out[i].SourceKind < out[j].SourceKind
+		}
+		if out[i].Type != out[j].Type {
+			return out[i].Type < out[j].Type
+		}
+		return out[i].TargetKind < out[j].TargetKind
+	})
+	return out
+}

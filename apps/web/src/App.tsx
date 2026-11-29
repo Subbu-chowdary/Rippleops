@@ -12,6 +12,7 @@ const Register = lazy(() => import("./pages/Register").then((m) => ({ default: m
 const Admin = lazy(() => import("./pages/Admin").then((m) => ({ default: m.Admin })));
 const GraphView = lazy(() => import("./pages/GraphView").then((m) => ({ default: m.GraphView })));
 const LineageView = lazy(() => import("./pages/LineageView").then((m) => ({ default: m.LineageView })));
+const Relationships = lazy(() => import("./pages/Relationships").then((m) => ({ default: m.Relationships })));
 const SemanticsView = lazy(() => import("./pages/SemanticsView").then((m) => ({ default: m.SemanticsView })));
 const DocsUpload = lazy(() => import("./pages/DocsUpload").then((m) => ({ default: m.DocsUpload })));
 const Connectors = lazy(() => import("./pages/Connectors").then((m) => ({ default: m.Connectors })));
@@ -55,6 +56,7 @@ export function App() {
               <Route index element={<Navigate to="graph" replace />} />
               <Route path="graph" element={<GraphView />} />
               <Route path="lineage" element={<LineageView />} />
+              <Route path="relationships" element={<Relationships />} />
               <Route path="semantics" element={<SemanticsView />} />
               <Route path="conflicts" element={<Conflicts />} />
               <Route path="docs" element={<DocsUpload />} />

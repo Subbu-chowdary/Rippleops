@@ -150,3 +150,20 @@ type LineageBundle struct {
 	Nodes     []Node `json:"nodes"`
 	Edges     []Edge `json:"edges"`
 }
+
+// OverviewBundle is the organisation-level picture: the most connected entities (never chunks) and the
+// relationships among them. Totals say how much of the graph this is.
+type OverviewBundle struct {
+	Nodes      []Node `json:"nodes"`
+	Edges      []Edge `json:"edges"`
+	TotalNodes int    `json:"total_nodes"`
+	TotalEdges int    `json:"total_edges"`
+}
+
+// RelationshipGroup counts relationships of one type between two kinds of entity, for example 12 Ticket REPORTED_ON Machine.
+type RelationshipGroup struct {
+	SourceKind string `json:"source_kind"`
+	Type       string `json:"type"`
+	TargetKind string `json:"target_kind"`
+	Count      int    `json:"count"`
+}

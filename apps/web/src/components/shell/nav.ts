@@ -1,4 +1,4 @@
-import { AlertTriangle, FileText, GitBranch, Home, ListChecks, MessageSquare, Network, Plug, Shapes, Shield, Workflow, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Share2, FileText, GitBranch, Home, ListChecks, MessageSquare, Network, Plug, Shapes, Shield, Workflow, type LucideIcon } from "lucide-react";
 
 export type NavItem = {
   to: string;
@@ -21,6 +21,7 @@ export const PRIMARY: NavItem[] = [
 export const EXPLORE: NavItem[] = [
   { to: "/app/knowledge/graph", label: "Graph", icon: Network },
   { to: "/app/knowledge/lineage", label: "Lineage", icon: GitBranch },
+  { to: "/app/knowledge/relationships", label: "Relationships", icon: Share2 },
   { to: "/app/knowledge/semantics", label: "Semantics", icon: Shapes },
 ];
 

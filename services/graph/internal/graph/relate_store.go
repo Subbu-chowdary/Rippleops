@@ -640,3 +640,97 @@ func asStringSliceRow(v any) []string {
 		return []string{s}
 	}
 }
+
+// Overview ranks entities by relationship count and returns the top `limit` with their properties.
+func (s *RelateStore) Overview(ctx context.Context, limit int) (OverviewBundle, error) {
+	_, span := otel.Tracer("graph").Start(ctx, "relate.Overview")
+	defer span.End()
+	out := OverviewBundle{}
+	if limit <= 0 {
+		limit = 120
+	}
+	res, err := s.query(`MATCH (n) WHERE NOT "Chunk" IN labels(n) RETURN count(*)`, nil)
+	if err == nil && len(res.Rows) > 0 {
+		out.TotalNodes = asInt(res.Rows[0][0])
+	}
+	res, err = s.query(`MATCH (a)-[r]->(b) WHERE NOT "Chunk" IN labels(a) AND NOT "Chunk" IN labels(b) RETURN count(*)`, nil)
+	if err == nil && len(res.Rows) > 0 {
+		out.TotalEdges = asInt(res.Rows[0][0])
+	}
+	res, err = s.query(`
+MATCH (n) WHERE NOT "Chunk" IN labels(n)
+OPTIONAL MATCH (n)-[r]-()
+RETURN n.id, labels(n), properties(n), count(r) AS deg
+ORDER BY deg DESC LIMIT $limit`, map[string]any{"limit": limit})
+	if err != nil {
+		return out, err
+	}
+	ids := []any{}
+	for _, row := range res.Rows {
+		id := asString(row[0])
+		if id == "" {
+			continue
+		}
+		props := map[string]any{}
+		if m, ok := row[2].(map[string]any); ok {
+			for k, v := range m {
+				props[k] = v
+			}
+		}
+		props["id"] = id
+		labels := asStringSliceRow(row[1])
+		if len(labels) == 0 {
+			labels = []string{"Entity"}
+		}
+		out.Nodes = append(out.Nodes, Node{ID: id, Labels: labels, Properties: props})
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	res, err = s.query(`MATCH (a)-[r]->(b) WHERE a.id IN $ids AND b.id IN $ids RETURN a.id, type(r), b.id`, map[string]any{"ids": ids})
+	if err != nil {
+		return out, err
+	}
+	for _, row := range res.Rows {
+		a, t, b := asString(row[0]), asString(row[1]), asString(row[2])
+		out.Edges = append(out.Edges, Edge{ID: a + "-" + t + "-" + b, Type: t, From: a, To: b})
+	}
+	// A document is connected to what it talks about through its chunks. Chunks are hidden from the overview, so show
+	// that as one document -> entity "MENTIONS" link. Without it every document would float alone.
+	res, err = s.query(`MATCH (d:Document)<-[:FROM]-(c:Chunk)-[:MENTIONS]->(e) WHERE d.id IN $ids AND e.id IN $ids RETURN DISTINCT d.id, e.id`, map[string]any{"ids": ids})
+	if err == nil {
+		for _, row := range res.Rows {
+			d, e := asString(row[0]), asString(row[1])
+			out.Edges = append(out.Edges, Edge{ID: "d-" + d + "-" + e, Type: "MENTIONS", From: d, To: e})
+		}
+	}
+	return out, nil
+}
+
+// RelationshipSummary aggregates relationships by kind and type in the engine, so it scales with the graph, not the browser.
+func (s *RelateStore) RelationshipSummary(ctx context.Context) ([]RelationshipGroup, error) {
+	_, span := otel.Tracer("graph").Start(ctx, "relate.RelationshipSummary")
+	defer span.End()
+	counts := map[RelationshipGroup]int{}
+	first := func(v any) string {
+		if l := asStringSliceRow(v); len(l) > 0 {
+			return l[0]
+		}
+		return "Entity"
+	}
+	res, err := s.query(`MATCH (a)-[r]->(b) WHERE NOT "Chunk" IN labels(a) AND NOT "Chunk" IN labels(b) RETURN labels(a), type(r), labels(b), count(*)`, nil)
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range res.Rows {
+		counts[RelationshipGroup{SourceKind: first(row[0]), Type: asString(row[1]), TargetKind: first(row[2])}] += asInt(row[3])
+	}
+	res, err = s.query(`MATCH (d:Document)<-[:FROM]-(c:Chunk)-[:MENTIONS]->(e) WHERE NOT "Chunk" IN labels(e) RETURN DISTINCT d.id, e.id, labels(e)`, nil)
+	if err == nil {
+		for _, row := range res.Rows {
+			counts[RelationshipGroup{SourceKind: "Document", Type: "MENTIONS", TargetKind: first(row[2])}]++
+		}
+	}
+	return sortedGroups(counts), nil
+}

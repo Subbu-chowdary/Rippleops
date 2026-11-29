@@ -16,6 +16,7 @@ export const PAGES = [
   "/app/knowledge/connectors",
   "/app/knowledge/graph",
   "/app/knowledge/lineage",
+  "/app/knowledge/relationships",
   "/app/knowledge/semantics",
   "/app/knowledge/docs",
   "/app/knowledge/workflows",

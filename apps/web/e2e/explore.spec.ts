@@ -66,7 +66,7 @@ for (const route of ["graph", "lineage"] as const) {
 
     test("hiding a node type removes it from the canvas", async ({ page }) => {
       await openApp(page, url);
-      await page.getByRole("button", { name: "Part", exact: true }).click();
+      await page.getByRole("button", { name: /^Part\s*\d+$/ }).click();
       await expect(page.getByRole("button", { name: "SEAL-DV-22, Part" })).toHaveCount(0);
     });
 

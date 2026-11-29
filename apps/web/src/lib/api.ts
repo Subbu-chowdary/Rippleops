@@ -403,3 +403,26 @@ export async function listProposals(): Promise<{ proposals: ProposalRow[] }> {
   if (!r.ok) throw new Error(await r.text());
   return r.json();
 }
+
+export type OverviewResponse = GraphBundle & {
+  total_nodes: number;
+  total_edges: number;
+  shown: number;
+  kind_counts: Record<string, number>;
+};
+
+/** The organisation-level picture: the most connected entities and how they relate. */
+export async function getOverview(limit = 120): Promise<OverviewResponse> {
+  const r = await fetch(`${API}/api/graph/overview?limit=${limit}`, { headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+export type RelationshipGroup = { source_kind: string; type: string; target_kind: string; count: number };
+
+/** Relationship counts by (source kind, type, target kind) over the whole graph. */
+export async function getRelationshipSummary(): Promise<{ groups: RelationshipGroup[]; total: number }> {
+  const r = await fetch(`${API}/api/graph/relationships/summary`, { headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}

@@ -6,7 +6,7 @@ export type Point = { x: number; y: number };
  * Deterministic force-directed layout in the unit square. The same graph always lands in the same place
  * (no randomness), so the picture does not jump between renders or between users.
  */
-export function forceLayout(nodes: GraphNode[], edges: GraphEdge[], iterations = 220): Record<string, Point> {
+export function forceLayout(nodes: GraphNode[], edges: GraphEdge[], iterations = 220, opts: { cluster?: boolean } = {}): Record<string, Point> {
   const n = nodes.length;
   const pos: Record<string, Point> = {};
   if (n === 0) return pos;
@@ -19,6 +19,15 @@ export function forceLayout(nodes: GraphNode[], edges: GraphEdge[], iterations =
     pos[node.id] = { x: 0.5 + 0.35 * Math.cos(a), y: 0.5 + 0.35 * Math.sin(a) };
   });
 
+  // Optional grouping: each node type gets a home on a ring and nodes drift toward it, so a large graph
+  // reads as neighbourhoods (machines here, parts there) instead of a hairball.
+  const kinds = [...new Set(ordered.map((x) => x.kind))];
+  const home: Record<string, Point> = {};
+  kinds.forEach((k, i) => {
+    const a = (2 * Math.PI * i) / Math.max(kinds.length, 1);
+    home[k] = { x: 0.5 + 0.3 * Math.cos(a), y: 0.5 + 0.3 * Math.sin(a) };
+  });
+  const kindOf: Record<string, string> = Object.fromEntries(ordered.map((x) => [x.id, x.kind]));
   const index = new Set(nodes.map((x) => x.id));
   const links = edges.filter((e) => index.has(e.source) && index.has(e.target) && e.source !== e.target);
   const k = Math.sqrt(1 / n) * 0.9; // ideal edge length
@@ -58,6 +67,16 @@ export function forceLayout(nodes: GraphNode[], edges: GraphEdge[], iterations =
       disp[e.source].y -= (dy / d) * f;
       disp[e.target].x += (dx / d) * f;
       disp[e.target].y += (dy / d) * f;
+    }
+    if (opts.cluster && kinds.length > 1) {
+      for (const id of ids) {
+        const h = home[kindOf[id]];
+        disp[id].x += (h.x - pos[id].x) * 0.9 * k;
+        disp[id].y += (h.y - pos[id].y) * 0.9 * k;
+        // A little gravity to the middle, so a node with no links cannot drift to the edge and shrink everything else.
+        disp[id].x += (0.5 - pos[id].x) * 0.35 * k;
+        disp[id].y += (0.5 - pos[id].y) * 0.35 * k;
+      }
     }
     for (const id of ids) {
       const d = Math.max(Math.hypot(disp[id].x, disp[id].y), 1e-6);

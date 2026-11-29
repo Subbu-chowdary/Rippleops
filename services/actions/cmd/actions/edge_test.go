@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -192,5 +193,38 @@ func TestDefaultIdempotencyKeyIsPerProposal(t *testing.T) {
 	}
 	if len(keys) != 2 {
 		t.Fatalf("want 2 distinct idempotency keys, got %v", keys)
+	}
+}
+
+// One organisation can never list another's work orders, and a caller with no organisation gets an error, not everything.
+func TestProposalListIsTenantIsolated(t *testing.T) {
+	const svc = "svc-test"
+	graph := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{"conflicts":[]}`)) }))
+	defer graph.Close()
+	h := NewServer(graph.URL, svc, "", slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))).Handler()
+	do := func(method, path, org string, body map[string]any) *httptest.ResponseRecorder {
+		raw, _ := json.Marshal(body)
+		r := httptest.NewRequest(method, path, bytes.NewReader(raw))
+		r.Header.Set(authz.HeaderServiceToken, svc)
+		if org != "" {
+			r.Header.Set(authz.HeaderOrgID, org)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	do(http.MethodPost, "/v1/actions/propose", "org-a", map[string]any{"machine_code": "ALPHA-ONLY", "assignee": "A", "due": "today"})
+	do(http.MethodPost, "/v1/actions/propose", "org-b", map[string]any{"machine_code": "BETA-ONLY", "assignee": "B", "due": "today"})
+
+	a := do(http.MethodGet, "/v1/actions/proposals", "org-a", nil).Body.String()
+	b := do(http.MethodGet, "/v1/actions/proposals", "org-b", nil).Body.String()
+	if !strings.Contains(a, "ALPHA-ONLY") || strings.Contains(a, "BETA-ONLY") {
+		t.Fatalf("org-a list wrong: %s", a)
+	}
+	if !strings.Contains(b, "BETA-ONLY") || strings.Contains(b, "ALPHA-ONLY") {
+		t.Fatalf("org-b list wrong: %s", b)
+	}
+	if rec := do(http.MethodGet, "/v1/actions/proposals", "", nil); rec.Code != http.StatusBadRequest {
+		t.Fatalf("no organisation must be rejected, got %d %s", rec.Code, rec.Body.String())
 	}
 }

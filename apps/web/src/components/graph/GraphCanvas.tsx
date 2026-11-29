@@ -10,6 +10,8 @@ type Props = {
   selected: string | null;
   onSelect: (id: string | null) => void;
   seed?: string | null;
+  /** Overview mode: group nodes by type and size them by how connected they are. */
+  overview?: boolean;
 };
 
 const PAD = 48;
@@ -24,7 +26,7 @@ function short(s: string, n = 20): string {
  * pans by dragging, zooms with the wheel or the buttons. Nodes and labels keep their pixel size, so text stays
  * at 12px or more at any zoom and any screen.
  */
-export function GraphCanvas({ nodes, edges, selected, onSelect, seed }: Props) {
+export function GraphCanvas({ nodes, edges, selected, onSelect, seed, overview }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [view, setView] = useState<View>(IDENTITY);
@@ -39,7 +41,7 @@ export function GraphCanvas({ nodes, edges, selected, onSelect, seed }: Props) {
     return () => ro.disconnect();
   }, []);
 
-  const layout = useMemo(() => forceLayout(nodes, edges), [nodes, edges]);
+  const layout = useMemo(() => forceLayout(nodes, edges, 220, { cluster: !!overview }), [nodes, edges, overview]);
   const fit = useCallback(() => setView(IDENTITY), []);
   useEffect(fit, [nodes, fit]);
 
@@ -122,7 +124,8 @@ export function GraphCanvas({ nodes, edges, selected, onSelect, seed }: Props) {
           if (!p) return null;
           const isSel = selected === n.id;
           const dim = selected && !near.has(n.id);
-          const r = isSel ? 11 : n.id === seed ? 10 : 8;
+          const base = overview ? 6 + Math.min(10, (n.degree ?? 0) * 1.5) : n.id === seed ? 10 : 8;
+          const r = isSel ? base + 3 : base;
           return (
             <g
               key={n.id}

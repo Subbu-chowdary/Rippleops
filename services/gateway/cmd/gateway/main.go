@@ -123,6 +123,12 @@ func main() {
 	mux.Handle("GET /api/graph/neighborhood", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, graphURL+"/v1/graph/neighborhood?"+r.URL.RawQuery, "")
 	}))
+	mux.Handle("GET /api/graph/overview", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, graphURL+"/v1/graph/overview?"+r.URL.RawQuery, "")
+	}))
+	mux.Handle("GET /api/graph/relationships/summary", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, graphURL+"/v1/graph/relationships/summary", "")
+	}))
 	mux.Handle("GET /api/store/stats", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, graphURL+"/v1/store/stats", "")
 	}))

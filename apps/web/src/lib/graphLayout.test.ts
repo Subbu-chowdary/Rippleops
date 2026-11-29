@@ -85,3 +85,40 @@ describe("bundle mapping", () => {
     expect(f.edges.map((e) => e.id)).toEqual(["1"]);
   });
 });
+
+describe("clustered layout", () => {
+  const many: GraphNode[] = [
+    ...["a1", "a2", "a3", "a4"].map((id) => ({ id, label: id, kind: "Machine" as const })),
+    ...["b1", "b2", "b3", "b4"].map((id) => ({ id, label: id, kind: "Part" as const })),
+    ...["c1", "c2", "c3", "c4"].map((id) => ({ id, label: id, kind: "Person" as const })),
+  ];
+  const links: GraphEdge[] = [
+    { id: "1", source: "a1", target: "b1", type: "X" },
+    { id: "2", source: "b2", target: "c1", type: "X" },
+    { id: "3", source: "c2", target: "a2", type: "X" },
+  ];
+  const mean = (pairs: [string, string][], pos: Record<string, { x: number; y: number }>) =>
+    pairs.reduce((s, [p, q]) => s + Math.hypot(pos[p].x - pos[q].x, pos[p].y - pos[q].y), 0) / pairs.length;
+  const same: [string, string][] = [["a1", "a2"], ["a3", "a4"], ["b1", "b2"], ["b3", "b4"], ["c1", "c2"], ["c3", "c4"]];
+
+  it("keeps nodes of one type closer together than without clustering", () => {
+    const plain = forceLayout(many, links);
+    const grouped = forceLayout(many, links, 220, { cluster: true });
+    expect(mean(same, grouped)).toBeLessThan(mean(same, plain));
+  });
+  it("stays deterministic and inside the square", () => {
+    const a = forceLayout(many, links, 220, { cluster: true });
+    expect(a).toEqual(forceLayout(many, links, 220, { cluster: true }));
+    for (const p of Object.values(a)) {
+      expect(p.x).toBeGreaterThanOrEqual(0);
+      expect(p.x).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
+describe("degree", () => {
+  it("counts relationships per node", () => {
+    const g = fromBundle({ nodes: [{ id: "a", labels: ["Machine"] }, { id: "b", labels: ["Part"] }, { id: "c", labels: ["Bin"] }], edges: [{ type: "X", from: "a", to: "b" }, { type: "Y", from: "a", to: "c" }] });
+    expect(Object.fromEntries(g.nodes.map((n) => [n.id, n.degree]))).toEqual({ a: 2, b: 1, c: 1 });
+  });
+});
