@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { getSchema, type Schema } from "../lib/api";
 import { PageHeader } from "../components/PageHeader";
 import { KIND_COLOR, ONTOLOGY, type NodeKind } from "../lib/graphModel";
+import { ErrorNotice } from "../components/ErrorNotice";
 
 export function SemanticsView() {
   const [schema, setSchema] = useState<Schema | null>(null);
@@ -27,7 +28,7 @@ export function SemanticsView() {
         description="Live schema for your org. Counts stay at zero until you ingest knowledge."
       />
 
-      {error && <pre className="mb-3 text-sm text-danger">{error}</pre>}
+      {error && <ErrorNotice error={error} />}
 
       {empty && (
         <p className="mb-4 text-[13px] text-subtle">

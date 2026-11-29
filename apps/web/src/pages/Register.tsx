@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
+import { describeError } from "../lib/errors";
 
 export function Register() {
   const { register, token, loading } = useAuth();
@@ -30,7 +31,7 @@ export function Register() {
       setShareCode(res.invite_code_to_share || null);
       setMessage(res.message || "Registered.");
     } catch (err) {
-      setError(String(err));
+      setError(describeError(err));
     } finally {
       setBusy(false);
     }

@@ -9,6 +9,7 @@ import {
   runWorkers,
 } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { ErrorNotice } from "../components/ErrorNotice";
 
 export function Admin() {
   const { isAdmin, user, org, inviteToShare } = useAuth();
@@ -64,7 +65,7 @@ export function Admin() {
   return (
     <div className="admin-page">
       <header className="admin-top">
-        <Link to="/home">← Assistant</Link>
+        <Link to="/app/ask">← Ask</Link>
         <h1>Administration</h1>
         <p>
           {org?.name} · {user?.email} · role {user?.role}
@@ -91,7 +92,7 @@ export function Admin() {
           </button>
         </div>
         {msg && <p className="muted">{msg}</p>}
-        {error && <p className="auth-error">{error}</p>}
+        {error && <ErrorNotice error={error} />}
       </section>
 
       <section className="admin-grid">

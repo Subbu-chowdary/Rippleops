@@ -2,6 +2,8 @@ import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { getSchema, healthGateway } from "../lib/api";
 import { PageTransition } from "./PageTransition";
+import { ThemeControls } from "./ThemeControls";
+import { useAuth } from "../lib/auth";
 
 type NavItem = { to: string; label: string; hint?: string };
 type NavGroup = { id: string; label: string; items: NavItem[] };
@@ -28,6 +30,7 @@ const KNOWLEDGE: NavGroup = {
 
 export function AppShell() {
   const loc = useLocation();
+  const { user, org, isAdmin, logout } = useAuth();
   const [backend, setBackend] = useState("…");
   const [chunks, setChunks] = useState<number | string>("—");
   const [gw, setGw] = useState<"up" | "down" | "…">("…");
@@ -47,6 +50,15 @@ export function AppShell() {
   }, []);
 
   useEffect(() => {
+    if (!mobileOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileOpen]);
+
+  useEffect(() => {
     if (loc.pathname.startsWith("/app/knowledge")) setKnowledgeOpen(true);
     setMobileOpen(false);
   }, [loc.pathname]);
@@ -59,7 +71,7 @@ export function AppShell() {
     }`;
 
   const Sidebar = (
-    <aside className="flex h-full w-[240px] flex-col border-r border-fg/[0.06] bg-sunken/80 px-3 py-4 backdrop-blur-[28px] backdrop-saturate-150">
+    <aside className="flex h-full w-[240px] flex-col overflow-y-auto border-r border-fg/[0.06] bg-sunken/80 px-3 py-4 backdrop-blur-[28px] backdrop-saturate-150">
       <NavLink to="/app/ask" className="mb-6 px-2 font-display text-[17px] font-semibold tracking-tight text-fg">
         RippleOps
       </NavLink>
@@ -78,6 +90,7 @@ export function AppShell() {
         <button
           type="button"
           onClick={() => setKnowledgeOpen((v) => !v)}
+          aria-expanded={knowledgeOpen}
           className="caption flex w-full items-center justify-between px-2 py-1 uppercase tracking-[0.16em] text-subtle hover:text-muted"
         >
           {KNOWLEDGE.label}
@@ -95,10 +108,37 @@ export function AppShell() {
         )}
       </div>
 
-      <div className="mt-auto space-y-1 px-2 pt-6 font-mono text-[10px] text-subtle">
-        <p>gateway {gw}</p>
-        <p>
-          {backend} · {chunks} chunks
+      <div className="mt-auto space-y-3 pt-6">
+        <details className="relative rounded-xl border border-line bg-fg/[0.03]">
+          <summary className="touch flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2">
+            <span className="min-w-0">
+              <span className="block truncate text-[13px] font-semibold text-fg">{user?.name ?? "Account"}</span>
+              <span className="block truncate text-[11px] text-subtle">
+                {org?.name ?? "—"} · {user?.role ?? "—"}
+              </span>
+            </span>
+            <span aria-hidden className="text-subtle">
+              ▾
+            </span>
+          </summary>
+          <div className="absolute inset-x-0 bottom-full z-20 mb-2 space-y-3 rounded-xl border border-line bg-surface p-3 shadow-xl">
+            <ThemeControls />
+            {isAdmin && (
+              <NavLink to="/admin" className="pressable touch block rounded-lg px-2 py-2 text-[13px] font-semibold text-muted hover:bg-fg/[0.06] hover:text-fg">
+                Admin
+              </NavLink>
+            )}
+            <button
+              type="button"
+              onClick={logout}
+              className="pressable touch w-full rounded-lg border border-line px-3 py-2 text-left text-[13px] font-semibold text-muted hover:bg-fg/[0.06] hover:text-fg"
+            >
+              Sign out
+            </button>
+          </div>
+        </details>
+        <p className="px-1 font-mono text-[11px] text-subtle">
+          gateway {gw} · {backend} · {chunks} chunks
         </p>
       </div>
     </aside>
@@ -114,6 +154,7 @@ export function AppShell() {
           type="button"
           className="pressable curve-sm material px-3 py-1.5 text-[13px] font-semibold"
           onClick={() => setMobileOpen((v) => !v)}
+          aria-expanded={mobileOpen}
         >
           {mobileOpen ? "Close" : "Menu"}
         </button>
@@ -123,7 +164,7 @@ export function AppShell() {
         <div className="hidden md:sticky md:top-0 md:block md:h-screen md:shrink-0">{Sidebar}</div>
 
         {mobileOpen && (
-          <div className="fixed inset-0 z-50 md:hidden">
+          <div className="fixed inset-0 z-50 md:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
             <button type="button" className="absolute inset-0 bg-black/55" aria-label="Close menu" onClick={() => setMobileOpen(false)} />
             <div className="absolute inset-y-0 left-0 shadow-2xl">{Sidebar}</div>
           </div>

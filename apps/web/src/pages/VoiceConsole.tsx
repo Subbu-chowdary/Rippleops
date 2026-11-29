@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { freeVoiceSupported, listenOnce, speak, stopSpeaking, type FreeVoiceLang } from "../freeVoice";
 import { getLiveStatus, getSchema, postTurn, type Schema, type Turn } from "../lib/api";
 import { PageHeader } from "../components/PageHeader";
+import { ErrorNotice } from "../components/ErrorNotice";
 
 const STEPS = ["Ask", "Interrupt", "Propose", "Confirm"];
 
@@ -216,7 +217,7 @@ export function VoiceConsole() {
         )}
       </section>
 
-      {error && <pre className="text-sm text-danger">{error}</pre>}
+      {error && <ErrorNotice error={error} />}
 
       {/* Empty state — shown when no sources are indexed */}
       {schema !== null && schema.chunk_count === 0 && turns.length === 0 && (
