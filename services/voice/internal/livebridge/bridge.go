@@ -152,7 +152,7 @@ func (b *Bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		lang:      lang,
 		proposals: map[string]bool{},
 		confirms:  map[string]chan bool{},
-		approved:  map[string]bool{},
+		done:      map[string]map[string]any{},
 		calls:     map[string]context.CancelFunc{},
 	}
 	s.run()
@@ -170,7 +170,8 @@ type session struct {
 
 	proposals map[string]bool // proposal ids issued in THIS session: the only ones confirm may act on
 	confirms  map[string]chan bool
-	approved  map[string]bool // UI confirm arrived before the model asked
+	done      map[string]map[string]any // confirmed proposals: a second confirm returns this instead of writing twice
+	confirmMu sync.Mutex                // serialises confirm so it runs exactly once per proposal
 	calls     map[string]context.CancelFunc
 
 	audioIn, audioOut int64
@@ -398,18 +399,44 @@ func (s *session) handleToolCall(ctx context.Context, fc live.FunctionCall) {
 	}
 }
 
+// runConfirm creates the work order at most once per proposal, whoever asks first: the model after the
+// user's yes, or the console button. A repeat gets the original result instead of a second write.
+func (s *session) runConfirm(pid string) map[string]any {
+	s.confirmMu.Lock()
+	defer s.confirmMu.Unlock()
+	s.mu.Lock()
+	prev, ok := s.done[pid]
+	s.mu.Unlock()
+	if ok {
+		return prev
+	}
+	res, err := s.b.Tools.CallTool("confirm_and_execute", map[string]any{"proposal_id": pid}, s.tc)
+	if err != nil {
+		return map[string]any{"error": err.Error()}
+	}
+	if res["status"] == "created" {
+		s.mu.Lock()
+		s.done[pid] = res
+		s.mu.Unlock()
+	}
+	return res
+}
+
 // confirmFlow enforces the write rules in code, whatever the model says:
 // the proposal must have been issued in this session, and in "ui" mode the user must press Confirm.
 func (s *session) confirmFlow(ctx context.Context, fc live.FunctionCall) map[string]any {
 	pid, _ := fc.Args["proposal_id"].(string)
 	s.mu.Lock()
 	known := s.proposals[pid]
-	preApproved := s.approved[pid]
+	prev, already := s.done[pid]
 	s.mu.Unlock()
 	if !known {
 		return map[string]any{"error": "unknown proposal_id: call propose_action first and use the proposal_id it returns"}
 	}
-	if s.b.ConfirmMode == "ui" && !preApproved {
+	if already {
+		return prev // the console already created it
+	}
+	if s.b.ConfirmMode == "ui" {
 		ch := make(chan bool, 1)
 		s.mu.Lock()
 		s.confirms[pid] = ch
@@ -431,11 +458,7 @@ func (s *session) confirmFlow(ctx context.Context, fc live.FunctionCall) map[str
 			return map[string]any{"status": "cancelled"}
 		}
 	}
-	res, err := s.b.Tools.CallTool("confirm_and_execute", map[string]any{"proposal_id": pid}, s.tc)
-	if err != nil {
-		return map[string]any{"error": err.Error()}
-	}
-	return res
+	return s.runConfirm(pid)
 }
 
 // uiDecision handles the console's Confirm / Discard buttons.
@@ -443,22 +466,32 @@ func (s *session) uiDecision(pid string, ok bool) {
 	s.mu.Lock()
 	known := s.proposals[pid]
 	ch := s.confirms[pid]
-	if known && ok && ch == nil {
-		s.approved[pid] = true
-	}
 	s.mu.Unlock()
 	if !known {
+		s.sendJSON(map[string]any{"type": "error", "fatal": false, "message": "That work order was not proposed in this voice session. Confirm it from the conversation instead."})
 		return
 	}
-	if ch != nil {
+	if ch != nil { // the model is waiting for this decision
 		select {
 		case ch <- ok:
 		default:
 		}
 		return
 	}
-	if ok {
-		// The user pressed Confirm before the model asked: tell the model so it can finish the call.
-		_ = s.up.SendText("The user pressed Confirm in the console for proposal " + pid + ". Call confirm_and_execute now.")
+	if !ok {
+		return
 	}
+	// The user pressed Confirm and no model call is waiting (they were faster than the model, or it never asked).
+	// The console button is authoritative, so create the order now and tell the model what happened.
+	go s.executeFromUI(pid)
+}
+
+func (s *session) executeFromUI(pid string) {
+	id := "ui-" + pid
+	s.sendJSON(map[string]any{"type": "tool_call", "id": id, "name": "confirm_and_execute", "args": map[string]any{"proposal_id": pid, "source": "console"}})
+	start := time.Now()
+	res := s.runConfirm(pid)
+	s.sendJSON(map[string]any{"type": "tool_result", "id": id, "name": "confirm_and_execute", "ms": time.Since(start).Milliseconds(), "result": res})
+	out, _ := json.Marshal(res)
+	_ = s.up.SendText("The user confirmed work order proposal " + pid + " in the console. Result: " + string(out) + ". Tell the user the outcome in one short sentence and do not call confirm_and_execute again.")
 }

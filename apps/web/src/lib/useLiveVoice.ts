@@ -88,6 +88,7 @@ export function useLiveVoice(o: Options) {
     sendText: (t: string) => session.current?.sendText(t),
     uiConfirm: (id: string) => session.current?.uiConfirm(id),
     uiDiscard: (id: string) => session.current?.uiDiscard(id),
+    issued: (id: string) => session.current?.issued(id) ?? false,
     clearError: () => setError(null),
   };
 }

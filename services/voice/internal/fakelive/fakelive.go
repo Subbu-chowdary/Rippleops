@@ -36,10 +36,11 @@ type Turn struct {
 
 // Server simulates the upstream. Turns are consumed in order, one per user utterance.
 type Server struct {
-	Turns         []Turn
-	SpeechFrames  int // loud frames that make up an utterance (default 3)
-	SilenceFrames int // silent frames after speech that end the utterance (default 5)
-	ChunkEvery    time.Duration
+	Turns          []Turn
+	SpeechFrames   int // loud frames that make up an utterance (default 3)
+	SilenceFrames  int // silent frames after speech that end the utterance (default 5)
+	ChunkEvery     time.Duration
+	LateTranscript bool // send the input transcription after the reply has started, as the real service may
 
 	mu        sync.Mutex
 	setups    []map[string]any
@@ -47,6 +48,7 @@ type Server struct {
 	responses []map[string]any
 	texts     []string
 	next      int
+	late      string
 	speaking  bool
 	cancel    chan struct{}
 }
@@ -224,7 +226,13 @@ func (s *Server) respond(send func(any), typed string) {
 	if typed != "" {
 		transcript = typed
 	}
-	send(map[string]any{"serverContent": map[string]any{"inputTranscription": map[string]any{"text": transcript}}})
+	if s.LateTranscript {
+		s.mu.Lock()
+		s.late = transcript
+		s.mu.Unlock()
+	} else {
+		send(map[string]any{"serverContent": map[string]any{"inputTranscription": map[string]any{"text": transcript}}})
+	}
 	if len(t.Calls) == 0 {
 		s.speak(send)
 		return
@@ -265,6 +273,8 @@ func (s *Server) speak(send func(any)) {
 		s.next++
 	}
 	s.speaking = true
+	late := s.late
+	s.late = ""
 	cancel := make(chan struct{})
 	s.cancel = cancel
 	every := s.ChunkEvery
@@ -296,6 +306,10 @@ func (s *Server) speak(send func(any)) {
 			send(map[string]any{"serverContent": map[string]any{"modelTurn": map[string]any{"parts": []map[string]any{
 				{"inlineData": map[string]any{"mimeType": "audio/pcm;rate=24000", "data": base64.StdEncoding.EncodeToString(buf)}},
 			}}}})
+			if late != "" {
+				send(map[string]any{"serverContent": map[string]any{"inputTranscription": map[string]any{"text": late}}})
+				late = ""
+			}
 			time.Sleep(every)
 		}
 		s.mu.Lock()

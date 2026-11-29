@@ -96,11 +96,11 @@ export function VoiceConsole() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function send(text: string, opts: { display?: string; interrupted?: boolean; lang?: FreeVoiceLang } = {}) {
+  async function send(text: string, opts: { display?: string; interrupted?: boolean; lang?: FreeVoiceLang; forceText?: boolean } = {}) {
     const trimmed = text.trim();
     if (!trimmed) return;
     const useLang = opts.lang ?? lang;
-    if (liveMode && live.active) {
+    if (liveMode && live.active && !opts.forceText) {
       setQuery("");
       live.sendText(trimmed);
       return;
@@ -360,11 +360,13 @@ export function VoiceConsole() {
             busy={busy}
             waitingForYou={waitingConfirm === pending.proposal.id}
             onConfirm={() => {
-              if (liveMode && live.active) live.uiConfirm(pending.proposal.id);
-              else void send("yes", { display: "Yes, create the work order" });
+              // Only the Live session that issued a proposal can confirm it; any other proposal (typed earlier,
+              // restored after a reload, or made before Live started) goes through the regular confirm path.
+              if (liveMode && live.active && live.issued(pending.proposal.id)) live.uiConfirm(pending.proposal.id);
+              else void send("yes", { display: "Yes, create the work order", forceText: true });
             }}
             onDiscard={() => {
-              if (liveMode && live.active) live.uiDiscard(pending.proposal.id);
+              if (liveMode && live.active && live.issued(pending.proposal.id)) live.uiDiscard(pending.proposal.id);
               setProposalId("");
               setWaitingConfirm("");
             }}

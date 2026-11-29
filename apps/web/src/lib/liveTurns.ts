@@ -17,7 +17,8 @@ export type LiveEvent =
   | { type: "closed"; reason: string }
   | { type: "pong" };
 
-export type LiveTurn = { query: string; turn: Turn };
+/** `heard` is false when the question was never transcribed (yet): the session waits briefly for a late transcript. */
+export type LiveTurn = { query: string; turn: Turn; heard: boolean };
 
 type ToolRecord = { id: string; name: string; ms: number; result?: Record<string, unknown> };
 
@@ -87,12 +88,13 @@ export class LiveTurnBuilder {
     this.wasInterrupted = false;
   }
 
-  /** New user speech. If the previous turn never completed, it is finished first and returned. */
-  transcriptIn(text: string): LiveTurn | null {
-    let finished: LiveTurn | null = null;
-    if (this.hasContent()) finished = this.finish();
+  /**
+   * User speech. It only ever extends the current turn: the service may deliver the transcription before,
+   * during or after the reply, so it is never treated as a turn boundary. Turns end on turn_complete or
+   * interrupted.
+   */
+  transcriptIn(text: string) {
     this.heard += text;
-    return finished;
   }
 
   transcriptOut(text: string) {
@@ -153,7 +155,7 @@ export class LiveTurnBuilder {
       latency_ms: this.firstAudioMs ?? done.reduce((n, t) => n + t.ms, 0),
       intent,
       language: this.language,
-      mode: "live_audio",
+      via: "live",
       interrupted: this.wasInterrupted || undefined,
     };
     if (search) {
@@ -188,8 +190,9 @@ export class LiveTurnBuilder {
     if (this.wasInterrupted) trace.push({ name: "interrupt", ms: 0, detail: "you spoke over the reply; playback was stopped" });
     turn.trace = trace;
 
-    const query = this.heard.trim() || (confirm ? "Confirmed in the console" : "(voice)");
+    const heard = this.heard.trim();
+    const query = heard || (confirm ? "Confirmed in the console" : "(voice)");
     this.reset();
-    return { query, turn };
+    return { query, turn, heard: heard !== "" || confirm !== undefined };
   }
 }

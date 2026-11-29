@@ -69,6 +69,8 @@ export class LiveSession {
   private audioThisTurn = false;
   private ping: ReturnType<typeof setInterval> | null = null;
   private stopped = false;
+  private held: { turn: LiveTurn; timer: ReturnType<typeof setTimeout> } | null = null;
+  private issuedProposals = new Set<string>();
 
   constructor(private readonly o: LiveOptions) {
     this.builder = new LiveTurnBuilder(o.language);
@@ -145,8 +147,44 @@ export class LiveSession {
   }
 
   private emitTurn(t: LiveTurn | null) {
-    if (t) this.o.handlers.onTurn?.(t);
+    if (t) {
+      if (t.heard) this.o.handlers.onTurn?.(t);
+      else this.hold(t);
+    }
     this.o.handlers.onPartial?.(this.builder.partial());
+  }
+
+  /** A turn finished before its question was transcribed: wait briefly for the late transcript, then show it. */
+  private hold(t: LiveTurn) {
+    this.flushHeld();
+    this.held = { turn: t, timer: setTimeout(() => this.flushHeld(), 1500) };
+  }
+
+  private flushHeld() {
+    if (!this.held) return;
+    clearTimeout(this.held.timer);
+    const t = this.held.turn;
+    this.held = null;
+    this.o.handlers.onTurn?.(t);
+  }
+
+  private onTranscriptIn(text: string) {
+    if (this.held) {
+      // The transcript of the turn that just ended arrived late: attach it.
+      clearTimeout(this.held.timer);
+      const t = this.held.turn;
+      t.query = t.heard ? t.query + text : text;
+      t.heard = true;
+      this.held.timer = setTimeout(() => this.flushHeld(), 600);
+      return;
+    }
+    this.builder.transcriptIn(text);
+    this.o.handlers.onPartial?.(this.builder.partial());
+  }
+
+  /** True when this Live session itself issued the proposal (so the bridge can confirm it). */
+  issued(proposalId: string): boolean {
+    return this.issuedProposals.has(proposalId);
   }
 
   private onEvent(ev: LiveEvent) {
@@ -160,9 +198,8 @@ export class LiveSession {
         this.deps.player.setRate(ev.rate);
         break;
       case "transcript_in":
-        this.audioThisTurn = false;
-        this.emitTurn(this.builder.transcriptIn(ev.text));
-        if (this.state !== "speaking") this.setState("thinking");
+        this.onTranscriptIn(ev.text);
+        if (this.state !== "speaking" && this.state !== "thinking") this.setState("thinking");
         break;
       case "transcript_out":
         this.builder.transcriptOut(ev.text);
@@ -174,6 +211,7 @@ export class LiveSession {
         break;
       case "tool_result":
         this.builder.toolResult(ev.id, ev.name, ev.ms, ev.result);
+        if (ev.name === "propose_action" && typeof ev.result.proposal_id === "string") this.issuedProposals.add(ev.result.proposal_id);
         break;
       case "tool_cancelled":
         this.builder.toolCancelled(ev.ids);
@@ -234,7 +272,9 @@ export class LiveSession {
     if (!t) return;
     this.audioThisTurn = false;
     this.lastVoicedAt = this.deps.now(); // a typed turn is measured from the moment it is sent
-    this.emitTurn(this.builder.transcriptIn(t)); // typed text is not transcribed by the server, so record it here
+    this.emitTurn(this.builder.complete()); // finish whatever was in progress before this typed question
+    this.builder.transcriptIn(t); // typed text is not transcribed by the server, so record it here
+    this.o.handlers.onPartial?.(this.builder.partial());
     this.setState("thinking");
     this.sendJson({ type: "text", text: t });
   }
@@ -252,6 +292,7 @@ export class LiveSession {
     this.stopped = true;
     if (this.ping) clearInterval(this.ping);
     this.ping = null;
+    this.flushHeld();
     this.deps.mic.stop();
     this.deps.player.flush();
     const ws = this.ws;

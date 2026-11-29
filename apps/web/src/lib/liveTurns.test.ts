@@ -25,7 +25,7 @@ describe("LiveTurnBuilder", () => {
     expect(done.query).toBe("Line 3 compressor lo pressure drop");
     const t = done.turn;
     expect(t.intent).toBe("search_knowledge");
-    expect(t.mode).toBe("live_audio");
+    expect(t.via).toBe("live");
     expect(t.spoken_text).toBe("Per the compressor SOP, replace the discharge valve seal.");
     expect(t.citations?.[0]).toMatchObject({ doc_id: "doc-sop-comp", page: 4, language: "en" });
     expect(t.graph_path).toEqual(["Machine:LINE3-COMP", "Part:SEAL-DV-22"]);
@@ -84,14 +84,25 @@ describe("LiveTurnBuilder", () => {
     expect(turnCompletedAction(bt)).toBe(false);
   });
 
-  it("finishes an unfinished turn when the next speech starts, and keeps the new words", () => {
+  it("never treats a transcript as a turn boundary: one turn even when it arrives late", () => {
     const b = new LiveTurnBuilder();
-    b.transcriptIn("first question");
-    b.transcriptOut("first answer");
-    const prev = b.transcriptIn("second question");
-    expect(prev?.query).toBe("first question");
-    expect(prev?.turn.spoken_text).toBe("first answer");
-    expect(b.partial().query).toBe("second question");
+    b.transcriptOut("Three in bin B-14.");
+    b.toolCall("t1", "check_inventory");
+    b.toolResult("t1", "check_inventory", 20, { part_code: "SEAL-DV-22" });
+    b.transcriptIn("seal stock unda?"); // arrives after the reply and the tool result
+    const done = b.complete()!;
+    expect(done.query).toBe("seal stock unda?");
+    expect(done.heard).toBe(true);
+    expect(done.turn.spoken_text).toBe("Three in bin B-14.");
+    expect(b.complete()).toBeNull();
+  });
+
+  it("flags a turn whose question was never transcribed so the session can wait for it", () => {
+    const b = new LiveTurnBuilder();
+    b.transcriptOut("Hello.");
+    const done = b.complete()!;
+    expect(done.heard).toBe(false);
+    expect(done.query).toBe("(voice)");
   });
 
   it("marks an interrupted turn and records it in the trace", () => {

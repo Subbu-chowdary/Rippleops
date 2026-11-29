@@ -61,7 +61,8 @@ export type Turn = {
   intent_source?: string;
   language?: string;
   trace_id?: string;
-  mode?: string;
+  mode?: string; // the voice service's mode, not how this turn was produced
+  via?: "live"; // set only on turns produced by a Gemini Live conversation
   interrupted?: boolean;
   needs_confirm?: boolean;
   blocked?: boolean;

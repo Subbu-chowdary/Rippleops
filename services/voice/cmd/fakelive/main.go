@@ -19,6 +19,7 @@ import (
 func main() {
 	addr := flag.String("addr", "127.0.0.1:18700", "listen address")
 	scenario := flag.String("scenario", "demo", "demo (search, propose, confirm) or livecheck (what cmd/livecheck expects)")
+	late := flag.Bool("late-transcript", false, "send input transcriptions after the reply starts")
 	flag.Parse()
 	if *scenario == "livecheck" {
 		srv := fakelive.New(
@@ -52,6 +53,7 @@ func main() {
 			AudioMS:    800,
 		},
 	)
-	log.Printf("fake Gemini Live listening on ws://%s/ws", *addr)
+	srv.LateTranscript = *late
+	log.Printf("fake Gemini Live listening on ws://%s/ws (late transcripts: %v)", *addr, *late)
 	log.Fatal(http.ListenAndServe(*addr, srv.Handler()))
 }

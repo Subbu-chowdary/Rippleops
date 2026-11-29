@@ -122,6 +122,9 @@ Notes:
 - Cost guards: `RIPPLEOPS_LIVE_MAX_SESSIONS` (default 8) and `RIPPLEOPS_LIVE_MAX_SECONDS` (default 900).
 - The microphone needs HTTPS or `localhost`. On a phone over plain HTTP, the console explains this and uses browser speech.
 - No key? `go run ./services/voice/cmd/fakelive` is a simulator of the Live protocol for developing the audio path. It says nothing about Gemini's behaviour or latency.
+- What has and has not been verified: the audio path was exercised in real Chrome through the nginx image, gateway, voice bridge, graph and actions, with only Google replaced by the simulator and the microphone replaced by a synthesised stream. Echo cancellation and noise suppression on a real microphone, Safari, and Gemini's actual behaviour and latency are untested. Any latency figure from the simulator is not a Gemini measurement.
+- First real-key checklist: run `make live-check`; then talk to it on a headset first. On laptop speakers, check that the model does not interrupt itself on its own echo; if it does, use a headset or set `GEMINI_LIVE_SETUP_JSON='{"realtimeInputConfig":{"activityHandling":"NO_INTERRUPTION"}}'`.
+- Input transcription can arrive before, during or after the reply; the console attaches it to the right turn.
 - Not implemented: Vertex AI Live (needs OAuth, a different endpoint) and session resumption.
 
 ## Demo script
