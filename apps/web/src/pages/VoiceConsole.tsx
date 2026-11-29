@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { freeVoiceSupported, listenOnce, speak, stopSpeaking, type FreeVoiceLang } from "../freeVoice";
-import { getClaimConflicts, getLiveStatus, getSchema, postTurn, type Schema } from "../lib/api";
+import { getClaimConflicts, getSchema, postTurn, type Schema } from "../lib/api";
+import { useLiveVoice } from "../lib/useLiveVoice";
+import type { LiveTurn } from "../lib/liveTurns";
 import {
   LOCALES,
   SAMPLE_PROMPTS,
@@ -41,7 +43,8 @@ export function VoiceConsole() {
   const [items, setItems] = useState<ThreadItem[]>(initial.items);
   const [proposalId, setProposalId] = useState(initial.proposalId);
   const [schema, setSchema] = useState<Schema | null>(null);
-  const [liveReady, setLiveReady] = useState(false);
+  const [engine, setEngine] = useState<"live" | "browser">("live");
+  const [waitingConfirm, setWaitingConfirm] = useState("");
   const [query, setQuery] = useState("");
   const [lang, setLang] = useState<FreeVoiceLang>("en-IN");
   const [ttsOn, setTtsOn] = useState(false);
@@ -56,10 +59,27 @@ export function VoiceConsole() {
 
   useEffect(() => {
     getSchema().then(setSchema).catch((e) => setSchemaError(String(e)));
-    getLiveStatus()
-      .then((s) => setLiveReady(!!s.live_ready))
-      .catch(() => undefined);
   }, []);
+
+  /** A turn finished by Gemini Live joins the same thread and action flow as a typed turn. */
+  function onLiveTurn(lt: LiveTurn) {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setItems((prev) => [...prev, { id, query: lt.query, lang, at: Date.now(), turn: lt.turn }]);
+    const pending = pendingAction(lt.turn);
+    if (pending) setProposalId(pending.proposal.id);
+    else if (turnCompletedAction(lt.turn)) {
+      setProposalId("");
+      setWaitingConfirm("");
+    }
+  }
+
+  const live = useLiveVoice({ language: lang, onTurn: onLiveTurn, onConfirmRequired: setWaitingConfirm });
+  const liveMode = live.available && engine === "live";
+
+  useEffect(() => {
+    if (live.error) setMicError(live.error + (live.active ? "" : " Using browser speech."));
+    if (live.error && !live.active) setEngine("browser");
+  }, [live.error, live.active]);
 
   useEffect(() => {
     saveThread(items, proposalId);
@@ -80,6 +100,11 @@ export function VoiceConsole() {
     const trimmed = text.trim();
     if (!trimmed) return;
     const useLang = opts.lang ?? lang;
+    if (liveMode && live.active) {
+      setQuery("");
+      live.sendText(trimmed);
+      return;
+    }
     // Only an explicit "yes" may touch a pending proposal; any other request must leave it pending.
     const confirm = !!proposalId && isConfirmUtterance(trimmed);
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -114,6 +139,18 @@ export function VoiceConsole() {
   }
 
   async function micTurn() {
+    if (liveMode) {
+      // One tap starts a hands-free Gemini Live conversation; tapping again ends it.
+      if (live.active) {
+        live.stop();
+        setWaitingConfirm("");
+      } else {
+        setMicError(null);
+        live.clearError();
+        await live.start();
+      }
+      return;
+    }
     if (!micOk) {
       setMicError(MIC_UNAVAILABLE);
       return;
@@ -141,6 +178,7 @@ export function VoiceConsole() {
 
   function newConversation() {
     stop();
+    live.stop();
     clearThread();
     setItems([]);
     setProposalId("");
@@ -182,7 +220,10 @@ export function VoiceConsole() {
   const pending = pendingItem?.turn ? pendingAction(pendingItem.turn) : null;
   const empty = items.length === 0;
   const noKnowledge = schema !== null && schema.chunk_count === 0;
-  const voiceState = listening
+  const liveLabels = { idle: "Tap the mic to start Gemini Live", connecting: "Connecting…", listening: "Listening. Just talk.", thinking: "Thinking…", speaking: "Speaking. Talk to interrupt." } as const;
+  const voiceState = liveMode
+    ? liveLabels[live.ui]
+    : listening
     ? "Listening…"
     : busy
       ? "Thinking…"
@@ -199,9 +240,34 @@ export function VoiceConsole() {
           <h1 className="font-display text-[28px] font-semibold tracking-tight text-fg">Ask</h1>
           <p className="mt-1 text-[13px] text-muted">
             {schema ? `Graph: ${schema.backend} · ${schema.chunk_count} indexed chunks` : "Connecting to the graph…"} · Voice:{" "}
-            {liveReady ? "Gemini Live ready" : "browser speech (Gemini Live not connected)"}
+            {liveMode ? (
+              `Gemini Live${live.status?.model ? ` (${live.status.model})` : ""}`
+            ) : live.unsupported && live.configured ? (
+              <span title={live.unsupported}>browser speech (Gemini Live needs HTTPS or localhost)</span>
+            ) : (
+              <span title={live.status?.missing?.length ? `Gemini Live needs: ${live.status.missing.join(", ")}` : undefined}>
+                browser speech{live.configured ? "" : " (Gemini Live not configured)"}
+              </span>
+            )}
           </p>
         </div>
+        {live.available && (
+          <div role="radiogroup" aria-label="Voice engine" className="grid grid-cols-2 gap-1 rounded-xl bg-fg/[0.06] p-1 text-[12px]">
+            {(["live", "browser"] as const).map((e) => (
+              <button
+                key={e}
+                type="button"
+                role="radio"
+                aria-checked={engine === e}
+                disabled={live.active}
+                onClick={() => setEngine(e)}
+                className={`touch rounded-lg px-3 font-semibold disabled:opacity-60 ${engine === e ? "bg-blue text-on-accent" : "text-muted hover:bg-fg/[0.06]"}`}
+              >
+                {e === "live" ? "Gemini Live" : "Browser"}
+              </button>
+            ))}
+          </div>
+        )}
         {!empty && (
           <button
             type="button"
@@ -278,12 +344,30 @@ export function VoiceConsole() {
             )}
           </section>
         ))}
+        {liveMode && live.active && (live.partial.query || live.partial.answer) && (
+          <section aria-label="Live conversation in progress" className="space-y-2">
+            {live.partial.query && (
+              <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-blue/70 px-4 py-2 text-[14px] text-on-accent">{live.partial.query}</p>
+            )}
+            {live.partial.answer && (
+              <p className="rounded-2xl border border-line bg-surface p-4 text-[15px] leading-relaxed text-fg">{live.partial.answer}</p>
+            )}
+          </section>
+        )}
         {pending && (
           <ActionCard
             action={pending}
             busy={busy}
-            onConfirm={() => void send("yes", { display: "Yes, create the work order" })}
-            onDiscard={() => setProposalId("")}
+            waitingForYou={waitingConfirm === pending.proposal.id}
+            onConfirm={() => {
+              if (liveMode && live.active) live.uiConfirm(pending.proposal.id);
+              else void send("yes", { display: "Yes, create the work order" });
+            }}
+            onDiscard={() => {
+              if (liveMode && live.active) live.uiDiscard(pending.proposal.id);
+              setProposalId("");
+              setWaitingConfirm("");
+            }}
             onRecheck={recheckConflicts}
           />
         )}
@@ -322,15 +406,17 @@ export function VoiceConsole() {
               </option>
             ))}
           </select>
-          <label className="flex cursor-pointer items-center gap-1.5 text-[13px] text-muted">
-            <input type="checkbox" checked={ttsOn} onChange={(e) => setTtsOn(e.target.checked)} />
-            Speak replies
-          </label>
+          {!liveMode && (
+            <label className="flex cursor-pointer items-center gap-1.5 text-[13px] text-muted">
+              <input type="checkbox" checked={ttsOn} onChange={(e) => setTtsOn(e.target.checked)} />
+              Speak replies
+            </label>
+          )}
           <span className="flex-1" />
           <span className="sr-only sm:not-sr-only sm:text-right sm:text-[12px] sm:text-subtle" role="status">
             {voiceState}
           </span>
-          {(speaking || busy) && (
+          {!liveMode && (speaking || busy) && (
             <button
               type="button"
               onClick={stop}
@@ -342,14 +428,15 @@ export function VoiceConsole() {
           <button
             type="button"
             onClick={() => void micTurn()}
-            disabled={listening || (busy && !speaking)}
-            aria-pressed={listening}
-            aria-label={listening ? "Listening" : speaking ? "Interrupt and speak" : "Speak"}
+            disabled={liveMode ? live.ui === "connecting" : listening || (busy && !speaking)}
+            aria-pressed={liveMode ? live.active : listening}
+            aria-label={liveMode ? (live.active ? "End Gemini Live" : "Start Gemini Live") : listening ? "Listening" : speaking ? "Interrupt and speak" : "Speak"}
+            style={liveMode && live.ui === "listening" ? { boxShadow: `0 0 0 ${Math.min(14, Math.round(live.level * 90))}px color-mix(in srgb, var(--blue) 30%, transparent)` } : undefined}
             className={`pressable flex h-14 w-14 items-center justify-center rounded-full bg-blue text-on-accent shadow-md disabled:opacity-50 ${
-              listening ? "animate-pulse ring-4 ring-blue/30" : ""
-            }`}
+              listening || live.ui === "connecting" ? "animate-pulse ring-4 ring-blue/30" : ""
+            } ${liveMode && live.ui === "speaking" ? "ring-4 ring-ok/40" : ""}`}
           >
-            <MicIcon />
+            {liveMode && live.active ? <span aria-hidden className="h-4 w-4 rounded-sm bg-current" /> : <MicIcon />}
           </button>
           <button
             type="submit"

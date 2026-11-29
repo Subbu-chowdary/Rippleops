@@ -1,7 +1,9 @@
 package livebridge
 
 import (
+	"encoding/binary"
 	"encoding/json"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -131,13 +133,25 @@ func (c *client) next(t *testing.T, typ string) map[string]any {
 	}
 }
 
-func (c *client) speak(frames int) {
-	frame := make([]byte, 640) // 20 ms of 16 kHz PCM16
-	for i := 0; i < frames; i++ {
+// frames of 16 kHz PCM16, 20 ms each: loud = speech, silent = pause.
+func (c *client) frames(n int, loud bool) {
+	frame := make([]byte, 640)
+	if loud {
+		for i := 0; i < len(frame); i += 2 {
+			binary.LittleEndian.PutUint16(frame[i:], uint16(int16(9000*math.Sin(float64(i)/6))))
+		}
+	}
+	for i := 0; i < n; i++ {
 		_ = c.conn.WriteMessage(websocket.BinaryMessage, frame)
 		time.Sleep(2 * time.Millisecond)
 	}
 }
+
+// speak is one spoken utterance: speech followed by a pause so the server detects the end of the turn.
+func (c *client) speak(int) { c.frames(4, true); c.frames(6, false) }
+
+// talkOver is speech with no pause, used to interrupt a reply.
+func (c *client) talkOver() { c.frames(4, true) }
 
 func (c *client) send(v map[string]any) { _ = c.conn.WriteJSON(v) }
 
@@ -233,7 +247,7 @@ func TestSetupMessageShapeAndAudioRelay(t *testing.T) {
 		t.Fatalf("unexpected audio frame size %d", len(first))
 	}
 
-	if h.fake.Frames() < 8 {
+	if h.fake.Frames() < 10 {
 		t.Fatalf("microphone frames must reach Gemini, got %d", h.fake.Frames())
 	}
 	h.tools.mu.Lock()
@@ -254,7 +268,7 @@ func TestBargeInIsForwardedAndStopsAudio(t *testing.T) {
 	c.speak(8) // asks the question
 	c.next(t, "transcript_in")
 	c.next(t, "audio_format")
-	c.speak(3) // talks over the answer
+	c.talkOver()
 	c.next(t, "interrupted")
 }
 

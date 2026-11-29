@@ -43,7 +43,7 @@ func ConfigFromEnv() Config {
 
 // Missing lists what still has to be configured, so the console can say exactly what is wrong.
 func (c Config) Missing() []string {
-	var m []string
+	m := []string{} // never nil: the status endpoint serialises it as [] not null
 	if c.APIKey == "" {
 		m = append(m, "GEMINI_API_KEY")
 	}

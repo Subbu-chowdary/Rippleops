@@ -18,7 +18,20 @@ import (
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:18700", "listen address")
+	scenario := flag.String("scenario", "demo", "demo (search, propose, confirm) or livecheck (what cmd/livecheck expects)")
 	flag.Parse()
+	if *scenario == "livecheck" {
+		srv := fakelive.New(
+			fakelive.Turn{Reply: "Hello, plant maintenance team.", AudioMS: 400},
+			fakelive.Turn{
+				Calls:   []fakelive.Call{{Name: "search_knowledge", Args: map[string]any{"query": "Line 3 compressor pressure drop"}}},
+				Reply:   "Ticket MT-1042 was fixed by replacing the discharge valve seal.",
+				AudioMS: 400,
+			},
+		)
+		log.Printf("fake Gemini Live (livecheck scenario) listening on ws://%s/ws", *addr)
+		log.Fatal(http.ListenAndServe(*addr, srv.Handler()))
+	}
 	srv := fakelive.New(
 		fakelive.Turn{
 			Transcript: "Line 3 compressor lo pressure drop vastundi, last time em chesaru?",
