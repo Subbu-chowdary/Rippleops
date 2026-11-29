@@ -183,7 +183,7 @@ Writes need confirmation. The gateway requires `X-API-Key`; graph mutations requ
 ## Known limitations
 
 - Relate is single-node and single-writer per store, and holds the working set in memory. Capacity limits and the migration path are in [`docs/CAPACITY.md`](docs/CAPACITY.md).
-- The Docker image for the graph service was verified on Linux arm64. Linux amd64 downloads the matching Relate library but has not been run.
+- The graph service image builds and starts with the Relate backend on Linux arm64 (native) and Linux amd64 (checked under emulation on 2026-11-29). It uses Debian trixie because the prebuilt x86-64 Relate library needs glibc 2.38 or newer. It has not been load-tested on real amd64 hardware.
 - Voice quality in noisy environments and in native-script Indic languages has not been evaluated.
 
 ## Reference

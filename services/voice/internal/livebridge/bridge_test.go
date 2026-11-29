@@ -1,6 +1,7 @@
 package livebridge
 
 import (
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"math"
@@ -371,7 +372,7 @@ func TestSessionCapReturns429(t *testing.T) {
 
 func TestDialErrorDoesNotLeakKey(t *testing.T) {
 	cfg := live.Config{APIKey: "SECRET-KEY-123", Model: "m", Mode: "live_audio", WSURL: "ws://127.0.0.1:1/ws"}
-	_, err := live.Dial(t.Context(), cfg, live.SetupOptions{})
+	_, err := live.Dial(context.Background(), cfg, live.SetupOptions{}) // not t.Context(): CI builds with Go 1.22
 	if err == nil {
 		t.Fatal("expected a dial error")
 	}
@@ -445,7 +446,7 @@ func TestLateInputTranscriptionStillReachesTheBrowser(t *testing.T) {
 	c := h.dial(t)
 	c.next(t, "ready")
 	c.speak(8)
-	c.next(t, "audio_format") // the reply has started...
+	c.next(t, "audio_format")                                               // the reply has started...
 	if in := c.next(t, "transcript_in"); in["text"] != "seal stock unda?" { // ...and only then is the question transcribed
 		t.Fatalf("transcript_in: %#v", in)
 	}
