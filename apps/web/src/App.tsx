@@ -2,22 +2,23 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { ThemeProvider } from "./lib/theme";
 import { AppShell } from "./components/AppShell";
-import { Landing } from "./pages/Landing";
-import { Login } from "./pages/Login";
-import { Register } from "./pages/Register";
-import { Admin } from "./pages/Admin";
 import { Home } from "./pages/Home";
 import { VoiceConsole } from "./pages/VoiceConsole";
-import { GraphView } from "./pages/GraphView";
-import { LineageView } from "./pages/LineageView";
-import { SemanticsView } from "./pages/SemanticsView";
-import { DocsUpload } from "./pages/DocsUpload";
-import { Connectors } from "./pages/Connectors";
-import { Workflows } from "./pages/Workflows";
-import { Actions } from "./pages/Actions";
-import { Conflicts } from "./pages/Conflicts";
-import { UiKit } from "./pages/UiKit";
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
+
+const Landing = lazy(() => import("./pages/Landing").then((m) => ({ default: m.Landing })));
+const Login = lazy(() => import("./pages/Login").then((m) => ({ default: m.Login })));
+const Register = lazy(() => import("./pages/Register").then((m) => ({ default: m.Register })));
+const Admin = lazy(() => import("./pages/Admin").then((m) => ({ default: m.Admin })));
+const GraphView = lazy(() => import("./pages/GraphView").then((m) => ({ default: m.GraphView })));
+const LineageView = lazy(() => import("./pages/LineageView").then((m) => ({ default: m.LineageView })));
+const SemanticsView = lazy(() => import("./pages/SemanticsView").then((m) => ({ default: m.SemanticsView })));
+const DocsUpload = lazy(() => import("./pages/DocsUpload").then((m) => ({ default: m.DocsUpload })));
+const Connectors = lazy(() => import("./pages/Connectors").then((m) => ({ default: m.Connectors })));
+const Workflows = lazy(() => import("./pages/Workflows").then((m) => ({ default: m.Workflows })));
+const Actions = lazy(() => import("./pages/Actions").then((m) => ({ default: m.Actions })));
+const Conflicts = lazy(() => import("./pages/Conflicts").then((m) => ({ default: m.Conflicts })));
+const UiKit = lazy(() => import("./pages/UiKit").then((m) => ({ default: m.UiKit })));
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { token, loading } = useAuth();
@@ -31,6 +32,7 @@ export function App() {
     <ThemeProvider>
     <AuthProvider>
       <BrowserRouter>
+        <Suspense fallback={<div className="auth-screen">Loading…</div>}>
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
@@ -70,6 +72,7 @@ export function App() {
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       </BrowserRouter>
     </AuthProvider>
     </ThemeProvider>

@@ -93,6 +93,7 @@ test.describe("command palette and keyboard", () => {
 
   test("skip link moves focus to the main content", async ({ page }) => {
     await openApp(page, "/app");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible(); // let the page settle before the first Tab
     await page.keyboard.press("Tab");
     const skip = page.getByRole("link", { name: "Skip to content" });
     await expect(skip).toBeFocused();

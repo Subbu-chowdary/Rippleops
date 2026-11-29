@@ -17,7 +17,7 @@ export default defineConfig({
   fullyParallel: true,
   reporter: [["list"]],
   expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.02 } },
-  use: { baseURL: "http://127.0.0.1:5188", channel: "chrome", colorScheme: "light" },
+  use: { baseURL: "http://127.0.0.1:5188", channel: process.env.PW_CHANNEL === "chromium" ? undefined : "chrome", colorScheme: "light" },
   projects: Object.entries(VIEWPORTS).map(([name, viewport]) => ({
     name,
     use: { viewport, hasTouch: viewport.width < 1024 },
