@@ -1,7 +1,8 @@
 @import "tailwindcss";
 @import "./tokens.css";
 @import "./apple.css";
-@import "./assistant.css";
+@import "./auth.css";
+@import "./landing-eggs.css";
 
 /* `inline` makes utilities read the CSS variable at use time, so they follow [data-theme]. */
 @theme inline {

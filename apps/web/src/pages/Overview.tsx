@@ -16,8 +16,8 @@ const FLOW = [
     step: "02",
     title: "Ask the assistant",
     body: "Speak or type. See citations and graph paths from your org data.",
-    to: "/home",
-    cta: "Open Assistant",
+    to: "/app/ask",
+    cta: "Open Ask",
   },
   {
     step: "03",
@@ -51,7 +51,7 @@ export function Overview() {
         }
         actions={
           <Link
-            to={empty ? "/app/knowledge/connectors" : "/home"}
+            to={empty ? "/app/knowledge/connectors" : "/app/ask"}
             className="pressable curve-md bg-blue px-5 py-2.5 text-[14px] font-semibold text-on-accent shadow-[0_10px_28px_rgba(23,54,239,0.4)]"
           >
             {empty ? "Connect data" : "Ask assistant"}
@@ -107,9 +107,9 @@ export function Overview() {
             </Link>
           </div>
           <ol className="mt-4 grid gap-2 text-[13px] text-muted md:grid-cols-3">
-            <li className="curve-md hairline bg-black/20 px-3 py-2">1. Add a connector from the catalog</li>
-            <li className="curve-md hairline bg-black/20 px-3 py-2">2. Finish setup → Test → Sync now</li>
-            <li className="curve-md hairline bg-black/20 px-3 py-2">3. Ask a real question on Assistant</li>
+            <li className="curve-md hairline bg-sunken px-3 py-2">1. Add a connector from the catalog</li>
+            <li className="curve-md hairline bg-sunken px-3 py-2">2. Finish setup → Test → Sync now</li>
+            <li className="curve-md hairline bg-sunken px-3 py-2">3. Ask a real question in Ask</li>
           </ol>
         </section>
       )}

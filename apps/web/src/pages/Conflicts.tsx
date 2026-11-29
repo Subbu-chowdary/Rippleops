@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { getClaimConflicts, resolveClaimConflict, type ClaimConflict } from "../lib/api";
 import { PageHeader } from "../components/PageHeader";
+import { ErrorNotice } from "../components/ErrorNotice";
 
 export function Conflicts() {
   const [conflicts, setConflicts] = useState<ClaimConflict[]>([]);
@@ -51,7 +52,7 @@ export function Conflicts() {
         description="Dual-live contradictions stay visible until an operator resolves them — never silent merge. Unresolved conflicts block work-order confirm."
       />
 
-      {error && <pre className="mb-3 text-sm text-danger">{error}</pre>}
+      {error && <ErrorNotice error={error} />}
       {loading && <p className="text-[13px] text-subtle">Loading…</p>}
 
       {!loading && !error && conflicts.length === 0 && (

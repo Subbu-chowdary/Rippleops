@@ -4,6 +4,7 @@ import { getSchema, searchKnowledge, type Schema } from "../lib/api";
 import { PageHeader } from "../components/PageHeader";
 import { Inspector } from "../components/Inspector";
 import { KIND_COLOR, displayLabel, layoutNodes, subgraphFromSearch, type GraphNode } from "../lib/graphModel";
+import { ErrorNotice } from "../components/ErrorNotice";
 
 type SearchHit = {
   chunks?: { id: string; text: string; page?: number; doc_id?: string }[];
@@ -102,7 +103,7 @@ export function GraphView() {
         </button>
       </div>
 
-      {error && <pre className="mb-3 text-sm text-danger">{error}</pre>}
+      {error && <ErrorNotice error={error} />}
 
       <div className="flex flex-col gap-4 lg:flex-row">
         <section className="curve-xl material-elevated min-w-0 flex-1 overflow-hidden p-2 md:p-3">

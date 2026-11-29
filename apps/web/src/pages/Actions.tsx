@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { createWorkOrder, getInventory, proposeWorkOrder } from "../lib/api";
 import { PageHeader } from "../components/PageHeader";
+import { ErrorNotice } from "../components/ErrorNotice";
 
 export function Actions() {
   const [part, setPart] = useState("");
@@ -86,8 +87,8 @@ export function Actions() {
         title="Actions"
         description="Inventory reads are free. Work orders require propose → explicit confirm with proposal_id."
         actions={
-          <Link to="/home" className="pressable curve-md material px-4 py-2.5 text-[13px] font-semibold">
-            ← Assistant
+          <Link to="/app/ask" className="pressable curve-md material px-4 py-2.5 text-[13px] font-semibold">
+            ← Ask
           </Link>
         }
       />
@@ -185,7 +186,7 @@ export function Actions() {
         </div>
       </section>
 
-      {error && <pre className="text-sm text-danger">{error}</pre>}
+      {error && <ErrorNotice error={error} />}
     </div>
   );
 }

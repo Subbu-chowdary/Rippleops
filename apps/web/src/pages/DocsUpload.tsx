@@ -2,15 +2,18 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { adminCreateJob, runWorkers } from "../lib/api";
 import { PageHeader } from "../components/PageHeader";
+import { ErrorNotice } from "../components/ErrorNotice";
 
 export function DocsUpload() {
   const [note, setNote] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [lastRun, setLastRun] = useState<Record<string, unknown> | null>(null);
 
   async function runIngest() {
     setBusy(true);
     setNote(null);
+    setError(null);
     try {
       let jobId: string | undefined;
       try {
@@ -27,7 +30,7 @@ export function DocsUpload() {
           : `Ingest completed. Status: ${String((out as { status?: string }).status || "ok")}.`,
       );
     } catch (e) {
-      setNote(`Error: ${String(e)}`);
+      setError(String(e));
     } finally {
       setBusy(false);
     }
@@ -67,11 +70,8 @@ export function DocsUpload() {
         </div>
       </div>
 
-      {note && (
-        <p className={`curve-lg border px-3 py-2 text-sm ${note.startsWith("Error") ? "border-danger/30 bg-danger/10 text-danger" : "border-blue/30 bg-blue/10 text-fg"}`}>
-          {note}
-        </p>
-      )}
+      {error && <ErrorNotice error={error} onRetry={() => void runIngest()} />}
+      {note && <p className="curve-lg border border-blue/30 bg-blue/10 px-3 py-2 text-sm text-fg">{note}</p>}
 
       {lastRun && (
         <pre className="curve-lg overflow-auto bg-sunken p-3 font-mono text-xs text-fg">

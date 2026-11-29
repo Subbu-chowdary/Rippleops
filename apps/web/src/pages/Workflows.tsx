@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { runWorkers } from "../lib/api";
 import { PageHeader } from "../components/PageHeader";
 import { Inspector } from "../components/Inspector";
+import { ErrorNotice } from "../components/ErrorNotice";
 
 const STAGES = ["parse", "chunk", "embed", "extract", "graph write"] as const;
 
@@ -89,7 +90,7 @@ export function Workflows() {
               Then Ask →
             </Link>
           </div>
-          {error && <pre className="mt-3 text-sm text-danger">{error}</pre>}
+          {error && <ErrorNotice error={error} />}
         </section>
 
         <Inspector

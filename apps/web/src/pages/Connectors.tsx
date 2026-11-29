@@ -21,6 +21,7 @@ const OAUTH_BY_KIND: Record<string, string> = {
   github: "github",
 };
 import { PageHeader } from "../components/PageHeader";
+import { ErrorNotice } from "../components/ErrorNotice";
 
 function statusChip(status?: string) {
   const s = (status || "not_connected").toLowerCase();
@@ -612,12 +613,12 @@ export function Connectors() {
       </form>
 
       {note && <p className="curve-lg border border-ok/30 bg-ok/10 px-3 py-2 text-sm text-ok">{note}</p>}
-      {error && <p className="text-sm text-danger">{error}</p>}
+      {error && <ErrorNotice error={error} />}
 
       <p className="text-[12px] text-subtle">
         After sync, ask on{" "}
-        <Link className="underline underline-offset-2" to="/home">
-          Assistant
+        <Link className="underline underline-offset-2" to="/app/ask">
+          Ask
         </Link>{" "}
         or explore the{" "}
         <Link className="underline underline-offset-2" to="/app/knowledge/graph">

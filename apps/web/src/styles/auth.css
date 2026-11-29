@@ -1,0 +1,156 @@
+/* Sign-in, register and admin surfaces. Colours come from tokens.css so both themes work. */
+
+.auth-screen {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(1200px 600px at 50% -10%, color-mix(in srgb, var(--blue) 16%, transparent), transparent 60%),
+    var(--canvas);
+}
+
+.auth-card {
+  width: min(420px, 100%);
+  background: var(--material-elevated);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 28px 24px;
+  display: grid;
+  gap: 12px;
+  backdrop-filter: blur(20px);
+  box-shadow: var(--shadow-apple);
+}
+
+.auth-brand {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--subtle);
+}
+
+.auth-card h1 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 28px;
+  color: var(--fg);
+}
+
+.auth-sub,
+.muted {
+  color: var(--muted);
+  margin: 0;
+}
+
+.auth-card label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.auth-card input {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  min-height: var(--touch);
+  background: var(--surface-sunken);
+  color: var(--fg);
+}
+
+.auth-card input:focus {
+  outline: none;
+  border-color: var(--blue);
+}
+
+.auth-card input:focus-visible {
+  outline: 2px solid var(--blue-soft);
+  outline-offset: 1px;
+}
+
+.auth-card button,
+.admin-actions button {
+  cursor: pointer;
+  border: 0;
+  border-radius: 999px;
+  padding: 12px 16px;
+  min-height: var(--touch);
+  background: var(--blue);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.auth-card button:disabled,
+.admin-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.auth-error {
+  color: var(--danger);
+  font-size: 13px;
+  margin: 0;
+}
+
+.auth-foot {
+  font-size: 13px;
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.auth-foot a {
+  color: var(--blue-soft);
+  text-decoration: underline;
+}
+
+.invite-share {
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  padding: 14px;
+  background: color-mix(in srgb, var(--blue) 8%, transparent);
+}
+
+.invite-share code {
+  display: block;
+  margin-top: 8px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--blue-soft);
+}
+
+.admin-page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px 20px 64px;
+}
+
+.admin-top h1 {
+  font-family: var(--font-display);
+  margin: 8px 0;
+}
+
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.admin-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+.admin-grid pre {
+  background: var(--surface-sunken);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  overflow: auto;
+  max-height: 360px;
+  font-size: 12px;
+}
