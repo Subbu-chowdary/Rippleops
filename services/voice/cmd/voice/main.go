@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/rippleops/rippleops/packages/go/otelx"
 	"github.com/rippleops/rippleops/services/voice/internal/agent"
 	"github.com/rippleops/rippleops/services/voice/internal/live"
+	"github.com/rippleops/rippleops/services/voice/internal/livebridge"
 	"github.com/rippleops/rippleops/services/voice/internal/llm"
 )
 
@@ -56,6 +58,15 @@ func main() {
 		UseLLM:       useLLM,
 	}
 
+	bridge := livebridge.New(livebridge.Options{
+		Config:      live.ConfigFromEnv(),
+		Tools:       runner,
+		ConfirmMode: env("RIPPLEOPS_LIVE_CONFIRM", "ui"),
+		MaxSessions: envInt("RIPPLEOPS_LIVE_MAX_SESSIONS", 8),
+		MaxDuration: time.Duration(envInt("RIPPLEOPS_LIVE_MAX_SECONDS", 900)) * time.Second,
+		Log:         log,
+	})
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{
@@ -63,7 +74,7 @@ func main() {
 			"service":           "voice",
 			"mode":              mode,
 			"gemini_configured": env("GEMINI_API_KEY", "") != "",
-			"live_ready":        live.Configured(),
+			"live_ready":        bridge.Config.Ready(),
 			"voice_llm":         useLLM && llmClient.Enabled(),
 			"voice_llm_model":   llmClient.Model,
 			"fast_url":          runner.FastURL != "",
@@ -203,108 +214,20 @@ func main() {
 		writeJSON(w, map[string]any{"status": "accepted", "org_id": org})
 	})
 
+	// Gemini Live: GET /v1/live/status reports readiness and what is missing; GET /v1/live/ws is the streaming
+	// audio bridge the console connects to (through the gateway, which authenticates the caller).
 	mux.HandleFunc("GET /v1/live/status", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, map[string]any{
-			"live_ready": live.Configured(),
-			"model":      env("GEMINI_LIVE_MODEL", ""),
-			"mode":       mode,
-			"note":       "Set GEMINI_API_KEY and RIPPLEOPS_VOICE_MODE=live_audio; browser streams PCM to POST /v1/live/audio",
-		})
+		st := bridge.Status()
+		st["mode"] = mode
+		writeJSON(w, st)
 	})
-
-	mux.HandleFunc("POST /v1/live/session", func(w http.ResponseWriter, r *http.Request) {
-		if !live.Configured() && env("GEMINI_API_KEY", "") == "" {
-			http.Error(w, "GEMINI_API_KEY required", http.StatusServiceUnavailable)
-			return
-		}
-		var body struct {
-			Text string `json:"text"`
-		}
-		_ = json.NewDecoder(r.Body).Decode(&body)
-
-		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
-		defer cancel()
-		sess, err := live.Dial(ctx)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
-			return
-		}
-		defer sess.Close()
-
-		events := []map[string]any{}
-		if body.Text != "" {
-			if err := sess.SendClientContent(body.Text); err != nil {
-				http.Error(w, err.Error(), http.StatusBadGateway)
-				return
-			}
-		}
-		deadline := time.Now().Add(8 * time.Second)
-		for time.Now().Before(deadline) && len(events) < 5 {
-			_ = sess.SetReadDeadline(deadline)
-			msg, err := sess.ReadMessage()
-			if err != nil {
-				break
-			}
-			events = append(events, msg)
-		}
-		writeJSON(w, map[string]any{"status": "ok", "events": events, "count": len(events)})
-	})
-
-	mux.HandleFunc("POST /v1/live/audio", func(w http.ResponseWriter, r *http.Request) {
-		if env("GEMINI_API_KEY", "") == "" {
-			http.Error(w, "GEMINI_API_KEY required", http.StatusServiceUnavailable)
-			return
-		}
-		var body struct {
-			AudioBase64 string `json:"audio_base64"`
-			MimeType    string `json:"mime_type"`
-			TextHint    string `json:"text_hint"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
-			return
-		}
-		if body.TextHint != "" {
-			org := r.Header.Get(authz.HeaderOrgID)
-			// Warm org cache from Live partial / hint before the grounded turn.
-			go runner.Prefetch(org, body.TextHint)
-			out, err := runner.Handle(agent.TurnRequest{
-				Text: body.TextHint, Interrupted: false,
-				Language: env("RIPPLEOPS_DEFAULT_VOICE_LANG", "te-IN"),
-				OrgID:    org,
-			})
-			if err != nil {
-				http.Error(w, err.Error(), http.StatusBadGateway)
-				return
-			}
-			writeJSON(w, map[string]any{"status": "ok", "path": "grounded_turn", "result": out})
-			return
-		}
-		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
-		defer cancel()
-		sess, err := live.Dial(ctx)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
-			return
-		}
-		defer sess.Close()
-		if err := sess.SendRealtimeInput(body.AudioBase64, body.MimeType); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
-			return
-		}
-		msg, err := sess.ReadMessage()
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
-			return
-		}
-		writeJSON(w, map[string]any{"status": "ok", "path": "live_audio", "event": msg})
-	})
+	mux.Handle("GET /v1/live/ws", bridge)
 
 	httpServer := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	go func() {
-		log.Info("voice-service listening", "addr", addr, "mode", mode, "live_ready", live.Configured(), "voice_llm", useLLM && llmClient.Enabled())
+		log.Info("voice-service listening", "addr", addr, "mode", mode, "live_ready", bridge.Config.Ready(), "voice_llm", useLLM && llmClient.Enabled())
 		if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Error("voice http error", "error", err)
 			stop()
@@ -362,4 +285,13 @@ func envBool(k string, def bool) bool {
 	default:
 		return def
 	}
+}
+
+func envInt(k string, def int) int {
+	if v := os.Getenv(k); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			return n
+		}
+	}
+	return def
 }

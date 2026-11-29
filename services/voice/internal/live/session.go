@@ -1,179 +1,220 @@
-// Package live wraps Gemini Live (BidiGenerateContent) for native audio sessions.
+// Package live is a client for the Gemini Live API (BidiGenerateContent over WebSocket).
+//
+// Wire format follows the Gemini API reference: one JSON object per message, exactly one top-level
+// field per client message (setup, realtimeInput, toolResponse), and audio as raw 16-bit little-endian PCM.
+// Anything that differs between models or API versions can be adjusted without a code change through
+// GEMINI_LIVE_SETUP_JSON (see Config).
 package live
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
-	"os"
+	"regexp"
+	"strconv"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
 )
 
-// Session is a Gemini Live bidirectional stream.
+const (
+	// InputMIME is the microphone format the browser sends: 16 kHz mono PCM16.
+	InputMIME = "audio/pcm;rate=16000"
+	// DefaultOutputRate is used when the model's audio mime type carries no rate.
+	DefaultOutputRate = 24000
+)
+
+// FunctionDecl declares one tool the model may call.
+type FunctionDecl struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	Parameters  map[string]any `json:"parameters,omitempty"`
+}
+
+// SetupOptions are the per-session parts of the setup message.
+type SetupOptions struct {
+	SystemInstruction string
+	Functions         []FunctionDecl
+}
+
+// Session is one Gemini Live bidirectional stream. Writes are serialised; reads must come from one goroutine.
 type Session struct {
 	conn   *websocket.Conn
-	mu     sync.Mutex
-	model  string
-	apiKey string
+	wmu    sync.Mutex
+	closed atomic.Bool
 }
 
-type SetupMessage struct {
-	Setup Setup `json:"setup"`
+// ToolResponse answers one function call, matched by ID.
+type ToolResponse struct {
+	ID       string         `json:"id"`
+	Name     string         `json:"name"`
+	Response map[string]any `json:"response"`
 }
 
-type Setup struct {
-	Model             string         `json:"model"`
-	GenerationConfig  map[string]any `json:"generationConfig,omitempty"`
-	SystemInstruction map[string]any `json:"systemInstruction,omitempty"`
-	Tools             []map[string]any `json:"tools,omitempty"`
+// FunctionCall is a tool invocation requested by the model.
+type FunctionCall struct {
+	ID   string         `json:"id"`
+	Name string         `json:"name"`
+	Args map[string]any `json:"args"`
 }
 
-// Dial opens a Live WebSocket session when GEMINI_API_KEY is configured.
-func Dial(ctx context.Context) (*Session, error) {
-	apiKey := os.Getenv("GEMINI_API_KEY")
-	if apiKey == "" {
-		return nil, fmt.Errorf("GEMINI_API_KEY not set")
+type Transcription struct {
+	Text string `json:"text"`
+}
+
+type Part struct {
+	Text       string `json:"text,omitempty"`
+	InlineData *struct {
+		MimeType string `json:"mimeType"`
+		Data     string `json:"data"`
+	} `json:"inlineData,omitempty"`
+}
+
+type ServerContent struct {
+	ModelTurn *struct {
+		Parts []Part `json:"parts"`
+	} `json:"modelTurn,omitempty"`
+	InputTranscription  *Transcription `json:"inputTranscription,omitempty"`
+	OutputTranscription *Transcription `json:"outputTranscription,omitempty"`
+	Interrupted         bool           `json:"interrupted,omitempty"`
+	GenerationComplete  bool           `json:"generationComplete,omitempty"`
+	TurnComplete        bool           `json:"turnComplete,omitempty"`
+}
+
+// ServerMessage is one event from the model. Exactly one top-level field is set per message
+// (transcriptions may also arrive at the top level on some API versions).
+type ServerMessage struct {
+	SetupComplete       *struct{}      `json:"setupComplete,omitempty"`
+	ServerContent       *ServerContent `json:"serverContent,omitempty"`
+	InputTranscription  *Transcription `json:"inputTranscription,omitempty"`
+	OutputTranscription *Transcription `json:"outputTranscription,omitempty"`
+	ToolCall            *struct {
+		FunctionCalls []FunctionCall `json:"functionCalls"`
+	} `json:"toolCall,omitempty"`
+	ToolCallCancellation *struct {
+		IDs []string `json:"ids"`
+	} `json:"toolCallCancellation,omitempty"`
+	GoAway *struct {
+		TimeLeft string `json:"timeLeft"`
+	} `json:"goAway,omitempty"`
+}
+
+var keyParam = regexp.MustCompile(`key=[^&\s"]+`)
+
+// redact removes the API key from any error text that might embed the dial URL.
+func redact(err error) error {
+	if err == nil {
+		return nil
 	}
-	model := os.Getenv("GEMINI_LIVE_MODEL")
-	if model == "" {
-		model = "gemini-2.5-flash-native-audio-preview-09-2025"
+	return fmt.Errorf("%s", keyParam.ReplaceAllString(err.Error(), "key=REDACTED"))
+}
+
+// Dial opens a Live session and sends the setup message. It returns once the setup is written;
+// the caller should wait for ServerMessage.SetupComplete before streaming audio.
+func Dial(ctx context.Context, cfg Config, opts SetupOptions) (*Session, error) {
+	if missing := cfg.Missing(); len(missing) > 0 {
+		return nil, fmt.Errorf("live not configured: set %s", strings.Join(missing, ", "))
 	}
-	base := os.Getenv("GEMINI_LIVE_WS_URL")
-	if base == "" {
-		base = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
-	}
-	u, err := url.Parse(base)
+	u, err := url.Parse(cfg.WSURL)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("invalid GEMINI_LIVE_WS_URL: %w", err)
 	}
 	q := u.Query()
-	q.Set("key", apiKey)
+	q.Set("key", cfg.APIKey)
 	u.RawQuery = q.Encode()
 
-	d := websocket.Dialer{}
+	d := websocket.Dialer{HandshakeTimeout: 10 * time.Second, ReadBufferSize: 64 * 1024, WriteBufferSize: 64 * 1024}
 	conn, _, err := d.DialContext(ctx, u.String(), http.Header{})
 	if err != nil {
-		return nil, fmt.Errorf("live dial: %w", err)
+		return nil, fmt.Errorf("live dial: %w", redact(err))
 	}
-	s := &Session{conn: conn, model: model, apiKey: apiKey}
-	if err := s.sendSetup(); err != nil {
+	s := &Session{conn: conn}
+	setup, err := cfg.BuildSetup(opts)
+	if err != nil {
 		_ = conn.Close()
 		return nil, err
+	}
+	if err := s.writeJSON(map[string]any{"setup": setup}); err != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("live setup: %w", redact(err))
 	}
 	return s, nil
 }
 
-func (s *Session) sendSetup() error {
-	sys := "You are RippleOps, a plant-floor voice knowledge & decision agent. " +
-		"Prefer the user's language (Telugu/Hindi/English/code-switch). " +
-		"Ground answers in tool results. For writes, propose then confirm."
-	msg := SetupMessage{Setup: Setup{
-		Model: "models/" + s.model,
-		GenerationConfig: map[string]any{
-			"responseModalities": []string{"AUDIO"},
-			"speechConfig": map[string]any{
-				"voiceConfig": map[string]any{
-					"prebuiltVoiceConfig": map[string]any{"voiceName": "Puck"},
-				},
-			},
-		},
-		SystemInstruction: map[string]any{
-			"parts": []map[string]any{{"text": sys}},
-		},
-		Tools: []map[string]any{{
-			"functionDeclarations": []map[string]any{
-				{"name": "search_knowledge", "description": "Hybrid retrieval over plant knowledge graph", "parameters": map[string]any{
-					"type": "object", "properties": map[string]any{"query": map[string]any{"type": "string"}}, "required": []string{"query"},
-				}},
-				{"name": "check_inventory", "description": "Check spare part stock", "parameters": map[string]any{
-					"type": "object", "properties": map[string]any{"part_code": map[string]any{"type": "string"}},
-				}},
-				{"name": "propose_action", "description": "Propose work order without side effects", "parameters": map[string]any{"type": "object", "properties": map[string]any{}}},
-				{"name": "confirm_and_execute", "description": "Execute confirmed work order", "parameters": map[string]any{
-					"type": "object", "properties": map[string]any{"proposal_id": map[string]any{"type": "string"}, "confirm": map[string]any{"type": "boolean"}},
-				}},
-			},
-		}},
-	}}
-	return s.writeJSON(msg)
-}
-
 func (s *Session) writeJSON(v any) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.wmu.Lock()
+	defer s.wmu.Unlock()
+	if s.closed.Load() {
+		return fmt.Errorf("session closed")
+	}
+	_ = s.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 	return s.conn.WriteJSON(v)
 }
 
-// SendRealtimeInput ships base64 PCM/audio chunks from the browser.
-func (s *Session) SendRealtimeInput(audioBase64 string, mime string) error {
-	if mime == "" {
-		mime = "audio/pcm;rate=16000"
-	}
-	msg := map[string]any{
-		"realtimeInput": map[string]any{
-			"mediaChunks": []map[string]any{{
-				"mimeType": mime,
-				"data":     audioBase64,
-			}},
-		},
-	}
-	return s.writeJSON(msg)
+// SendAudio streams one chunk of 16 kHz mono PCM16 microphone audio.
+func (s *Session) SendAudio(pcm []byte) error {
+	return s.writeJSON(map[string]any{"realtimeInput": map[string]any{
+		"audio": map[string]any{"data": base64.StdEncoding.EncodeToString(pcm), "mimeType": InputMIME},
+	}})
 }
 
-// SendClientContent sends a text turn (useful for tests / fallback into Live).
-func (s *Session) SendClientContent(text string) error {
-	msg := map[string]any{
-		"clientContent": map[string]any{
-			"turns": []map[string]any{{
-				"role": "user",
-				"parts": []map[string]any{{"text": text}},
-			}},
-			"turnComplete": true,
-		},
-	}
-	return s.writeJSON(msg)
+// AudioStreamEnd tells the server the microphone stream paused (server-side VAD stays on).
+func (s *Session) AudioStreamEnd() error {
+	return s.writeJSON(map[string]any{"realtimeInput": map[string]any{"audioStreamEnd": true}})
 }
 
-// SetReadDeadline sets the websocket read deadline.
-func (s *Session) SetReadDeadline(t time.Time) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.conn == nil {
-		return fmt.Errorf("session closed")
-	}
-	return s.conn.SetReadDeadline(t)
+// SendText injects a typed user turn into the live conversation.
+func (s *Session) SendText(text string) error {
+	return s.writeJSON(map[string]any{"realtimeInput": map[string]any{"text": text}})
 }
 
-// ReadMessage reads the next server event.
-func (s *Session) ReadMessage() (map[string]any, error) {
+// SendToolResponse returns tool results to the model.
+func (s *Session) SendToolResponse(rs []ToolResponse) error {
+	return s.writeJSON(map[string]any{"toolResponse": map[string]any{"functionResponses": rs}})
+}
+
+// SetReadDeadline bounds the next Read (zero clears it).
+func (s *Session) SetReadDeadline(t time.Time) error { return s.conn.SetReadDeadline(t) }
+
+// Read blocks for the next server event.
+func (s *Session) Read() (*ServerMessage, error) {
 	_, data, err := s.conn.ReadMessage()
 	if err != nil {
-		return nil, err
+		return nil, redact(err)
 	}
-	var out map[string]any
-	if err := json.Unmarshal(data, &out); err != nil {
-		return nil, err
+	var m ServerMessage
+	if err := json.Unmarshal(data, &m); err != nil {
+		return nil, fmt.Errorf("live: undecodable server message: %w", err)
 	}
-	return out, nil
+	return &m, nil
 }
 
+// Close ends the session. It is safe to call concurrently with Read and more than once; the connection
+// is never set to nil, so a reader blocked in Read just receives an error.
 func (s *Session) Close() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.conn == nil {
+	if !s.closed.CompareAndSwap(false, true) {
 		return nil
 	}
-	err := s.conn.Close()
-	s.conn = nil
-	return err
+	s.wmu.Lock()
+	defer s.wmu.Unlock()
+	_ = s.conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""), time.Now().Add(time.Second))
+	return s.conn.Close()
 }
 
-// Configured reports whether Live can be dialed.
-func Configured() bool {
-	return os.Getenv("GEMINI_API_KEY") != "" && os.Getenv("RIPPLEOPS_VOICE_MODE") == "live_audio"
+var rateParam = regexp.MustCompile(`rate=(\d+)`)
+
+// OutputRate extracts the sample rate from a model audio mime type such as "audio/pcm;rate=24000".
+func OutputRate(mime string) int {
+	if m := rateParam.FindStringSubmatch(mime); m != nil {
+		if n, err := strconv.Atoi(m[1]); err == nil && n >= 8000 && n <= 48000 {
+			return n
+		}
+	}
+	return DefaultOutputRate
 }
