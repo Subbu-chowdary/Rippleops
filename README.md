@@ -135,7 +135,6 @@ Writes need confirmation. The gateway requires `X-API-Key`; graph mutations requ
 
 - Relate is single-node and single-writer per store, and holds the working set in memory. Capacity limits and the migration path are in [`docs/CAPACITY.md`](docs/CAPACITY.md).
 - The Docker image for the graph service was verified on Linux arm64. Linux amd64 downloads the matching Relate library but has not been run.
-- Graph path labels in answers are inferred from record ids, so some node kinds in the path display are approximate. The stored labels are correct.
 - Voice quality in noisy environments and in native-script Indic languages has not been evaluated.
 
 ## Reference

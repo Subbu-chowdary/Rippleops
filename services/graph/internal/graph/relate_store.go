@@ -329,35 +329,34 @@ OPTIONAL MATCH (f)-[:USES_PART]->(p:Part)
 OPTIONAL MATCH (p)-[s:STOCKED_IN]->(b:Bin)
 OPTIONAL MATCH (mac)-[:OWNED_BY]->(o:Person)
 OPTIONAL MATCH (t2:Ticket) WHERE t2.id = m.id OR (c)-[:MENTIONS]->(t2)
-RETURN coalesce(mac.code, m.id), coalesce(t.id, t2.id), f.id, p.code, s.qty, b.code, o.name`, map[string]any{"ids": chunkIDs})
+RETURN coalesce(mac.code, m.code, m.name, m.id), CASE WHEN mac IS NOT NULL THEN 'Machine' ELSE coalesce(labels(m)[0], 'Entity') END, coalesce(t.id, t2.id), f.id, p.code, s.qty, b.code, o.name`, map[string]any{"ids": chunkIDs})
 		if err == nil {
-			seenT, seenP, seenPath := map[string]bool{}, map[string]bool{}, map[string]bool{}
-			for _, row := range res.Rows {
-				mid := asString(row[0])
-				if mid != "" && !seenPath[mid] {
-					bundle.GraphPath = append(bundle.GraphPath, "Machine:"+mid)
-					seenPath[mid] = true
+			seenT, seenP, seenPath, seenO := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
+			addPath := func(kind, id string) {
+				if id == "" || seenPath[kind+":"+id] {
+					return
 				}
-				tid := asString(row[1])
-				if tid != "" && !seenT[tid] {
+				seenPath[kind+":"+id] = true
+				bundle.GraphPath = append(bundle.GraphPath, kind+":"+id)
+			}
+			for _, row := range res.Rows {
+				addPath(asString(row[1]), asString(row[0]))
+				if tid := asString(row[2]); tid != "" && !seenT[tid] {
 					bundle.TicketIDs = append(bundle.TicketIDs, tid)
 					seenT[tid] = true
-					bundle.GraphPath = append(bundle.GraphPath, "Ticket:"+tid)
+					addPath("Ticket", tid)
 				}
-				if fid := asString(row[2]); fid != "" && !seenPath["fix:"+fid] {
-					bundle.GraphPath = append(bundle.GraphPath, "Fix:"+fid)
-					seenPath["fix:"+fid] = true
-				}
-				pcode := asString(row[3])
-				if pcode != "" && !seenP[pcode] {
+				addPath("Fix", asString(row[3]))
+				if pcode := asString(row[4]); pcode != "" && !seenP[pcode] {
 					bundle.PartCodes = append(bundle.PartCodes, pcode)
 					seenP[pcode] = true
-					bundle.GraphPath = append(bundle.GraphPath, "Part:"+pcode)
+					addPath("Part", pcode)
 					bundle.Stock = append(bundle.Stock, StockHit{
-						PartCode: pcode, Qty: asInt(row[4]), Bin: asString(row[5]),
+						PartCode: pcode, Qty: asInt(row[5]), Bin: asString(row[6]),
 					})
 				}
-				if owner := asString(row[6]); owner != "" {
+				if owner := asString(row[7]); owner != "" && !seenO[owner] {
+					seenO[owner] = true
 					bundle.Owners = append(bundle.Owners, owner)
 				}
 			}

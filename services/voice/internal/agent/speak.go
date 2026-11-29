@@ -48,24 +48,15 @@ func speakFromEvidence(lang string, evidence map[string]any) string {
 	return localized(lang, "search", args)
 }
 
-func machineFromPath(path []string) string {
-	for _, p := range path {
-		if strings.Contains(strings.ToLower(p), "machine") || strings.Contains(p, "LINE") || strings.Contains(p, "COMP") {
-			if i := strings.LastIndex(p, ":"); i >= 0 && i+1 < len(p) {
-				return p[i+1:]
-			}
-			return p
-		}
-	}
-	return ""
-}
+func machineFromPath(path []string) string { return idFromPath(path, "Machine:") }
 
-func partFromPath(path []string) string {
+func partFromPath(path []string) string { return idFromPath(path, "Part:") }
+
+// idFromPath returns the id of the first graph-path entry with the exact "Kind:" prefix.
+func idFromPath(path []string, prefix string) string {
 	for _, p := range path {
-		if strings.Contains(strings.ToLower(p), "part") || strings.Contains(p, "SEAL") {
-			if i := strings.LastIndex(p, ":"); i >= 0 && i+1 < len(p) {
-				return p[i+1:]
-			}
+		if id, ok := strings.CutPrefix(p, prefix); ok {
+			return id
 		}
 	}
 	return ""
