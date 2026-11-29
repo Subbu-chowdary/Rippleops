@@ -120,15 +120,15 @@ export function LineageView() {
         description="Start from a seed entity in your org graph. Empty until you ingest documents or connectors."
       />
 
-      <div className="mb-3 flex flex-wrap items-center gap-2 text-[12px] text-white/50">
-        <span className="curve-sm bg-emerald-500/20 px-2 py-0.5 font-semibold text-emerald-300">
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-[12px] text-subtle">
+        <span className="curve-sm bg-ok/20 px-2 py-0.5 font-semibold text-ok">
           {emptyOrg ? "empty org" : loading ? "loading…" : "live store"}
         </span>
-        {error && <span className="text-amber-200/80">{error}</span>}
+        {error && <span className="text-warn/80">{error}</span>}
       </div>
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <label className="text-[12px] text-white/50">
+        <label className="text-[12px] text-subtle">
           Seed
           <input
             list="lineage-seeds"
@@ -139,7 +139,7 @@ export function LineageView() {
             }}
             onBlur={() => applySeed(seedInput)}
             placeholder={emptyOrg ? "Ingest data first…" : "Entity id / code"}
-            className="curve-sm ml-2 border border-white/15 bg-steel-900 px-2 py-1.5 text-[13px] text-white"
+            className="curve-sm ml-2 border border-fg/15 bg-surface px-2 py-1.5 text-[13px] text-fg"
           />
           <datalist id="lineage-seeds">
             {entityIds.map((id) => (
@@ -154,7 +154,7 @@ export function LineageView() {
               type="button"
               onClick={() => setDir(d)}
               className={`pressable curve-sm px-3 py-1.5 text-[12px] font-semibold capitalize ${
-                dir === d ? "bg-blue text-white" : "bg-white/[0.06] text-white/60"
+                dir === d ? "bg-blue text-on-accent" : "bg-fg/[0.06] text-muted"
               }`}
             >
               {d === "up" ? "Upstream" : d === "down" ? "Downstream" : "Both"}
@@ -171,7 +171,7 @@ export function LineageView() {
         <button
           type="button"
           onClick={() => setHops(2)}
-          className="pressable curve-sm px-3 py-1.5 text-[12px] text-white/45 hover:text-white/70"
+          className="pressable curve-sm px-3 py-1.5 text-[12px] text-subtle hover:text-muted"
         >
           Reset hops
         </button>
@@ -181,29 +181,29 @@ export function LineageView() {
         <section className="curve-xl material-elevated min-w-0 flex-1 p-3">
           {!seed.trim() || (!loading && nodes.length === 0) ? (
             <div className="flex min-h-[280px] flex-col items-center justify-center gap-2 px-6 text-center">
-              <p className="font-display text-[18px] font-semibold text-white">
+              <p className="font-display text-[18px] font-semibold text-fg">
                 {emptyOrg || !seed.trim() ? "No knowledge yet" : "No lineage for this seed"}
               </p>
-              <p className="max-w-md text-[13px] text-white/50">
+              <p className="max-w-md text-[13px] text-subtle">
                 {emptyOrg
                   ? "This account starts empty. Upload docs, connect a source, or run ingest — then explore lineage from a real entity."
                   : "Try another entity id, or ingest content that mentions this seed."}
               </p>
               <div className="mt-2 flex gap-2">
-                <Link to="/app/knowledge/docs" className="pressable curve-sm bg-blue px-3 py-1.5 text-[12px] font-semibold text-white">
+                <Link to="/app/knowledge/docs" className="pressable curve-sm bg-blue px-3 py-1.5 text-[12px] font-semibold text-on-accent">
                   Upload docs
                 </Link>
-                <Link to="/app/knowledge/connectors" className="pressable curve-sm bg-white/[0.08] px-3 py-1.5 text-[12px] font-semibold text-white/80">
+                <Link to="/app/knowledge/connectors" className="pressable curve-sm bg-fg/[0.08] px-3 py-1.5 text-[12px] font-semibold text-fg">
                   Connectors
                 </Link>
               </div>
             </div>
           ) : (
             <svg viewBox="0 0 640 420" className="h-auto w-full" role="img" aria-label={`Lineage for ${seed}`}>
-              <rect width="640" height="420" fill="#0a0f16" rx="16" />
+              <rect width="640" height="420" className="fill-sunken" rx="16" />
               <defs>
                 <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
-                  <path d="M0,0 L6,3 L0,6 Z" fill="#4d6ef0" />
+                  <path d="M0,0 L6,3 L0,6 Z" fill="var(--blue-soft)" />
                 </marker>
               </defs>
               {edges.map((e) => {
@@ -212,8 +212,8 @@ export function LineageView() {
                 if (!a || !b) return null;
                 return (
                   <g key={e.id}>
-                    <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#4d6ef0" strokeWidth="1.5" markerEnd="url(#arrow)" />
-                    <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 4} textAnchor="middle" fill="#8b97a8" fontSize="8">
+                    <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--blue-soft)" strokeWidth="1.5" markerEnd="url(#arrow)" />
+                    <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 4} textAnchor="middle" fill="var(--subtle)" fontSize="8">
                       {e.type}
                     </text>
                   </g>
@@ -235,7 +235,7 @@ export function LineageView() {
                     style={{ cursor: "pointer" }}
                   >
                     <circle cx={p.x} cy={p.y} r={selected === n.id ? 16 : 12} fill={fill} opacity={0.9} />
-                    <text x={p.x} y={p.y + 28} textAnchor="middle" fill="#e2e8f0" fontSize="10">
+                    <text x={p.x} y={p.y + 28} textAnchor="middle" fill="var(--fg)" fontSize="10">
                       {n.label}
                     </text>
                   </g>
@@ -260,9 +260,9 @@ export function LineageView() {
               content: selectedNode && (
                 <div className="space-y-2 text-[12px]">
                   <p>
-                    Seed-relative lineage for <strong className="text-white">{seed}</strong>.
+                    Seed-relative lineage for <strong className="text-fg">{seed}</strong>.
                   </p>
-                  <ul className="font-mono text-[11px] text-white/55">
+                  <ul className="font-mono text-[11px] text-subtle">
                     {edges
                       .filter((e) => e.source === selectedNode.id || e.target === selectedNode.id)
                       .map((e) => (
@@ -279,7 +279,7 @@ export function LineageView() {
             selectedNode && (
               <Link
                 to={`/app/ask?q=${encodeURIComponent(selectedNode.label)}`}
-                className="pressable curve-sm bg-blue px-3 py-1.5 text-[12px] font-semibold text-white"
+                className="pressable curve-sm bg-blue px-3 py-1.5 text-[12px] font-semibold text-on-accent"
               >
                 Ask about this →
               </Link>

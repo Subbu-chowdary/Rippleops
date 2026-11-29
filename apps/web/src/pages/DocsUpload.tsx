@@ -48,7 +48,7 @@ export function DocsUpload() {
             type="button"
             disabled={busy}
             onClick={() => void runIngest()}
-            className="pressable curve-md bg-blue px-4 py-2.5 text-[13px] font-semibold text-white disabled:opacity-40"
+            className="pressable curve-md bg-blue px-4 py-2.5 text-[13px] font-semibold text-on-accent disabled:opacity-40"
           >
             {busy ? "Running ingest…" : "Run ingest → graph"}
           </button>
@@ -56,25 +56,25 @@ export function DocsUpload() {
       />
 
       <div className="curve-xl material p-5 space-y-3">
-        <p className="text-[14px] font-semibold text-white">How documents reach the graph</p>
-        <ol className="list-decimal list-inside space-y-1.5 text-[13px] text-steel-300">
-          <li>Place files in <code className="text-white/80">data/corpus/</code> on the server (PDF, Markdown, CSV, TXT).</li>
+        <p className="text-[14px] font-semibold text-fg">How documents reach the graph</p>
+        <ol className="list-decimal list-inside space-y-1.5 text-[13px] text-muted">
+          <li>Place files in <code className="text-fg">data/corpus/</code> on the server (PDF, Markdown, CSV, TXT).</li>
           <li>Use a <Link to="/app/knowledge/connectors" className="text-blue-soft underline underline-offset-2">Connector</Link> to push documents from Google Drive, Jira, Slack, or GitHub.</li>
-          <li>Click <strong className="text-white">Run ingest</strong> to parse, chunk, embed, and write chunks into the graph.</li>
+          <li>Click <strong className="text-fg">Run ingest</strong> to parse, chunk, embed, and write chunks into the graph.</li>
         </ol>
-        <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-200">
+        <div className="rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-[12px] text-warn">
           Browser file upload is not yet wired — files dropped here would not reach the server. Use connectors or place files in <code>data/corpus/</code> directly.
         </div>
       </div>
 
       {note && (
-        <p className={`curve-lg border px-3 py-2 text-sm ${note.startsWith("Error") ? "border-red-500/30 bg-red-500/10 text-red-200" : "border-blue/30 bg-blue/10 text-steel-100"}`}>
+        <p className={`curve-lg border px-3 py-2 text-sm ${note.startsWith("Error") ? "border-danger/30 bg-danger/10 text-danger" : "border-blue/30 bg-blue/10 text-fg"}`}>
           {note}
         </p>
       )}
 
       {lastRun && (
-        <pre className="curve-lg overflow-auto bg-black/30 p-3 font-mono text-xs text-steel-100">
+        <pre className="curve-lg overflow-auto bg-sunken p-3 font-mono text-xs text-fg">
           {JSON.stringify(lastRun, null, 2)}
         </pre>
       )}

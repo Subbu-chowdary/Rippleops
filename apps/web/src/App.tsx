@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./lib/auth";
+import { ThemeProvider } from "./lib/theme";
 import { AppShell } from "./components/AppShell";
 import { Landing } from "./pages/Landing";
 import { Login } from "./pages/Login";
@@ -26,6 +27,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
 
 export function App() {
   return (
+    <ThemeProvider>
     <AuthProvider>
       <BrowserRouter>
         <Routes>
@@ -74,5 +76,6 @@ export function App() {
         </Routes>
       </BrowserRouter>
     </AuthProvider>
+    </ThemeProvider>
   );
 }

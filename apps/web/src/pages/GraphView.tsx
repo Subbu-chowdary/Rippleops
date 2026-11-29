@@ -80,7 +80,7 @@ export function GraphView() {
       />
 
       {(schema?.chunk_count ?? 0) === 0 && !Object.keys(schema?.node_counts || {}).length && (
-        <p className="mb-3 text-[13px] text-white/50">
+        <p className="mb-3 text-[13px] text-subtle">
           Your org graph is empty. Ingest docs or connectors, then search here.
         </p>
       )}
@@ -90,19 +90,19 @@ export function GraphView() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && runSearch()}
-          className="curve-md flex-1 border border-white/10 bg-black/30 px-3 py-2 text-white outline-none focus:border-blue"
+          className="curve-md flex-1 border border-fg/10 bg-sunken px-3 py-2 text-fg outline-none focus:border-blue"
           placeholder="Search your org knowledge…"
         />
         <button
           disabled={busy}
           onClick={() => runSearch()}
-          className="pressable curve-md bg-blue px-4 py-2 text-[13px] font-semibold text-white disabled:opacity-40"
+          className="pressable curve-md bg-blue px-4 py-2 text-[13px] font-semibold text-on-accent disabled:opacity-40"
         >
           {busy ? "Searching…" : "Search"}
         </button>
       </div>
 
-      {error && <pre className="mb-3 text-sm text-red-400">{error}</pre>}
+      {error && <pre className="mb-3 text-sm text-danger">{error}</pre>}
 
       <div className="flex flex-col gap-4 lg:flex-row">
         <section className="curve-xl material-elevated min-w-0 flex-1 overflow-hidden p-2 md:p-3">
@@ -113,7 +113,7 @@ export function GraphView() {
             </p>
             <div className="flex flex-wrap gap-2">
               {Object.entries(KIND_COLOR).slice(0, 6).map(([k, c]) => (
-                <span key={k} className="flex items-center gap-1 text-[10px] text-white/50">
+                <span key={k} className="flex items-center gap-1 text-[10px] text-subtle">
                   <span className="inline-block h-2 w-2 rounded-full" style={{ background: c }} />
                   {k}
                 </span>
@@ -121,7 +121,7 @@ export function GraphView() {
             </div>
           </div>
           <svg viewBox="0 0 640 420" className="h-auto w-full">
-            <rect width="640" height="420" fill="#0a0f16" rx="16" />
+            <rect width="640" height="420" className="fill-sunken" rx="16" />
             {edges.map((e) => {
               const a = pos[e.source];
               const b = pos[e.target];
@@ -129,12 +129,12 @@ export function GraphView() {
               const active = !selected || (neighborIds.has(e.source) && neighborIds.has(e.target));
               return (
                 <g key={e.id} opacity={active ? 1 : 0.15}>
-                  <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#1736EF" strokeWidth="1.5" strokeOpacity="0.65" />
+                  <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--blue)" strokeWidth="1.5" strokeOpacity="0.65" />
                   <text
                     x={(a.x + b.x) / 2}
                     y={(a.y + b.y) / 2 - 6}
                     textAnchor="middle"
-                    fill="#8b97a8"
+                    fill="var(--subtle)"
                     fontSize="8"
                     fontFamily="IBM Plex Mono, monospace"
                   >
@@ -164,17 +164,17 @@ export function GraphView() {
                     cy={p.y}
                     r={isSel ? 16 : 13}
                     fill={KIND_COLOR[n.kind]}
-                    stroke={isSel ? "#fff" : "#1a222c"}
+                    stroke={isSel ? "var(--fg)" : "var(--canvas)"}
                     strokeWidth="2"
                   />
-                  <text x={p.x} y={p.y + 30} textAnchor="middle" fill="#d5dde7" fontSize="10" fontFamily="IBM Plex Sans, sans-serif">
+                  <text x={p.x} y={p.y + 30} textAnchor="middle" fill="var(--fg)" fontSize="10" fontFamily="IBM Plex Sans, sans-serif">
                     {n.label.length > 16 ? `${n.label.slice(0, 14)}…` : n.label}
                   </text>
                 </g>
               );
             })}
           </svg>
-          <p className="mt-1 px-1 text-[11px] text-white/35">
+          <p className="mt-1 px-1 text-[11px] text-subtle">
             {nodes.length} nodes · {edges.length} edges · backend {schema?.backend ?? "…"} · {schema?.chunk_count ?? "—"} chunks
           </p>
         </section>
@@ -194,7 +194,7 @@ export function GraphView() {
               content: selectedNode && (
                 <div className="space-y-2">
                   <p>Type-colored node in the plant ontology. Neighbors stay lit; the rest dim.</p>
-                  <ul className="space-y-1 font-mono text-[11px] text-white/55">
+                  <ul className="space-y-1 font-mono text-[11px] text-subtle">
                     {edges
                       .filter((e) => e.source === selectedNode.id || e.target === selectedNode.id)
                       .map((e) => (
@@ -213,13 +213,13 @@ export function GraphView() {
                 <ul className="space-y-2">
                   {(hit?.chunks || []).slice(0, 4).map((c) => (
                     <li key={c.id} className="curve-sm bg-black/25 p-2 text-[12px]">
-                      <strong className="text-white/80">
+                      <strong className="text-fg">
                         {c.doc_id} p.{c.page ?? "?"}
                       </strong>
-                      <p className="mt-1 text-white/55">{c.text.slice(0, 160)}…</p>
+                      <p className="mt-1 text-subtle">{c.text.slice(0, 160)}…</p>
                     </li>
                   ))}
-                  {!hit?.chunks?.length && <p className="text-white/40">No chunks for this search.</p>}
+                  {!hit?.chunks?.length && <p className="text-subtle">No chunks for this search.</p>}
                 </ul>
               ),
             },
@@ -229,7 +229,7 @@ export function GraphView() {
               <div className="flex flex-wrap gap-2">
                 <Link
                   to={`/app/knowledge/lineage?seed=${encodeURIComponent(selectedNode.id)}`}
-                  className="pressable curve-sm bg-blue px-3 py-1.5 text-[12px] font-semibold text-white"
+                  className="pressable curve-sm bg-blue px-3 py-1.5 text-[12px] font-semibold text-on-accent"
                 >
                   Open lineage
                 </Link>

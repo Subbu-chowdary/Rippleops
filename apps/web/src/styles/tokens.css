@@ -1,63 +1,149 @@
+/*
+ * Single source of truth for colour. Light is the :root default; dark overrides under
+ * [data-theme="dark"], which index.html sets before first paint (stored choice, else system).
+ * Tailwind reads these through `@theme inline` in index.css, so text-fg/60, bg-canvas etc. follow the theme.
+ * Text pairs below are chosen for >= 4.5:1 on their canvas (muted ~8:1, subtle ~5.5:1).
+ */
 :root {
-  /* Steel + blue (#1E3FDD) */
-  --bg: #e6ecf2;
-  --bg-elevated: #f3f6f9;
-  --bg-deep: #0e141c;
-  --steel-100: #d5dde7;
-  --steel-200: #b7c2d0;
-  --steel-300: #8b97a8;
-  --steel-400: #667384;
-  --steel-500: #4a5568;
-  --steel-700: #2a3340;
-  --steel-800: #1a222c;
-  --steel-900: #111820;
+  color-scheme: light;
+
+  /* Surfaces */
+  --canvas: #f4f6fa;
+  --surface: #ffffff;
+  --surface-sunken: #e9edf3;
+
+  /* Text */
+  --fg: #111820;
+  --muted: #3f4a5a;
+  --subtle: #566174;
+  --on-accent: #ffffff;
+
+  /* Lines and glass */
+  --line: rgba(17, 24, 32, 0.14);
+  --line-strong: rgba(23, 54, 239, 0.45);
+  --hairline: rgba(17, 24, 32, 0.1);
+  --material: rgba(255, 255, 255, 0.82);
+  --material-elevated: rgba(255, 255, 255, 0.94);
+  --shadow-apple: 0 1px 3px rgba(17, 24, 32, 0.08), 0 18px 40px rgba(17, 24, 32, 0.1);
+
+  /* Brand */
   --blue: #1736ef;
-  --blue-soft: #4d6ef0;
+  --blue-soft: #3652e8;
   --blue-deep: #1229c4;
-  --ink: #111820;
-  --muted: #5a6573;
-  --line: rgba(42, 51, 64, 0.14);
-  --line-strong: rgba(23, 54, 239, 0.4);
-  --danger: #c23b3b;
-  --ok: #2f8f6b;
-  --warn: #c47a22;
+
+  /* Status (text + tint base) */
+  --danger: #b42318;
+  --ok: #067647;
+  --warn: #92400e;
+
+  /* Graph node kinds (distinct, used by graph views) */
+  --kind-machine: #1736ef;
+  --kind-ticket: #7c3aed;
+  --kind-part: #067647;
+  --kind-fix: #0e7490;
+  --kind-fault: #b42318;
+  --kind-person: #b45309;
+  --kind-doc: #566174;
+
   --font-display: "Syne", "Segoe UI", sans-serif;
   --font-body: "IBM Plex Sans", "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
   --radius: 10px;
   --shadow: 0 18px 40px rgba(17, 24, 32, 0.12);
+  --touch: 44px;
 }
 
-* {
-  box-sizing: border-box;
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --canvas: #070b12;
+  --surface: #0f1520;
+  --surface-sunken: #0a0f16;
+
+  --fg: #f3f6f9;
+  --muted: #b3bdcc;
+  --subtle: #8f9bad;
+  --on-accent: #ffffff;
+
+  --line: rgba(255, 255, 255, 0.14);
+  --line-strong: rgba(77, 110, 240, 0.55);
+  --hairline: rgba(255, 255, 255, 0.08);
+  --material: rgba(22, 28, 38, 0.72);
+  --material-elevated: rgba(28, 36, 48, 0.82);
+  --shadow-apple: 0 2px 8px rgba(0, 0, 0, 0.12), 0 24px 48px rgba(0, 0, 0, 0.28);
+
+  --blue-soft: #8ea2ff;
+
+  --danger: #f87171;
+  --ok: #34d399;
+  --warn: #fbbf24;
+
+  --kind-machine: #8ea2ff;
+  --kind-ticket: #c4a5ff;
+  --kind-part: #34d399;
+  --kind-fix: #22d3ee;
+  --kind-fault: #f87171;
+  --kind-person: #fbbf24;
+  --kind-doc: #9aa6b8;
+
+  --shadow: 0 18px 40px rgba(0, 0, 0, 0.4);
 }
 
-html,
-body,
-#root {
-  min-height: 100%;
+/* Large controls: bigger touch targets and type for gloved / on-the-move use */
+:root[data-large="true"] {
+  --touch: 56px;
+  font-size: 18px;
 }
 
-body {
-  margin: 0;
-  font-family: var(--font-body);
-  color: var(--ink);
-  background: var(--bg);
-  -webkit-font-smoothing: antialiased;
+/* Element resets live in the base layer so Tailwind utilities (text-*, bg-*) can override them. */
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-body);
+    color: var(--fg);
+    background: var(--canvas);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--blue-soft);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--blue) 32%, transparent);
+  }
 }
 
-a {
-  color: inherit;
-  text-decoration: none;
-}
-
-button,
-input,
-select,
-textarea {
-  font: inherit;
-}
-
-::selection {
-  background: color-mix(in srgb, var(--blue) 32%, white);
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

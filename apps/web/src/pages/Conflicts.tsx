@@ -51,11 +51,11 @@ export function Conflicts() {
         description="Dual-live contradictions stay visible until an operator resolves them — never silent merge. Unresolved conflicts block work-order confirm."
       />
 
-      {error && <pre className="mb-3 text-sm text-red-400">{error}</pre>}
-      {loading && <p className="text-[13px] text-white/50">Loading…</p>}
+      {error && <pre className="mb-3 text-sm text-danger">{error}</pre>}
+      {loading && <p className="text-[13px] text-subtle">Loading…</p>}
 
       {!loading && !error && conflicts.length === 0 && (
-        <p className="mb-4 text-[13px] text-white/50">
+        <p className="mb-4 text-[13px] text-subtle">
           No unresolved contradictions. Conflicting claims appear here when ingest links them with CONTRADICTS.
         </p>
       )}
@@ -65,23 +65,23 @@ export function Conflicts() {
           <article key={c.conflict_id} className="curve-xl material-elevated p-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <p className="caption uppercase tracking-wider text-amber-400/90">Unresolved</p>
-                <h2 className="mt-1 font-display text-[17px] font-semibold text-white">
+                <p className="caption uppercase tracking-wider text-warn/90">Unresolved</p>
+                <h2 className="mt-1 font-display text-[17px] font-semibold text-fg">
                   {String(c.subject ?? "—")} · {String(c.predicate ?? "—")}
                 </h2>
               </div>
-              <span className="font-mono text-[11px] text-white/40">{c.conflict_id}</span>
+              <span className="font-mono text-[11px] text-subtle">{c.conflict_id}</span>
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               {(c.values || []).map((v, i) => (
                 <div key={i} className="curve-lg material px-3 py-2">
                   <p className="caption uppercase tracking-wider">Value {i + 1}</p>
-                  <p className="mt-1 text-[14px] text-white/85">{String(v)}</p>
+                  <p className="mt-1 text-[14px] text-fg">{String(v)}</p>
                   <button
                     type="button"
                     disabled={!!busy}
                     onClick={() => void onResolve(c.conflict_id, i === 0 ? "prefer_a" : "prefer_b")}
-                    className="pressable curve-sm mt-2 bg-blue px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-40"
+                    className="pressable curve-sm mt-2 bg-blue px-2.5 py-1 text-[11px] font-semibold text-on-accent disabled:opacity-40"
                   >
                     Prefer this
                   </button>

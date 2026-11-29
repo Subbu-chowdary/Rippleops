@@ -6,10 +6,6 @@
   --curve-lg: 28px;
   --curve-xl: 36px;
   --spring: cubic-bezier(0.32, 0.72, 0, 1);
-  --material: rgba(22, 28, 38, 0.72);
-  --material-elevated: rgba(28, 36, 48, 0.82);
-  --hairline: rgba(255, 255, 255, 0.08);
-  --shadow-apple: 0 2px 8px rgba(0, 0, 0, 0.12), 0 24px 48px rgba(0, 0, 0, 0.28);
 }
 
 /* Continuous corner feel: large radius + soft clip (squircle-like) */
@@ -51,7 +47,7 @@
   background: var(--material-elevated);
   backdrop-filter: saturate(180%) blur(40px);
   -webkit-backdrop-filter: saturate(180%) blur(40px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--hairline);
   box-shadow: var(--shadow-apple);
 }
 
@@ -85,5 +81,5 @@
 .caption {
   letter-spacing: 0.02em;
   font-size: 0.8125rem;
-  color: rgba(213, 221, 231, 0.72);
+  color: var(--muted);
 }

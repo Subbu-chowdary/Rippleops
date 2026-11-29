@@ -25,12 +25,12 @@ import { PageHeader } from "../components/PageHeader";
 function statusChip(status?: string) {
   const s = (status || "not_connected").toLowerCase();
   const styles: Record<string, string> = {
-    ready: "border-emerald-400/40 bg-emerald-500/15 text-emerald-100",
+    ready: "border-ok/40 bg-ok/15 text-ok",
     syncing: "border-blue/40 bg-blue/15 text-blue-soft",
-    setup_incomplete: "border-amber-400/40 bg-amber-500/15 text-amber-100",
-    error: "border-red-400/40 bg-red-500/15 text-red-100",
-    connected: "border-emerald-400/40 bg-emerald-500/15 text-emerald-100",
-    not_connected: "border-white/15 bg-white/5 text-white/60",
+    setup_incomplete: "border-warn/40 bg-warn/15 text-warn",
+    error: "border-danger/40 bg-danger/15 text-danger",
+    connected: "border-ok/40 bg-ok/15 text-ok",
+    not_connected: "border-fg/15 bg-fg/5 text-muted",
   };
   const label = s.replace(/_/g, " ");
   return (
@@ -242,28 +242,28 @@ export function Connectors() {
               setShowCatalog(true);
               setSelected(null);
             }}
-            className="pressable curve-md bg-blue px-4 py-2.5 text-[13px] font-semibold text-white"
+            className="pressable curve-md bg-blue px-4 py-2.5 text-[13px] font-semibold text-on-accent"
           >
             Add connector
           </button>
         }
       />
 
-      <p className="curve-lg border border-blue/25 bg-blue/10 px-4 py-3 text-[13px] text-steel-100">
-        Keep inbound push from Cursor/Claude via <code className="text-white/80">services/mcp</code>. Outbound MCP
+      <p className="curve-lg border border-blue/25 bg-blue/10 px-4 py-3 text-[13px] text-fg">
+        Keep inbound push from Cursor/Claude via <code className="text-fg">services/mcp</code>. Outbound MCP
         hosts sync resources into the graph with <strong>Sync now</strong>.
       </p>
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-display text-lg text-white">Your sources</h2>
+          <h2 className="font-display text-lg text-fg">Your sources</h2>
           <div className="flex gap-1 text-[12px]">
             {(["all", "connected", "available"] as const).map((f) => (
               <button
                 key={f}
                 type="button"
                 onClick={() => setFilter(f)}
-                className={`curve-sm px-2.5 py-1 capitalize ${filter === f ? "bg-blue text-white" : "text-white/50 hover:text-white"}`}
+                className={`curve-sm px-2.5 py-1 capitalize ${filter === f ? "bg-blue text-on-accent" : "text-subtle hover:text-on-accent"}`}
               >
                 {f}
               </button>
@@ -273,10 +273,10 @@ export function Connectors() {
 
         {!connectors.length && (
           <div className="curve-xl material p-5">
-            <p className="text-sm text-white/60">No sources yet — pick from the catalog to ground answers.</p>
+            <p className="text-sm text-muted">No sources yet — pick from the catalog to ground answers.</p>
             <button
               type="button"
-              className="pressable curve-md mt-3 bg-blue px-4 py-2 text-[13px] font-semibold text-white"
+              className="pressable curve-md mt-3 bg-blue px-4 py-2 text-[13px] font-semibold text-on-accent"
               onClick={() => setShowCatalog(true)}
             >
               Browse catalog
@@ -288,27 +288,27 @@ export function Connectors() {
           <div key={c.id} className="curve-lg material flex flex-wrap items-center justify-between gap-3 px-4 py-3">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="text-sm font-semibold text-white">{c.name}</p>
+                <p className="text-sm font-semibold text-fg">{c.name}</p>
                 {statusChip(c.status)}
-                <span className="text-[11px] text-white/40">{c.kind}</span>
+                <span className="text-[11px] text-subtle">{c.kind}</span>
               </div>
-              <p className="mt-1 font-mono text-[11px] text-steel-400">
+              <p className="mt-1 font-mono text-[11px] text-subtle">
                 {c.id}
                 {c.endpoint ? ` · ${c.endpoint}` : ""}
                 {c.metadata?.path ? ` · ${String(c.metadata.path)}` : ""}
                 {" · "}docs {c.docs_ingested ?? 0}
                 {c.last_sync_at ? ` · synced ${c.last_sync_at}` : ""}
               </p>
-              {c.last_error && <p className="mt-1 text-[12px] text-red-300">{c.last_error}</p>}
+              {c.last_error && <p className="mt-1 text-[12px] text-danger">{c.last_error}</p>}
               {!!c.capabilities?.tools?.length && (
-                <p className="mt-1 text-[11px] text-white/45">{c.capabilities.tools.length} tools discovered</p>
+                <p className="mt-1 text-[11px] text-subtle">{c.capabilities.tools.length} tools discovered</p>
               )}
             </div>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 disabled={busy}
-                className="pressable curve-sm border border-white/15 px-3 py-1.5 text-[12px] font-semibold text-white/80 disabled:opacity-40"
+                className="pressable curve-sm border border-fg/15 px-3 py-1.5 text-[12px] font-semibold text-fg disabled:opacity-40"
                 onClick={() => void onTest(c.id)}
               >
                 Test
@@ -316,7 +316,7 @@ export function Connectors() {
               <button
                 type="button"
                 disabled={busy}
-                className="pressable curve-sm bg-blue px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-40"
+                className="pressable curve-sm bg-blue px-3 py-1.5 text-[12px] font-semibold text-on-accent disabled:opacity-40"
                 onClick={() => void onSync(c.id)}
               >
                 Sync now
@@ -336,8 +336,8 @@ export function Connectors() {
       {showCatalog && (
         <section className="curve-xl material-elevated space-y-4 p-4 md:p-5">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-lg text-white">{selected ? `Setup · ${selected.name}` : "Add connector"}</h2>
-            <button type="button" className="text-[12px] text-white/50" onClick={() => { setShowCatalog(false); setSelected(null); }}>
+            <h2 className="font-display text-lg text-fg">{selected ? `Setup · ${selected.name}` : "Add connector"}</h2>
+            <button type="button" className="text-[12px] text-subtle" onClick={() => { setShowCatalog(false); setSelected(null); }}>
               Close
             </button>
           </div>
@@ -351,13 +351,13 @@ export function Connectors() {
                     key={item.id}
                     type="button"
                     onClick={() => openTemplate(item)}
-                    className="curve-lg hairline bg-black/20 p-4 text-left hover:bg-white/[0.04]"
+                    className="curve-lg hairline bg-black/20 p-4 text-left hover:bg-fg/[0.04]"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <p className="font-semibold text-white">{item.name}</p>
-                      <span className="text-[10px] uppercase tracking-wider text-white/35">{item.category}</span>
+                      <p className="font-semibold text-fg">{item.name}</p>
+                      <span className="text-[10px] uppercase tracking-wider text-subtle">{item.category}</span>
                     </div>
-                    <p className="mt-2 text-[12px] leading-relaxed text-white/50">{item.description}</p>
+                    <p className="mt-2 text-[12px] leading-relaxed text-subtle">{item.description}</p>
                     <p className="mt-3 text-[11px] text-blue-soft">
                       {item.capabilities.indexing ? "Indexing" : ""}
                       {item.capabilities.indexing && item.capabilities.tools ? " · " : ""}
@@ -372,171 +372,171 @@ export function Connectors() {
 
           {selected && (
             <form onSubmit={onConnect} className="grid max-w-xl gap-3">
-              <label className="block text-[12px] text-white/50">
+              <label className="block text-[12px] text-subtle">
                 Connector id
                 <input
                   value={appId}
                   onChange={(e) => setAppId(e.target.value)}
-                  className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+                  className="curve-md mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
                   required
                 />
               </label>
-              <label className="block text-[12px] text-white/50">
+              <label className="block text-[12px] text-subtle">
                 Display name
                 <input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+                  className="curve-md mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
                   required
                 />
               </label>
               {selected.fields.includes("path") && (
-                <label className="block text-[12px] text-white/50">
+                <label className="block text-[12px] text-subtle">
                   Folder path
                   <input
                     value={path}
                     onChange={(e) => setPath(e.target.value)}
                     placeholder="/path/to/docs"
-                    className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+                    className="curve-md mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
                     required
                   />
                 </label>
               )}
               {selected.fields.includes("endpoint") && (
-                <label className="block text-[12px] text-white/50">
+                <label className="block text-[12px] text-subtle">
                   MCP endpoint URL
                   <input
                     value={endpoint}
                     onChange={(e) => setEndpoint(e.target.value)}
                     placeholder="https://…/mcp"
-                    className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+                    className="curve-md mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
                   />
                 </label>
               )}
               {selected.fields.includes("base_url") && (
-                <label className="block text-[12px] text-white/50">
+                <label className="block text-[12px] text-subtle">
                   Jira base URL
                   <input
                     value={baseUrl}
                     onChange={(e) => setBaseUrl(e.target.value)}
                     placeholder="https://your-domain.atlassian.net"
-                    className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+                    className="curve-md mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
                     required
                   />
                 </label>
               )}
               {selected.fields.includes("email") && (
-                <label className="block text-[12px] text-white/50">
+                <label className="block text-[12px] text-subtle">
                   Atlassian email
                   <input
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@company.com"
-                    className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+                    className="curve-md mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
                     required
                   />
                 </label>
               )}
               {selected.fields.includes("project") && (
-                <label className="block text-[12px] text-white/50">
+                <label className="block text-[12px] text-subtle">
                   Project key (optional)
                   <input
                     value={project}
                     onChange={(e) => setProject(e.target.value)}
                     placeholder="PAY"
-                    className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+                    className="curve-md mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
                   />
                 </label>
               )}
               {selected.fields.includes("secret_ref") && (
-                <label className="block text-[12px] text-white/50">
+                <label className="block text-[12px] text-subtle">
                   Secret ref (token)
                   <input
                     value={secretRef}
                     onChange={(e) => setSecretRef(e.target.value)}
                     placeholder="jira_tok → RIPPLEOPS_SECRET_jira_tok"
-                    className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+                    className="curve-md mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
                     required
                   />
                 </label>
               )}
               {selected.fields.includes("channel_id") && (
-                <label className="block text-[12px] text-white/50">
+                <label className="block text-[12px] text-subtle">
                   Slack channel ID
                   <input
                     value={channelId}
                     onChange={(e) => setChannelId(e.target.value)}
                     placeholder="C01234567"
-                    className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+                    className="curve-md mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
                     required
                   />
                 </label>
               )}
               {selected.fields.includes("owner") && (
-                <label className="block text-[12px] text-white/50">
+                <label className="block text-[12px] text-subtle">
                   GitHub owner
                   <input
                     value={owner}
                     onChange={(e) => setOwner(e.target.value)}
                     placeholder="acme"
-                    className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+                    className="curve-md mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
                     required
                   />
                 </label>
               )}
               {selected.fields.includes("repo") && (
-                <label className="block text-[12px] text-white/50">
+                <label className="block text-[12px] text-subtle">
                   GitHub repo
                   <input
                     value={repo}
                     onChange={(e) => setRepo(e.target.value)}
                     placeholder="platform"
-                    className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+                    className="curve-md mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
                     required
                   />
                 </label>
               )}
               {selected.fields.includes("drive_id") && (
-                <label className="block text-[12px] text-white/50">
+                <label className="block text-[12px] text-subtle">
                   SharePoint drive ID
                   <input
                     value={driveId}
                     onChange={(e) => setDriveId(e.target.value)}
                     placeholder="b!…"
-                    className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+                    className="curve-md mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
                   />
                 </label>
               )}
               {selected.fields.includes("site_id") && (
-                <label className="block text-[12px] text-white/50">
+                <label className="block text-[12px] text-subtle">
                   SharePoint site ID (if no drive)
                   <input
                     value={siteId}
                     onChange={(e) => setSiteId(e.target.value)}
                     placeholder="contoso.sharepoint.com,…"
-                    className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+                    className="curve-md mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
                   />
                 </label>
               )}
               {selected.fields.includes("folder_id") && (
-                <label className="block text-[12px] text-white/50">
+                <label className="block text-[12px] text-subtle">
                   Drive folder ID (optional)
                   <input
                     value={folderId}
                     onChange={(e) => setFolderId(e.target.value)}
                     placeholder="1abc…"
-                    className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+                    className="curve-md mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
                   />
                 </label>
               )}
               {selected.fields.includes("auth_headers") && (
-                <label className="block text-[12px] text-white/50">
+                <label className="block text-[12px] text-subtle">
                   Authorization header (optional)
                   <input
                     value={authHeader}
                     onChange={(e) => setAuthHeader(e.target.value)}
                     placeholder="Bearer …"
-                    className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+                    className="curve-md mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
                   />
                 </label>
               )}
@@ -554,13 +554,13 @@ export function Connectors() {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="pressable curve-md bg-blue px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
+                  className="pressable curve-md bg-blue px-4 py-2 text-sm font-semibold text-on-accent disabled:opacity-40"
                 >
                   Finish setup
                 </button>
                 <button
                   type="button"
-                  className="pressable curve-md px-3 py-2 text-sm text-white/50"
+                  className="pressable curve-md px-3 py-2 text-sm text-subtle"
                   onClick={() => setSelected(null)}
                 >
                   Back
@@ -572,49 +572,49 @@ export function Connectors() {
       )}
 
       <form onSubmit={onIngest} className="curve-xl material-elevated space-y-3 p-4">
-        <h2 className="font-display text-lg text-white">Push document</h2>
-        <p className="text-[12px] text-white/45">Manual inbound paste — secondary to Sync now.</p>
-        <label className="block text-[12px] text-white/50">
+        <h2 className="font-display text-lg text-fg">Push document</h2>
+        <p className="text-[12px] text-subtle">Manual inbound paste — secondary to Sync now.</p>
+        <label className="block text-[12px] text-subtle">
           Connector id
           <input
             value={pushId}
             onChange={(e) => setPushId(e.target.value)}
-            className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+            className="curve-md mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
             placeholder="Select via Push into… or type id"
           />
         </label>
-        <label className="block text-[12px] text-white/50">
+        <label className="block text-[12px] text-subtle">
           Title
           <input
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+            className="curve-md mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
             placeholder="Document title"
           />
         </label>
-        <label className="block text-[12px] text-white/50">
+        <label className="block text-[12px] text-subtle">
           Body
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={5}
             placeholder="Paste knowledge to ground answers…"
-            className="curve-md mt-1 w-full border border-white/10 bg-black/30 px-3 py-2 text-white"
+            className="curve-md mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
           />
         </label>
         <button
           type="submit"
           disabled={busy || !text.trim() || !pushId.trim()}
-          className="pressable curve-md bg-blue px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
+          className="pressable curve-md bg-blue px-4 py-2 text-sm font-semibold text-on-accent disabled:opacity-40"
         >
           Push → graph
         </button>
       </form>
 
-      {note && <p className="curve-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-100">{note}</p>}
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {note && <p className="curve-lg border border-ok/30 bg-ok/10 px-3 py-2 text-sm text-ok">{note}</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
 
-      <p className="text-[12px] text-white/40">
+      <p className="text-[12px] text-subtle">
         After sync, ask on{" "}
         <Link className="underline underline-offset-2" to="/home">
           Assistant

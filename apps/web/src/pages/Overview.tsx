@@ -52,7 +52,7 @@ export function Overview() {
         actions={
           <Link
             to={empty ? "/app/knowledge/connectors" : "/home"}
-            className="pressable curve-md bg-blue px-5 py-2.5 text-[14px] font-semibold text-white shadow-[0_10px_28px_rgba(23,54,239,0.4)]"
+            className="pressable curve-md bg-blue px-5 py-2.5 text-[14px] font-semibold text-on-accent shadow-[0_10px_28px_rgba(23,54,239,0.4)]"
           >
             {empty ? "Connect data" : "Ask assistant"}
           </Link>
@@ -77,11 +77,11 @@ export function Overview() {
               className="curve-xl material-elevated flex flex-col p-5"
             >
               <span className="font-mono text-[12px] text-blue-soft">{item.step}</span>
-              <h2 className="font-display mt-2 text-[18px] font-semibold text-white">{item.title}</h2>
-              <p className="mt-2 flex-1 text-[13px] leading-relaxed text-white/55">{item.body}</p>
+              <h2 className="font-display mt-2 text-[18px] font-semibold text-fg">{item.title}</h2>
+              <p className="mt-2 flex-1 text-[13px] leading-relaxed text-subtle">{item.body}</p>
               <Link
                 to={item.to}
-                className="pressable curve-sm mt-5 inline-flex w-fit bg-white/[0.08] px-3 py-2 text-[13px] font-semibold text-white hover:bg-white/[0.12]"
+                className="pressable curve-sm mt-5 inline-flex w-fit bg-fg/[0.08] px-3 py-2 text-[13px] font-semibold text-fg hover:bg-fg/[0.12]"
               >
                 {item.cta} →
               </Link>
@@ -94,19 +94,19 @@ export function Overview() {
         <section className="curve-xl material p-5 md:p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <h2 className="font-display text-[18px] font-semibold text-white">No sources yet</h2>
-              <p className="mt-1 max-w-xl text-[13px] text-white/55">
+              <h2 className="font-display text-[18px] font-semibold text-fg">No sources yet</h2>
+              <p className="mt-1 max-w-xl text-[13px] text-subtle">
                 Connect Google Drive, Notion, GitHub, Filesystem, or a custom MCP server — then Sync into your graph.
               </p>
             </div>
             <Link
               to="/app/knowledge/connectors"
-              className="pressable curve-md bg-blue px-4 py-2.5 text-[13px] font-semibold text-white"
+              className="pressable curve-md bg-blue px-4 py-2.5 text-[13px] font-semibold text-on-accent"
             >
               Open Connectors
             </Link>
           </div>
-          <ol className="mt-4 grid gap-2 text-[13px] text-white/70 md:grid-cols-3">
+          <ol className="mt-4 grid gap-2 text-[13px] text-muted md:grid-cols-3">
             <li className="curve-md hairline bg-black/20 px-3 py-2">1. Add a connector from the catalog</li>
             <li className="curve-md hairline bg-black/20 px-3 py-2">2. Finish setup → Test → Sync now</li>
             <li className="curve-md hairline bg-black/20 px-3 py-2">3. Ask a real question on Assistant</li>
@@ -121,8 +121,8 @@ function Stat({ label, value, hint }: { label: string; value: string; hint: stri
   return (
     <div className="curve-lg material px-4 py-3.5">
       <p className="caption uppercase tracking-wider">{label}</p>
-      <p className="mt-1 font-display text-[18px] font-semibold text-white">{value}</p>
-      <p className="mt-0.5 text-[12px] text-white/40">{hint}</p>
+      <p className="mt-1 font-display text-[18px] font-semibold text-fg">{value}</p>
+      <p className="mt-0.5 text-[12px] text-subtle">{hint}</p>
     </div>
   );
 }
