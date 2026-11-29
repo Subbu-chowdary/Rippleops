@@ -114,6 +114,10 @@ func (l *Loader) RetrieveACL(ctx context.Context, store graph.Store, orgID, quer
 		bundle.Chunks = bundle.Chunks[:topK]
 	}
 
+	// Re-apply ACL after ranking / truncation (per-hop filter — Retrieval Pivot defense).
+	if principals != nil {
+		bundle.Chunks = graph.FilterChunksACL(bundle.Chunks, principals)
+	}
 	bundle.RankMS = rankMS
 	bundle.Ranker = ranker
 	bundle.Decision = decisionFrom(orgID, ranker, false, bundle.Chunks, filters)

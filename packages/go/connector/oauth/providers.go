@@ -100,14 +100,6 @@ func (a AuthCodeLifecycle) AuthorizationURL(_ context.Context, ref CredentialRef
 	}
 }
 
-func (a AuthCodeLifecycle) ExchangeCode(context.Context, CredentialRef, string, string) (TokenSet, error) {
-	return TokenSet{}, fmt.Errorf("oauth: exchange for %s requires vault-backed secret writer (use connector OAuth worker)", a.Provider)
-}
-
-func (a AuthCodeLifecycle) Refresh(context.Context, CredentialRef, TokenSet) (TokenSet, error) {
-	return TokenSet{}, fmt.Errorf("oauth: refresh for %s requires vault-backed secret writer", a.Provider)
-}
-
 func (a AuthCodeLifecycle) Revoke(context.Context, CredentialRef, TokenSet) error {
 	// Local revoke = drop secret_ref; vendor-specific revoke is best-effort.
 	return nil

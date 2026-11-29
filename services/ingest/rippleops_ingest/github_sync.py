@@ -30,6 +30,18 @@ def _token(meta: dict[str, Any]) -> str:
     return os.getenv("GITHUB_TOKEN", "").strip()
 
 
+def _collaborator_principals(client: httpx.Client, owner: str, repo: str, headers: dict[str, str]) -> list[str]:
+    try:
+        r = client.get(f"https://api.github.com/repos/{owner}/{repo}/collaborators", headers=headers, params={"per_page": 100})
+        if r.status_code >= 300:
+            return ["*"]
+        users = r.json() or []
+        out = [f"github:{u.get('login')}" for u in users if u.get("login")]
+        return out or ["*"]
+    except Exception:  # noqa: BLE001
+        return ["*"]
+
+
 def sync_github(conn: dict[str, Any], org_id: str | None, *, job_id: str = "") -> dict[str, Any]:
     meta = dict(conn.get("metadata") or {})
     owner = (meta.get("owner") or "").strip()
@@ -65,6 +77,8 @@ def sync_github(conn: dict[str, Any], org_id: str | None, *, job_id: str = "") -
                 detail={"issues": len(issues)},
             )
 
+        principals = _collaborator_principals(client, owner, repo, headers)
+        acl_due = bool(meta.get("acl_reconcile_due"))
         ingested = 0
         chunks = 0
         max_updated = since
@@ -90,7 +104,12 @@ def sync_github(conn: dict[str, Any], org_id: str | None, *, job_id: str = "") -
                 title=f"{owner}/{repo}#{num}: {title}",
                 text=text,
                 content_type="md",
-                metadata={"source": "github", "external_id": ext, "source_version": updated},
+                metadata={
+                    "source": "github",
+                    "external_id": ext,
+                    "source_version": updated,
+                    "principals": principals,
+                },
                 org_id=org_id,
                 stage=True,
             )
@@ -103,9 +122,21 @@ def sync_github(conn: dict[str, Any], org_id: str | None, *, job_id: str = "") -
             set_cursor(connector_id, token=max_updated, watermark=max_updated)
             from rippleops_ingest.connectors import update_connector
 
-            update_connector(connector_id, {"metadata": {**meta, "cursor_token": max_updated}}, org_id=org_id)
+            new_meta = {**meta, "cursor_token": max_updated, "webhook_wake": False}
+            if acl_due:
+                new_meta["acl_reconcile_due"] = False
+                new_meta["acl_principals"] = principals
+                new_meta["acl_reconciled_at"] = __import__("datetime").datetime.utcnow().isoformat() + "Z"
+            update_connector(connector_id, {"metadata": new_meta}, org_id=org_id)
 
-        stats = {"docs": ingested, "chunks": chunks, "issues": len(issues), "cursor": max_updated}
+        stats = {
+            "docs": ingested,
+            "chunks": chunks,
+            "issues": len(issues),
+            "cursor": max_updated,
+            "principals": len(principals),
+            "acl_reconciled": acl_due,
+        }
         if job_id:
             record_stage_run(
                 job_id=job_id,

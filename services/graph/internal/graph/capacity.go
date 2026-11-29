@@ -3,6 +3,7 @@ package graph
 import (
 	"fmt"
 	"os"
+	"runtime"
 	"strconv"
 	"sync/atomic"
 )
@@ -12,14 +13,17 @@ import (
 type CapacityGate struct {
 	MaxChunks   int64 // 0 = unlimited
 	MaxEntities int64
-	MaxOpenHint int // documented for TenantStores; enforced there
+	MaxOpenHint int   // documented for TenantStores; enforced there
+	MaxRSSBytes int64 // 0 = unlimited; process RSS admission
 }
 
 func CapacityFromEnv() CapacityGate {
+	rssMB := envInt64("RIPPLEOPS_GRAPH_MAX_RSS_MB", 0) // 0 = off; set e.g. 4096 in prod
 	return CapacityGate{
 		MaxChunks:   envInt64("RIPPLEOPS_GRAPH_MAX_CHUNKS", 250_000),
 		MaxEntities: envInt64("RIPPLEOPS_GRAPH_MAX_ENTITIES", 500_000),
 		MaxOpenHint: int(envInt64("RIPPLEOPS_TENANT_MAX_OPEN", 16)),
+		MaxRSSBytes: rssMB * 1024 * 1024,
 	}
 }
 
@@ -61,6 +65,9 @@ func (c *Counter) Chunks() int64   { return c.chunks.Load() }
 func (c *Counter) Entities() int64 { return c.entities.Load() }
 
 func (g CapacityGate) Admit(c *Counter, batch IngestBatch) error {
+	if err := g.AdmitRSS(); err != nil {
+		return err
+	}
 	if g.MaxChunks > 0 {
 		next := c.Chunks() + int64(len(batch.Chunks))
 		if next > g.MaxChunks {
@@ -73,6 +80,21 @@ func (g CapacityGate) Admit(c *Counter, batch IngestBatch) error {
 		if next > g.MaxEntities {
 			return ErrCapacity{Kind: "entities", Used: next, Limit: g.MaxEntities}
 		}
+	}
+	return nil
+}
+
+// AdmitRSS rejects when process heap+stack estimate exceeds MaxRSSBytes.
+// Uses runtime.MemStats as a portable proxy; Linux can refine via /proc/self/statm later.
+func (g CapacityGate) AdmitRSS() error {
+	if g.MaxRSSBytes <= 0 {
+		return nil
+	}
+	var ms runtime.MemStats
+	runtime.ReadMemStats(&ms)
+	used := int64(ms.Sys)
+	if used > g.MaxRSSBytes {
+		return ErrCapacity{Kind: "rss", Used: used, Limit: g.MaxRSSBytes}
 	}
 	return nil
 }

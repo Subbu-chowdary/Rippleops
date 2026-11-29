@@ -99,12 +99,35 @@ def sync_sharepoint(conn: dict[str, Any], org_id: str | None, *, job_id: str = "
                 )
                 if cr.status_code < 400 and mime.startswith("text/"):
                     text = cr.text
+            principals = ["*"]
+            if drive_id and fid:
+                try:
+                    pr = client.get(
+                        f"https://graph.microsoft.com/v1.0/drives/{drive_id}/items/{fid}/permissions",
+                        headers=headers,
+                    )
+                    if pr.status_code < 300:
+                        vals = (pr.json() or {}).get("value") or []
+                        principals = []
+                        for p in vals:
+                            user = ((p.get("grantedToV2") or {}).get("user") or {})
+                            if user.get("id"):
+                                principals.append(f"aad:{user['id']}")
+                        if not principals:
+                            principals = ["*"]
+                except Exception:  # noqa: BLE001
+                    principals = ["*"]
             result = ingest_text_document(
                 connector_id=connector_id,
                 title=name,
                 text=text,
                 content_type="txt",
-                metadata={"source": "sharepoint", "external_id": fid, "source_version": modified},
+                metadata={
+                    "source": "sharepoint",
+                    "external_id": fid,
+                    "source_version": modified,
+                    "principals": principals,
+                },
                 org_id=org_id,
                 stage=True,
             )
@@ -117,7 +140,11 @@ def sync_sharepoint(conn: dict[str, Any], org_id: str | None, *, job_id: str = "
             set_cursor(connector_id, token=new_cursor)
             from rippleops_ingest.connectors import update_connector
 
-            update_connector(connector_id, {"metadata": {**meta, "cursor_token": new_cursor}}, org_id=org_id)
+            new_meta = {**meta, "cursor_token": new_cursor, "webhook_wake": False}
+            if meta.get("acl_reconcile_due"):
+                new_meta["acl_reconcile_due"] = False
+                new_meta["acl_reconciled_at"] = __import__("datetime").datetime.utcnow().isoformat() + "Z"
+            update_connector(connector_id, {"metadata": new_meta}, org_id=org_id)
 
         stats = {"docs": ingested, "chunks": chunks, "items": len(items), "cursor": bool(new_cursor)}
         if job_id:
