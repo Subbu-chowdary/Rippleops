@@ -18,6 +18,10 @@ func TestConcurrentConfirmOnlyOneWins(t *testing.T) {
 	const svc = "svc-test"
 	var hits atomic.Int32
 	graph := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet { // conflict lookups are reads
+			_, _ = w.Write([]byte(`{"conflicts":[]}`))
+			return
+		}
 		hits.Add(1)
 		w.WriteHeader(http.StatusCreated)
 		_, _ = w.Write([]byte(`{"id":"WO-RACE"}`))
@@ -71,7 +75,11 @@ func TestConcurrentConfirmOnlyOneWins(t *testing.T) {
 func TestCrossOrgConfirmForbidden(t *testing.T) {
 	const svc = "svc-test"
 	graph := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		t.Fatal("graph must not be called")
+		// Proposing may look up conflicts (a read); nothing may be written for a foreign organisation.
+		if r.Method != http.MethodGet {
+			t.Errorf("graph write must not be called: %s %s", r.Method, r.URL.Path)
+		}
+		_, _ = w.Write([]byte(`{"conflicts":[]}`))
 	}))
 	defer graph.Close()
 	srv := NewServer(graph.URL, svc, "", slog.Default())
@@ -96,5 +104,52 @@ func TestCrossOrgConfirmForbidden(t *testing.T) {
 	h.ServeHTTP(rr, req)
 	if rr.Code != http.StatusForbidden {
 		t.Fatalf("want 403 got %d %s", rr.Code, rr.Body.String())
+	}
+}
+
+// A confirm blocked by a conflict writes nothing, so it must not use up the proposal.
+func TestBlockedConfirmReleasesReservation(t *testing.T) {
+	const svc = "svc-test"
+	var blocked atomic.Bool
+	var writes atomic.Int32
+	graph := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			if blocked.Load() {
+				_, _ = w.Write([]byte(`{"conflicts":[{"conflict_id":"c1","status":"unresolved"}]}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"conflicts":[]}`))
+			return
+		}
+		writes.Add(1)
+		w.WriteHeader(http.StatusCreated)
+		_, _ = w.Write([]byte(`{"id":"WO-1"}`))
+	}))
+	defer graph.Close()
+	h := NewServer(graph.URL, svc, "", slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))).Handler()
+
+	call := func(path string, body map[string]any) *httptest.ResponseRecorder {
+		raw, _ := json.Marshal(body)
+		r := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(raw))
+		r.Header.Set(authz.HeaderServiceToken, svc)
+		r.Header.Set(authz.HeaderOrgID, "org-a")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		return rec
+	}
+	rec := call("/v1/actions/propose", map[string]any{"machine_code": "M1", "assignee": "A", "due": "today"})
+	var pr struct{ Proposal proposal }
+	_ = json.Unmarshal(rec.Body.Bytes(), &pr)
+
+	blocked.Store(true)
+	if c := call("/v1/work-orders", map[string]any{"confirm": true, "proposal_id": pr.Proposal.ID}).Code; c != http.StatusConflict {
+		t.Fatalf("blocked confirm want 409, got %d", c)
+	}
+	blocked.Store(false)
+	if c := call("/v1/work-orders", map[string]any{"confirm": true, "proposal_id": pr.Proposal.ID}).Code; c != http.StatusCreated {
+		t.Fatalf("confirm after resolving want 201, got %d", c)
+	}
+	if writes.Load() != 1 {
+		t.Fatalf("want exactly one work order write, got %d", writes.Load())
 	}
 }

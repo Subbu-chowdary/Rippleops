@@ -144,6 +144,9 @@ func main() {
 	mux.Handle("POST /api/work-orders", mut(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, actionsURL+"/v1/work-orders", "")
 	})))
+	mux.Handle("GET /api/actions/proposals", mut(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, actionsURL+"/v1/actions/proposals", "")
+	})))
 	mux.Handle("POST /api/actions/propose", mut(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, actionsURL+"/v1/actions/propose", "")
 	})))

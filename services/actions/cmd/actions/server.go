@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"sort"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -37,6 +38,7 @@ type proposal struct {
 	IdempotencyKey string `json:"idempotency_key,omitempty"`
 	ExternalID     string `json:"external_id,omitempty"`
 	LastError      string `json:"last_error,omitempty"`
+	CreatedAt      string `json:"created_at,omitempty"`
 }
 
 type workOrderReq struct {
@@ -113,9 +115,20 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("POST /v1/actions/propose", safe.ServiceOrJWT(s.ServiceToken, s.JWTSecret, s.propose))
 	mux.HandleFunc("POST /v1/work-orders", safe.ServiceOrJWT(s.ServiceToken, s.JWTSecret, s.confirmWO))
+	mux.HandleFunc("GET /v1/actions/proposals", safe.ServiceOrJWT(s.ServiceToken, s.JWTSecret, s.listProposals))
 	mux.HandleFunc("GET /v1/actions/proposals/{id}", safe.ServiceOrJWT(s.ServiceToken, s.JWTSecret, s.getProposal))
 	mux.HandleFunc("POST /v1/actions/proposals/{id}/reconcile", safe.ServiceOrJWT(s.ServiceToken, s.JWTSecret, s.reconcileProposal))
 	return mux
+}
+
+// listProposals returns this organisation's proposals, newest first. An unknown organisation gets nothing, never everything.
+func (s *Server) listProposals(w http.ResponseWriter, r *http.Request) {
+	orgID := requestOrg(r)
+	if orgID == "" {
+		http.Error(w, "X-RippleOps-Org required", http.StatusBadRequest)
+		return
+	}
+	writeJSON(w, map[string]any{"proposals": sortedProposals(s.Store.List(orgID), 200)})
 }
 
 func (s *Server) getProposal(w http.ResponseWriter, r *http.Request) {
@@ -197,6 +210,7 @@ func (s *Server) propose(w http.ResponseWriter, r *http.Request) {
 	p.OrgID = orgID
 	p.Confirmed = false
 	p.Status = statusProposed
+	p.CreatedAt = time.Now().UTC().Format(time.RFC3339)
 	if err := s.Store.Put(p); err != nil {
 		http.Error(w, "proposal persist failed", http.StatusInternalServerError)
 		return
@@ -236,10 +250,19 @@ func (s *Server) confirmWO(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req = merged
+	// Reserve now, inside the same critical section as the check. Reserving later (after the conflict lookup
+	// below) let concurrent confirms all pass the check and each write a work order.
+	if err := s.Store.SetConfirmed(req.ProposalID, true); err != nil {
+		s.mu.Unlock()
+		http.Error(w, "proposal reserve failed", http.StatusInternalServerError)
+		return
+	}
 	s.mu.Unlock()
 
 	// Gate confirm on unresolved claim contradictions (dual-live CONTRADICTS).
 	if conflicts, blocked := s.unresolvedConflicts(r, orgID, req.MachineCode); blocked {
+		// Nothing was written, so release the reservation: the operator can resolve the conflict and confirm again.
+		_ = s.Store.SetConfirmed(req.ProposalID, false)
 		if s.Exec != nil {
 			s.Exec.Record("confirm_blocked", orgID, req.ProposalID, exec.ToolConfirmWO, map[string]any{
 				"reason": "unresolved_contradictions", "machine_code": req.MachineCode, "count": len(conflicts),
@@ -255,14 +278,6 @@ func (s *Server) confirmWO(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-
-	s.mu.Lock()
-	if err := s.Store.SetConfirmed(req.ProposalID, true); err != nil {
-		s.mu.Unlock()
-		http.Error(w, "proposal reserve failed", http.StatusInternalServerError)
-		return
-	}
-	s.mu.Unlock()
 
 	if req.IdempotencyKey == "" {
 		req.IdempotencyKey = "wo-" + time.Now().UTC().Format("20060102T150405")
@@ -464,4 +479,19 @@ func itoa(n int) string {
 		n /= 10
 	}
 	return string(b[i:])
+}
+
+// sortedProposals orders newest first (by creation time, then id) and caps the list.
+func sortedProposals(in []proposal, limit int) []proposal {
+	out := append([]proposal{}, in...)
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].CreatedAt != out[j].CreatedAt {
+			return out[i].CreatedAt > out[j].CreatedAt
+		}
+		return out[i].ID > out[j].ID
+	})
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out
 }
