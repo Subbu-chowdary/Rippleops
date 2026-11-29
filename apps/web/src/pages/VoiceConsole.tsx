@@ -1,300 +1,365 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { freeVoiceSupported, listenOnce, speak, stopSpeaking, type FreeVoiceLang } from "../freeVoice";
-import { getLiveStatus, getSchema, postTurn, type Schema, type Turn } from "../lib/api";
-import { PageHeader } from "../components/PageHeader";
+import { getClaimConflicts, getLiveStatus, getSchema, postTurn, type Schema } from "../lib/api";
+import {
+  LOCALES,
+  SAMPLE_PROMPTS,
+  clearThread,
+  isConfirmUtterance,
+  loadThread,
+  localeLabel,
+  pendingAction,
+  saveThread,
+  turnCompletedAction,
+  type ThreadItem,
+} from "../lib/askModel";
+import { ActionCard } from "../components/ask/ActionCard";
+import { AnswerCard } from "../components/ask/AnswerCard";
 import { ErrorNotice } from "../components/ErrorNotice";
 
-const STEPS = ["Ask", "Interrupt", "Propose", "Confirm"];
+const MIC_UNAVAILABLE = "Speech recognition isn't available in this browser. Type your question instead, or use Chrome or Edge.";
 
-function speechErrorMessage(err: unknown): string {
+function micErrorMessage(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err);
-  if (/network|not-allowed|service-not-allowed|speech_error/i.test(raw) || !freeVoiceSupported()) {
-    return "Speech recognition unavailable in this browser — type your question instead.";
-  }
+  if (/network|not-allowed|service-not-allowed|speech_error|not available/i.test(raw) || !freeVoiceSupported()) return MIC_UNAVAILABLE;
   return raw;
 }
 
+function MicIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </svg>
+  );
+}
+
 export function VoiceConsole() {
-  const [searchParams] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const initial = useRef(loadThread()).current;
+  const [items, setItems] = useState<ThreadItem[]>(initial.items);
+  const [proposalId, setProposalId] = useState(initial.proposalId);
   const [schema, setSchema] = useState<Schema | null>(null);
-  const [liveStatus, setLiveStatus] = useState<Record<string, unknown> | null>(null);
+  const [liveReady, setLiveReady] = useState(false);
   const [query, setQuery] = useState("");
-  const [turns, setTurns] = useState<Turn[]>([]);
-  const [proposalId, setProposalId] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [listening, setListening] = useState(false);
-  const [step, setStep] = useState(0);
   const [lang, setLang] = useState<FreeVoiceLang>("en-IN");
   const [ttsOn, setTtsOn] = useState(false);
-  const [advanced, setAdvanced] = useState(false);
-  const autoSubmitDone = useRef(false);
-  const freeVoiceOk = freeVoiceSupported();
+  const [busy, setBusy] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [micError, setMicError] = useState<string | null>(null);
+  const [schemaError, setSchemaError] = useState<string | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+  const qHandled = useRef(false);
+  const micOk = freeVoiceSupported();
 
   useEffect(() => {
-    getSchema().then(setSchema).catch((e) => setError(String(e)));
-    getLiveStatus().then(setLiveStatus).catch(() => null);
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.getVoices();
-      window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
-    }
+    getSchema().then(setSchema).catch((e) => setSchemaError(String(e)));
+    getLiveStatus()
+      .then((s) => setLiveReady(!!s.live_ready))
+      .catch(() => undefined);
   }, []);
 
-  // Honor ?q= deep-links from Graph "Use in Ask"
   useEffect(() => {
-    const q = searchParams.get("q");
-    if (!q || autoSubmitDone.current) return;
-    setQuery(q);
-    autoSubmitDone.current = true;
-    // Auto-submit once schema has loaded (or after a brief delay if already loaded)
-    const submit = () => runTurn(q);
-    if (schema !== null) {
-      submit();
-    } else {
-      const tid = setTimeout(submit, 800);
-      return () => clearTimeout(tid);
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParams, schema]);
+    saveThread(items, proposalId);
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    endRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "end" });
+  }, [items, proposalId]);
 
-  async function runTurn(text: string, opts?: { interrupted?: boolean; confirm?: boolean; speakReply?: boolean }) {
+  useEffect(() => {
+    const q = params.get("q");
+    if (!q || qHandled.current) return;
+    qHandled.current = true;
+    setParams({}, { replace: true });
+    void send(q);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function send(text: string, opts: { display?: string; interrupted?: boolean; lang?: FreeVoiceLang } = {}) {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const useLang = opts.lang ?? lang;
+    // Only an explicit "yes" may touch a pending proposal; any other request must leave it pending.
+    const confirm = !!proposalId && isConfirmUtterance(trimmed);
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setItems((prev) => [...prev, { id, query: opts.display ?? trimmed, lang: useLang, at: Date.now() }]);
+    setQuery("");
     setBusy(true);
-    setError(null);
     try {
       const turn = await postTurn({
-        text,
-        language: lang,
-        interrupted: !!opts?.interrupted,
-        confirm: !!opts?.confirm,
-        proposal_id: proposalId || undefined,
+        text: trimmed,
+        language: useLang,
+        interrupted: !!opts.interrupted,
+        confirm,
+        proposal_id: confirm ? proposalId : undefined,
       });
-      setTurns((t) => [...t, turn]);
-      const action = turn.action as { proposal?: { id?: string } } | undefined;
-      if (action?.proposal?.id) setProposalId(action.proposal.id);
-      if (turn.needs_confirm) setStep(2);
-      else if (opts?.confirm) setStep(4);
-      else if (opts?.interrupted) setStep(1);
-      else setStep(Math.max(step, 1));
-      if (opts?.speakReply !== false && ttsOn && turn.spoken_text) await speak(turn.spoken_text, lang);
-      return turn;
+      setItems((prev) => prev.map((it) => (it.id === id ? { ...it, turn } : it)));
+      const pending = pendingAction(turn);
+      if (pending) setProposalId(pending.proposal.id);
+      else if (turnCompletedAction(turn)) setProposalId("");
+      if (ttsOn && turn.spoken_text) {
+        setSpeaking(true);
+        try {
+          await speak(turn.spoken_text, useLang);
+        } finally {
+          setSpeaking(false);
+        }
+      }
     } catch (e) {
-      setError(String(e));
+      setItems((prev) => prev.map((it) => (it.id === id ? { ...it, error: String(e) } : it)));
     } finally {
       setBusy(false);
     }
   }
 
-  async function micTurn(opts?: { interrupted?: boolean }) {
-    if (!freeVoiceOk) {
-      setError("Speech recognition unavailable in this browser — type your question instead.");
+  async function micTurn() {
+    if (!micOk) {
+      setMicError(MIC_UNAVAILABLE);
       return;
     }
+    const interrupting = speaking;
     stopSpeaking();
+    setSpeaking(false);
+    setMicError(null);
     setListening(true);
-    setError(null);
     try {
       const heard = await listenOnce(lang);
-      setQuery(heard);
       setListening(false);
-      await runTurn(heard, {
-        interrupted: opts?.interrupted,
-        confirm: /^(haan|haa|yes|confirm)\b/i.test(heard.trim()),
-      });
+      await send(heard, { interrupted: interrupting });
     } catch (e) {
-      setError(speechErrorMessage(e));
+      setMicError(micErrorMessage(e));
       setListening(false);
     }
   }
 
+  function stop() {
+    stopSpeaking();
+    setSpeaking(false);
+  }
+
+  function newConversation() {
+    stop();
+    clearThread();
+    setItems([]);
+    setProposalId("");
+    setMicError(null);
+  }
+
+  /** Re-read conflicts after the operator resolved them elsewhere. Confirm is still re-checked by the server. */
+  async function recheckConflicts() {
+    const machine = pending?.proposal.machine_code;
+    const target = last;
+    if (!machine || !target?.turn) return;
+    try {
+      const r = await getClaimConflicts(machine);
+      setItems((prev) =>
+        prev.map((it) => (it.id === target.id && it.turn ? { ...it, turn: { ...it.turn, conflicts: r.conflicts, blocked: r.conflicts.length > 0 } } : it)),
+      );
+    } catch (e) {
+      setMicError(null);
+      setItems((prev) => prev.map((it) => (it.id === target.id ? { ...it, error: String(e) } : it)));
+    }
+  }
+
+  function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    void send(query);
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      void send(query);
+    }
+  }
+
+  const last = items[items.length - 1];
+  const pending = last?.turn && proposalId ? pendingAction(last.turn) : null;
+  const empty = items.length === 0;
+  const noKnowledge = schema !== null && schema.chunk_count === 0;
+  const voiceState = listening
+    ? "Listening…"
+    : busy
+      ? "Thinking…"
+      : speaking
+        ? "Speaking. Tap the mic to interrupt."
+        : micOk
+          ? "Tap the mic to speak"
+          : "Mic unavailable, type instead";
+
   return (
-    <div className="space-y-5 pb-4">
-      <PageHeader
-        crumbs={[{ label: "Console", to: "/app" }, { label: "Ask" }]}
-        title="Ask the agent"
-        description="Ask → interrupt → propose → confirm. Prefer typed Ask when mic fails."
-      />
-
-      <ol className="grid grid-cols-4 gap-2">
-        {STEPS.map((label, i) => {
-          const done = step > i;
-          const current = step === i || (step === 4 && i === 3);
-          return (
-            <li
-              key={label}
-              className={`curve-md px-2 py-2 text-center text-[11px] font-semibold md:text-[12px] ${
-                done || current ? "bg-blue/25 text-fg" : "bg-fg/[0.04] text-subtle"
-              }`}
-            >
-              <span className="font-mono text-[10px] opacity-70">{i + 1}</span>
-              <div>{label}</div>
-            </li>
-          );
-        })}
-      </ol>
-
-      <div className="flex flex-wrap gap-2 text-[12px] text-fg">
-        <Pill>
-          Graph <strong className="text-fg">{schema?.backend ?? "…"}</strong>
-        </Pill>
-        <Pill>
-          {String(liveStatus?.mode ?? "…")}
-          {liveStatus?.live_ready ? " · Live" : " · free mic"}
-        </Pill>
-        <Pill>{listening ? "Listening…" : freeVoiceOk ? "Mic ready" : "Mic n/a — type instead"}</Pill>
-      </div>
-
-      <section className="curve-xl material-elevated p-4 md:p-5">
-        <div className="mb-3 flex flex-wrap items-center gap-4 text-[13px] text-fg">
-          <label className="flex items-center gap-2">
-            Lang
-            <select
-              value={lang}
-              onChange={(e) => setLang(e.target.value as FreeVoiceLang)}
-              className="curve-sm border border-fg/15 bg-surface px-2 py-1 text-fg"
-            >
-              <option value="te-IN">te-IN</option>
-              <option value="hi-IN">hi-IN</option>
-              <option value="en-IN">en-IN</option>
-              <option value="en-US">en-US</option>
-            </select>
-          </label>
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={ttsOn} onChange={(e) => setTtsOn(e.target.checked)} />
-            Speak replies
-          </label>
+    <div className="mx-auto flex max-w-3xl flex-col gap-5 pb-4">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-[28px] font-semibold tracking-tight text-fg">Ask</h1>
+          <p className="mt-1 text-[13px] text-muted">
+            {schema ? `Graph: ${schema.backend} · ${schema.chunk_count} indexed chunks` : "Connecting to the graph…"} · Voice:{" "}
+            {liveReady ? "Gemini Live ready" : "browser speech (Gemini Live not connected)"}
+          </p>
         </div>
-        <textarea
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          rows={3}
-          placeholder="Ask anything about your workspace knowledge…"
-          className="curve-md w-full resize-y border border-fg/10 bg-sunken p-3 text-[15px] text-fg outline-none focus:border-blue"
-        />
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Btn disabled={busy || listening || !freeVoiceOk} onClick={() => micTurn()}>
-            {listening ? "Listening…" : "Mic turn"}
-          </Btn>
-          <Btn disabled={busy || listening || !query.trim()} onClick={() => runTurn(query)}>
-            Send text
-          </Btn>
-          <Btn disabled={busy || listening || !query.trim()} onClick={() => runTurn(query, { interrupted: true })} variant="ghost">
-            Interrupt
-          </Btn>
+        {!empty && (
           <button
             type="button"
-            className="pressable curve-sm px-3 py-2 text-[12px] text-subtle hover:text-muted"
-            onClick={() => setAdvanced((v) => !v)}
+            onClick={newConversation}
+            className="pressable touch rounded-xl border border-line px-3 py-1.5 text-[13px] font-semibold text-muted hover:bg-fg/[0.06]"
           >
-            {advanced ? "Hide extras" : "More controls"}
+            New conversation
           </button>
-        </div>
-
-        {/* Sticky confirm tray — always visible when a proposal is pending */}
-        {proposalId && (
-          <div className="mt-3 rounded-lg border border-blue/40 bg-blue/10 p-3">
-            <p className="mb-2 text-[13px] font-semibold text-fg">Pending action — confirm to execute</p>
-            <div className="flex flex-wrap gap-2">
-              <Btn disabled={busy} onClick={() => runTurn("yes", { confirm: true })}>
-                Confirm
-              </Btn>
-              <Btn disabled={busy} variant="ghost" onClick={() => { setProposalId(""); setStep(0); }}>
-                Cancel
-              </Btn>
-            </div>
-          </div>
         )}
+      </header>
 
-        {advanced && (
-          <div className="mt-3 flex flex-wrap gap-2 border-t border-fg/10 pt-3">
-            <Btn disabled={busy || listening || !freeVoiceOk} onClick={() => micTurn({ interrupted: true })} variant="ghost">
-              Mic interrupt
-            </Btn>
-            <Btn disabled={busy} onClick={() => stopSpeaking()} variant="ghost">
-              Stop TTS
-            </Btn>
-          </div>
-        )}
-      </section>
+      {schemaError && <ErrorNotice error={schemaError} />}
 
-      {error && <ErrorNotice error={error} />}
-
-      {/* Empty state — shown when no sources are indexed */}
-      {schema !== null && schema.chunk_count === 0 && turns.length === 0 && (
-        <div className="curve-xl material-elevated flex flex-col items-center gap-3 p-8 text-center">
+      {empty && noKnowledge && (
+        <div className="rounded-2xl border border-line bg-surface p-8 text-center">
           <p className="text-[16px] font-semibold text-fg">No knowledge indexed yet</p>
-          <p className="max-w-sm text-[13px] text-muted">
+          <p className="mx-auto mt-2 max-w-sm text-[13px] text-muted">
             Answers need connected sources. Connect your first data source to start asking questions.
           </p>
           <Link
             to="/app/knowledge/connectors"
-            className="pressable curve-md bg-blue px-5 py-2.5 text-[13px] font-semibold text-on-accent shadow-[0_8px_24px_rgba(23,54,239,0.35)] hover:bg-blue-soft"
+            className="pressable touch mt-4 inline-flex items-center rounded-xl bg-blue px-5 py-2 text-[14px] font-semibold text-on-accent"
           >
             Connect a source
           </Link>
         </div>
       )}
 
-      <section className="grid gap-3">
-        {turns.map((t, i) => (
-          <article
-            key={i}
-            className={`curve-lg material p-4 ${t.interrupted ? "border-l-4 border-l-warn" : "border-l-4 border-l-blue"}`}
-          >
-            <div className="flex justify-between gap-3 text-[12px] text-muted">
-              <span>
-                #{i + 1} · {t.intent}
-                {t.interrupted ? " · interrupted" : ""}
-                {t.needs_confirm ? " · needs confirm" : ""}
-              </span>
-              <strong className="font-mono text-fg">{t.latency_ms} ms</strong>
-            </div>
-            <p className="mt-2 text-[15px] text-fg">{t.spoken_text}</p>
-            {!!t.graph_path && (
-              <p className="mt-2 font-mono text-[11px] text-blue-soft">{(t.graph_path as string[]).join(" → ")}</p>
+      {empty && !noKnowledge && (
+        <section aria-label="Sample questions" className="space-y-3">
+          <p className="text-[14px] text-muted">
+            Ask in the language you speak. Answers cite the source they came from, and nothing is written until you confirm.
+          </p>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {SAMPLE_PROMPTS.map((p) => (
+              <li key={p.text}>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setLang(p.lang);
+                    void send(p.text, { lang: p.lang });
+                  }}
+                  className="pressable touch h-full w-full rounded-2xl border border-line bg-surface p-3 text-left hover:border-blue/60 disabled:opacity-50"
+                >
+                  <span className="block text-[14px] text-fg">{p.text}</span>
+                  <span className="mt-1 block text-[12px] text-subtle">
+                    {p.hint} · {localeLabel(p.lang)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <div role="log" aria-live="polite" aria-label="Conversation" className="space-y-5">
+        {items.map((item, idx) => (
+          <section key={item.id} className="space-y-3">
+            <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-blue px-4 py-2 text-[14px] text-on-accent">{item.query}</p>
+            {item.error ? (
+              <ErrorNotice
+                error={item.error}
+                onRetry={idx === items.length - 1 ? () => void send(item.query, { lang: item.lang as FreeVoiceLang }) : undefined}
+              />
+            ) : item.turn ? (
+              <AnswerCard turn={item.turn} lang={item.lang} />
+            ) : (
+              <div aria-busy="true" className="animate-pulse space-y-2 rounded-2xl border border-line bg-surface p-5">
+                <div className="h-3 w-2/3 rounded bg-fg/10" />
+                <div className="h-3 w-1/2 rounded bg-fg/10" />
+                <p className="sr-only">Thinking</p>
+              </div>
             )}
-            {(t.citations || t.evidence?.chunks) && (
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-[12px] text-muted">
-                {(t.citations || t.evidence?.chunks || []).slice(0, 3).map((c) => (
-                  <li key={c.id}>
-                    <strong className="text-fg">
-                      {c.doc_id} p.{c.page ?? "?"}
-                    </strong>{" "}
-                    — {c.text.slice(0, 140)}
-                    {c.text.length > 140 ? "…" : ""}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </article>
+          </section>
         ))}
-        {!turns.length && (schema?.chunk_count ?? 0) > 0 && (
-          <p className="text-[13px] text-subtle">No turns yet. Type a question or use the mic.</p>
+        {pending && (
+          <ActionCard
+            action={pending}
+            busy={busy}
+            onConfirm={() => void send("yes", { display: "Yes, create the work order" })}
+            onDiscard={() => setProposalId("")}
+            onRecheck={recheckConflicts}
+          />
         )}
-      </section>
+      </div>
+      <div ref={endRef} />
+
+      <form
+        onSubmit={onSubmit}
+        className="sticky bottom-[4.75rem] z-10 rounded-2xl border border-line bg-surface p-2 shadow-xl md:bottom-4"
+      >
+        <label htmlFor="ask-input" className="sr-only">
+          Ask a question
+        </label>
+        <textarea
+          id="ask-input"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={onKeyDown}
+          rows={2}
+          placeholder="Ask about a machine, a part or a procedure…"
+          className="w-full resize-none rounded-xl bg-transparent p-2 text-[15px] text-fg outline-none placeholder:text-subtle"
+        />
+        <div className="flex flex-wrap items-center gap-2 px-1 pb-1">
+          <label className="sr-only" htmlFor="ask-lang">
+            Language
+          </label>
+          <select
+            id="ask-lang"
+            value={lang}
+            onChange={(e) => setLang(e.target.value as FreeVoiceLang)}
+            className="touch rounded-lg border border-line bg-surface px-2 text-[13px] text-fg"
+          >
+            {LOCALES.map((l) => (
+              <option key={l.code} value={l.code}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+          <label className="flex cursor-pointer items-center gap-1.5 text-[13px] text-muted">
+            <input type="checkbox" checked={ttsOn} onChange={(e) => setTtsOn(e.target.checked)} />
+            Speak replies
+          </label>
+          <span className="flex-1 text-right text-[12px] text-subtle" role="status">
+            {voiceState}
+          </span>
+          {(speaking || busy) && (
+            <button
+              type="button"
+              onClick={stop}
+              className="pressable touch rounded-lg border border-line px-3 text-[13px] font-semibold text-muted hover:bg-fg/[0.06]"
+            >
+              Stop
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void micTurn()}
+            disabled={listening || (busy && !speaking)}
+            aria-pressed={listening}
+            aria-label={listening ? "Listening" : speaking ? "Interrupt and speak" : "Speak"}
+            className={`pressable flex h-14 w-14 items-center justify-center rounded-full bg-blue text-on-accent shadow-md disabled:opacity-50 ${
+              listening ? "animate-pulse ring-4 ring-blue/30" : ""
+            }`}
+          >
+            <MicIcon />
+          </button>
+          <button
+            type="submit"
+            disabled={busy || !query.trim()}
+            className="pressable touch rounded-xl bg-blue px-4 text-[14px] font-semibold text-on-accent disabled:opacity-40"
+          >
+            Send
+          </button>
+        </div>
+        {micError && (
+          <p role="alert" className="px-2 pb-1 text-[12px] text-warn">
+            {micError}
+          </p>
+        )}
+      </form>
     </div>
-  );
-}
-
-function Pill({ children }: { children: React.ReactNode }) {
-  return <span className="curve-sm hairline bg-fg/[0.04] px-2.5 py-1">{children}</span>;
-}
-
-function Btn({
-  children,
-  variant = "solid",
-  ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "solid" | "ghost" }) {
-  const base =
-    variant === "ghost"
-      ? "material text-fg"
-      : "bg-blue text-on-accent shadow-[0_8px_24px_rgba(23,54,239,0.35)] hover:bg-blue-soft";
-  return (
-    <button
-      {...props}
-      className={`pressable curve-sm px-3.5 py-2 text-[13px] font-semibold disabled:cursor-not-allowed disabled:opacity-40 ${base}`}
-    >
-      {children}
-    </button>
   );
 }

@@ -195,7 +195,12 @@ func (s *MemoryStore) ResolveContradiction(ctx context.Context, conflictID, reso
 			if e.Properties == nil {
 				e.Properties = map[string]any{}
 			}
-			e.Properties["status"] = "resolved"
+			// escalate hands the decision to an owner: the conflict stays unresolved so confirmation stays blocked.
+			if resolution == "escalate" {
+				e.Properties["status"] = "unresolved"
+			} else {
+				e.Properties["status"] = "resolved"
+			}
 			e.Properties["resolution"] = resolution
 			e.Properties["resolved_at"] = now
 			if note != "" {
@@ -253,8 +258,12 @@ func (s *MemoryStore) ResolveContradiction(ctx context.Context, conflictID, reso
 		cb.Properties["verification_state"] = "human_reviewed"
 		s.nodes[a], s.nodes[b] = ca, cb
 	}
+	outStatus := "resolved"
+	if resolution == "escalate" {
+		outStatus = "unresolved"
+	}
 	return map[string]any{
-		"conflict_id": conflictID, "resolution": resolution, "status": "resolved", "resolved_at": now,
+		"conflict_id": conflictID, "resolution": resolution, "status": outStatus, "resolved_at": now,
 	}, nil
 }
 
