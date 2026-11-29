@@ -349,3 +349,37 @@ export async function getLineage(seed: string, dir = "both", hops = 2) {
     edges: { id?: string; type: string; from: string; to: string }[];
   }>;
 }
+
+export type GraphBundle = {
+  seed?: string;
+  hops?: number;
+  truncated?: boolean;
+  omitted_chunks?: number;
+  nodes: { id: string; labels?: string[]; properties?: Record<string, unknown> }[];
+  edges: { id?: string; type: string; from: string; to: string }[];
+};
+
+/** A bounded view of the graph around one entity: no chunk text, capped size. */
+export async function getNeighborhood(seed: string, hops = 2): Promise<GraphBundle> {
+  const qs = new URLSearchParams({ seed, hops: String(hops) });
+  const r = await fetch(`${API}/api/graph/neighborhood?${qs}`, { headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+export type StoreStats = {
+  mode: string;
+  store: string;
+  org_id?: string;
+  nodes: number;
+  edges: number;
+  chunks: number;
+  node_counts: Record<string, number>;
+  edge_counts: Record<string, number>;
+};
+
+export async function getStoreStats(): Promise<StoreStats> {
+  const r = await fetch(`${API}/api/store/stats`, { headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}

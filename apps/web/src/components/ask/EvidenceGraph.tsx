@@ -38,7 +38,7 @@ export function EvidenceGraph({ path }: { path: string[] }) {
           </li>
         ))}
       </ul>
-      <Link to="/app/knowledge/graph" className="inline-block text-sm font-semibold text-blue-soft underline underline-offset-2">
+      <Link to={`/app/knowledge/graph?seed=${encodeURIComponent((nodes.find((n) => n.kind === "Machine") ?? nodes[0])?.id ?? "")}`} className="inline-block text-sm font-semibold text-blue-soft underline underline-offset-2">
         Open the graph explorer
       </Link>
     </div>

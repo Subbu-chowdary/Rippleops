@@ -32,6 +32,23 @@ function turnFor(b) {
   return turn;
 }
 function readBody(req) { return new Promise((r) => { let d = ""; req.on("data", (c) => (d += c)); req.on("end", () => { try { r(JSON.parse(d || "{}")); } catch { r({}); } }); }); }
+const gnodes = [
+  { id: "LINE3-COMP", labels: ["Machine"], properties: { code: "LINE3-COMP", name: "Line 3 compressor", site: "Plant 1" } },
+  { id: "MT-1042", labels: ["Ticket"], properties: { code: "MT-1042", status: "resolved" } },
+  { id: "F-PRESS-DROP", labels: ["Fault"], properties: { name: "Pressure drop" } },
+  { id: "SEAL-DV-22", labels: ["Part"], properties: { code: "SEAL-DV-22", name: "Discharge valve seal" } },
+  { id: "B-14", labels: ["Bin"], properties: { code: "B-14", qty: 3 } },
+  { id: "ravi", labels: ["Person"], properties: { name: "Ravi" } },
+  { id: "fix-seal", labels: ["Fix"], properties: { name: "Replace discharge valve seal" } },
+];
+const gedges = [
+  { id: "e1", type: "REPORTED_ON", from: "MT-1042", to: "LINE3-COMP" },
+  { id: "e2", type: "HAS_FAULT", from: "MT-1042", to: "F-PRESS-DROP" },
+  { id: "e3", type: "USES_PART", from: "MT-1042", to: "SEAL-DV-22" },
+  { id: "e4", type: "STORED_IN", from: "SEAL-DV-22", to: "B-14" },
+  { id: "e5", type: "HANDLED_BY", from: "MT-1042", to: "ravi" },
+  { id: "e6", type: "RESOLVED_BY", from: "MT-1042", to: "fix-seal" },
+];
 const json = (res, body, code = 200) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
 
 http.createServer((req, res) => {
@@ -48,8 +65,14 @@ http.createServer((req, res) => {
   if (p === "/api/live/status") return json(res, { live_ready: false, missing: ["GEMINI_API_KEY"], mode: "text_turn" });
   if (p === "/api/claims/contradictions") return json(res, { conflicts });
   if (p === "/api/claims/conflicts/resolve") { conflicts = []; return json(res, { status: "resolved" }); }
+  if (p === "/api/graph/neighborhood" || p === "/api/lineage") {
+    const seed = u.searchParams.get("seed") || "";
+    if (!gnodes.some((n) => n.id.toLowerCase() === seed.toLowerCase())) return json(res, { seed, nodes: [], edges: [] });
+    return json(res, { seed, hops: 2, nodes: gnodes, edges: gedges, truncated: false });
+  }
+  if (p === "/api/store/stats") return json(res, { mode: "relate", store: "demo", nodes: 7, edges: 6, chunks: 3, node_counts: { Machine: 1 }, edge_counts: { REPORTED_ON: 1 } });
   if (p === "/api/turn") return readBody(req).then((b) => json(res, turnFor(b)));
-  if (p === "/api/search") return json(res, { chunks, graph_path: path, latency_ms: 3 });
+  if (p === "/api/search") return readBody(req).then((b) => (/nope/i.test(String(b.query)) ? json(res, { chunks: [], graph_path: [], latency_ms: 2 }) : json(res, { chunks, graph_path: path, latency_ms: 3 })));
   if (p === "/api/connectors" || p === "/v1/connectors") return json(res, { connectors });
   if (p.startsWith("/api/inventory/")) return json(res, { part_code: "SEAL-DV-22", qty: 3, bin: "B-14" });
   res.writeHead(404, { "content-type": "text/plain" }); res.end("not found: " + p);
