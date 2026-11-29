@@ -109,7 +109,12 @@ func (s *MemoryStore) UpsertBatch(ctx context.Context, batch IngestBatch) error 
 }
 
 // ListContradictions returns dual-live claim conflict groups (P8).
+// By default only unresolved CONTRADICTS edges are returned; pass includeResolved=true for all.
 func (s *MemoryStore) ListContradictions(ctx context.Context, subject string) ([]map[string]any, error) {
+	return s.ListContradictionsFilter(ctx, subject, false)
+}
+
+func (s *MemoryStore) ListContradictionsFilter(ctx context.Context, subject string, includeResolved bool) ([]map[string]any, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	claims := map[string]Node{}
@@ -127,6 +132,13 @@ func (s *MemoryStore) ListContradictions(ctx context.Context, subject string) ([
 	var out []map[string]any
 	for _, e := range s.edges {
 		if e.Type != "CONTRADICTS" {
+			continue
+		}
+		status, _ := e.Properties["status"].(string)
+		if status == "" {
+			status = "unresolved"
+		}
+		if !includeResolved && status != "unresolved" {
 			continue
 		}
 		a, b := e.From, e.To
@@ -148,7 +160,7 @@ func (s *MemoryStore) ListContradictions(ctx context.Context, subject string) ([
 		}
 		out = append(out, map[string]any{
 			"conflict_id": "conflict:" + a + ":" + b,
-			"status":      "unresolved",
+			"status":      status,
 			"subject":     ca.Properties["subject"],
 			"predicate":   ca.Properties["predicate"],
 			"values":      []any{ca.Properties["object"], cb.Properties["object"]},
@@ -156,6 +168,94 @@ func (s *MemoryStore) ListContradictions(ctx context.Context, subject string) ([
 		})
 	}
 	return out, nil
+}
+
+// ResolveContradiction marks CONTRADICTS edges resolved and optionally adds SUPERSEDES.
+// resolution: prefer_a | prefer_b | scope_both | escalate
+func (s *MemoryStore) ResolveContradiction(ctx context.Context, conflictID, resolution, note string) (map[string]any, error) {
+	parts := strings.Split(conflictID, ":")
+	if len(parts) != 3 || parts[0] != "conflict" {
+		return nil, fmt.Errorf("invalid conflict_id")
+	}
+	a, b := parts[1], parts[2]
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ca, oka := s.nodes[a]
+	cb, okb := s.nodes[b]
+	if !oka || !okb {
+		return nil, fmt.Errorf("claims not found")
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	for i := range s.edges {
+		e := &s.edges[i]
+		if e.Type != "CONTRADICTS" {
+			continue
+		}
+		if (e.From == a && e.To == b) || (e.From == b && e.To == a) {
+			if e.Properties == nil {
+				e.Properties = map[string]any{}
+			}
+			e.Properties["status"] = "resolved"
+			e.Properties["resolution"] = resolution
+			e.Properties["resolved_at"] = now
+			if note != "" {
+				e.Properties["resolution_note"] = note
+			}
+		}
+	}
+	switch resolution {
+	case "prefer_a":
+		if ca.Properties == nil {
+			ca.Properties = map[string]any{}
+		}
+		if cb.Properties == nil {
+			cb.Properties = map[string]any{}
+		}
+		ca.Properties["verification_state"] = "human_verified"
+		cb.Properties["verification_state"] = "superseded"
+		s.nodes[a], s.nodes[b] = ca, cb
+		s.edges = append(s.edges, Edge{
+			ID: "e-supersedes-" + a + "-" + b, Type: "SUPERSEDES", From: a, To: b,
+			Properties: map[string]any{"resolved_at": now},
+		})
+	case "prefer_b":
+		if ca.Properties == nil {
+			ca.Properties = map[string]any{}
+		}
+		if cb.Properties == nil {
+			cb.Properties = map[string]any{}
+		}
+		cb.Properties["verification_state"] = "human_verified"
+		ca.Properties["verification_state"] = "superseded"
+		s.nodes[a], s.nodes[b] = ca, cb
+		s.edges = append(s.edges, Edge{
+			ID: "e-supersedes-" + b + "-" + a, Type: "SUPERSEDES", From: b, To: a,
+			Properties: map[string]any{"resolved_at": now},
+		})
+	case "escalate":
+		if ca.Properties == nil {
+			ca.Properties = map[string]any{}
+		}
+		if cb.Properties == nil {
+			cb.Properties = map[string]any{}
+		}
+		ca.Properties["verification_state"] = "escalated"
+		cb.Properties["verification_state"] = "escalated"
+		s.nodes[a], s.nodes[b] = ca, cb
+	default: // scope_both — keep dual-live but mark reviewed
+		if ca.Properties == nil {
+			ca.Properties = map[string]any{}
+		}
+		if cb.Properties == nil {
+			cb.Properties = map[string]any{}
+		}
+		ca.Properties["verification_state"] = "human_reviewed"
+		cb.Properties["verification_state"] = "human_reviewed"
+		s.nodes[a], s.nodes[b] = ca, cb
+	}
+	return map[string]any{
+		"conflict_id": conflictID, "resolution": resolution, "status": "resolved", "resolved_at": now,
+	}, nil
 }
 
 func (s *MemoryStore) SeedDemo(ctx context.Context) error {

@@ -92,6 +92,7 @@ func main() {
 	mux.Handle("/v1/connectors", mut(proxy(ingestURL, "", "", serviceToken)))
 	mux.Handle("/v1/connectors/", mut(proxy(ingestURL, "", "", serviceToken)))
 	mux.Handle("/v1/mcp/", mut(proxy(ingestURL, "/v1/mcp", "/v1/mcp", serviceToken)))
+	mux.Handle("/v1/webhooks/", proxy(ingestURL, "", "", ""))
 	mux.Handle("/v1/live/", proxy(voiceURL, "", "", ""))
 	mux.Handle("POST /v1/turn", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, voiceURL+"/v1/turn", "")
@@ -126,6 +127,9 @@ func main() {
 		}
 		forward(w, r, target, "")
 	}))
+	mux.Handle("POST /api/claims/conflicts/resolve", mut(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, graphURL+"/v1/claims/conflicts/resolve", serviceToken)
+	})))
 	mux.Handle("GET /api/inventory/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		code := strings.TrimPrefix(r.URL.Path, "/api/inventory/")
 		forward(w, r, graphURL+"/v1/inventory/"+code, "")

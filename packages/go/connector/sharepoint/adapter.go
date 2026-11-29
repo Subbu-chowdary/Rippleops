@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -204,6 +205,53 @@ func (a *Adapter) do(ctx context.Context, rawURL string) ([]byte, error) {
 		return nil, fmt.Errorf("sharepoint: HTTP %d: %s", resp.StatusCode, string(snip))
 	}
 	return b, nil
+}
+
+// VerifyWebhook checks Graph clientState when MICROSOFT_WEBHOOK_CLIENT_STATE is set.
+func (a *Adapter) VerifyWebhook(r *http.Request, body []byte) error {
+	want := os.Getenv("MICROSOFT_WEBHOOK_CLIENT_STATE")
+	if want == "" {
+		return nil
+	}
+	var payload struct {
+		Value []struct {
+			ClientState string `json:"clientState"`
+		} `json:"value"`
+	}
+	_ = json.Unmarshal(body, &payload)
+	for _, v := range payload.Value {
+		if v.ClientState != "" && v.ClientState != want {
+			return fmt.Errorf("sharepoint: bad clientState")
+		}
+	}
+	return nil
+}
+
+// HandleWebhook acknowledges Graph change notifications; does not advance deltaLink.
+func (a *Adapter) HandleWebhook(_ context.Context, _ http.Header, body []byte) ([]connector.ChangeEvent, error) {
+	var payload struct {
+		Value []struct {
+			Resource string `json:"resource"`
+			ChangeType string `json:"changeType"`
+		} `json:"value"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
+	var out []connector.ChangeEvent
+	for _, v := range payload.Value {
+		ct := connector.ChangeUpdated
+		if strings.EqualFold(v.ChangeType, "deleted") {
+			ct = connector.ChangeDeleted
+		}
+		out = append(out, connector.ChangeEvent{
+			ExternalID: v.Resource,
+			ChangeType: ct,
+			ChangedAt:  now,
+		})
+	}
+	return out, nil
 }
 
 var _ connector.Connector = (*Adapter)(nil)

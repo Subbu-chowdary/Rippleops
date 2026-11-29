@@ -70,6 +70,20 @@ export async function getClaimConflicts(subject?: string): Promise<{
   return r.json();
 }
 
+export async function resolveClaimConflict(body: {
+  conflict_id: string;
+  resolution: "prefer_a" | "prefer_b" | "scope_both" | "escalate";
+  note?: string;
+}) {
+  const r = await fetch(`${API}/api/claims/conflicts/resolve`, {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
 export async function startOAuth(provider: string, body?: { redirect_uri?: string; connector_id?: string }) {
   const r = await fetch(`${API}/v1/auth/oauth/${encodeURIComponent(provider)}/start`, {
     method: "POST",

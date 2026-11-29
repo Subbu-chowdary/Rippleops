@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from rippleops_ingest.logging_setup import configure_logging, get_logger
@@ -242,6 +243,33 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": str(e)})
             except Exception as e:  # noqa: BLE001
                 log.exception("connector_sync_failed")
+                self._json(500, {"error": str(e)})
+            return
+
+        # Webhook wake-ups (GitHub / Graph) — public with signature; no cursor advance.
+        m_hook = re.fullmatch(r"/v1/webhooks/([^/]+)/([^/]+)", path)
+        if m_hook and self.command == "POST":
+            try:
+                from rippleops_ingest.webhooks import handle_webhook
+
+                # Graph subscription validation
+                qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                if "validationToken" in qs:
+                    token = qs["validationToken"][0]
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/plain")
+                    self.end_headers()
+                    self.wfile.write(token.encode())
+                    return
+                raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                headers = {k: v for k, v in self.headers.items()}
+                org = self.headers.get("X-RippleOps-Org") or None
+                result = handle_webhook(m_hook.group(1), m_hook.group(2), headers=headers, body=raw, org_id=org)
+                self._json(200, result)
+            except ValueError as e:
+                self._json(400, {"error": str(e)})
+            except Exception as e:  # noqa: BLE001
+                log.exception("webhook_failed")
                 self._json(500, {"error": str(e)})
             return
 

@@ -36,6 +36,49 @@ func TestMemoryStoreRejectsOverCapacity(t *testing.T) {
 	}
 }
 
+func TestAdmitRSS(t *testing.T) {
+	g := CapacityGate{MaxRSSBytes: 1} // 1 byte — always trip
+	err := g.AdmitRSS()
+	var capErr ErrCapacity
+	if !errors.As(err, &capErr) || capErr.Kind != "rss" {
+		t.Fatalf("expected rss capacity error, got %v", err)
+	}
+}
+
+func TestResolveContradiction(t *testing.T) {
+	t.Setenv("RIPPLEOPS_GRAPH_MAX_CHUNKS", "0")
+	t.Setenv("RIPPLEOPS_GRAPH_MAX_ENTITIES", "0")
+	s := NewMemoryStore(t.TempDir())
+	ctx := context.Background()
+	batch := IngestBatch{
+		Claims: []Node{
+			{ID: "cl-1", Labels: []string{"Claim"}, Properties: map[string]any{
+				"subject": "Pump A", "predicate": "REQUIRES", "object": "oil X",
+			}},
+			{ID: "cl-2", Labels: []string{"Claim"}, Properties: map[string]any{
+				"subject": "Pump A", "predicate": "REQUIRES", "object": "oil Y",
+			}},
+		},
+		Edges: []Edge{
+			{ID: "e1", Type: "CONTRADICTS", From: "cl-1", To: "cl-2", Properties: map[string]any{"status": "unresolved"}},
+			{ID: "e2", Type: "CONTRADICTS", From: "cl-2", To: "cl-1", Properties: map[string]any{"status": "unresolved"}},
+		},
+	}
+	if err := s.UpsertBatch(ctx, batch); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ResolveContradiction(ctx, "conflict:cl-1:cl-2", "prefer_a", ""); err != nil {
+		t.Fatal(err)
+	}
+	groups, err := s.ListContradictions(ctx, "Pump A")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(groups) != 0 {
+		t.Fatalf("expected resolved conflicts hidden, got %d", len(groups))
+	}
+}
+
 func TestListContradictions(t *testing.T) {
 	t.Setenv("RIPPLEOPS_GRAPH_MAX_CHUNKS", "0")
 	t.Setenv("RIPPLEOPS_GRAPH_MAX_ENTITIES", "0")

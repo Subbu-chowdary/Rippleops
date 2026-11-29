@@ -133,7 +133,7 @@ Extend beyond current auth/jobs toward: `connectors`, `connector_cursors`, `conn
 | P5 | Voice multilingual | EN/HI/TE workflows | **Done foundations** — `scripts/eval_multilingual_intent.py` 20/20 |
 | P6 | Workflow discovery | Evidence-backed workflows | **Done foundations** — candidate workflow mining (not executable) |
 | P7 | Action execution harden | Idempotency + UNKNOWN_OUTCOME | **Done foundations** — uncertain outcome + reconcile API |
-| P8 | Enterprise harden | Isolation, recovery, benches | Ongoing |
+| P8 | Enterprise harden | Isolation, recovery, benches | **Done foundations** — OAuth vault, conflicts resolve/gate, webhooks/ACL, capacity ([CAPACITY.md](./CAPACITY.md)) |
 
 ## Current → target mapping (no rewrite)
 

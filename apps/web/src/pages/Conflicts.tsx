@@ -1,19 +1,43 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { getClaimConflicts, type ClaimConflict } from "../lib/api";
+import { getClaimConflicts, resolveClaimConflict, type ClaimConflict } from "../lib/api";
 import { PageHeader } from "../components/PageHeader";
 
 export function Conflicts() {
   const [conflicts, setConflicts] = useState<ClaimConflict[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  async function refresh() {
+    setLoading(true);
+    try {
+      const r = await getClaimConflicts();
+      setConflicts(r.conflicts || []);
+      setError(null);
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
-    getClaimConflicts()
-      .then((r) => setConflicts(r.conflicts || []))
-      .catch((e) => setError(String(e)))
-      .finally(() => setLoading(false));
+    void refresh();
   }, []);
+
+  async function onResolve(id: string, resolution: "prefer_a" | "prefer_b" | "scope_both" | "escalate") {
+    setBusy(id + resolution);
+    setError(null);
+    try {
+      await resolveClaimConflict({ conflict_id: id, resolution });
+      await refresh();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(null);
+    }
+  }
 
   return (
     <div>
@@ -24,7 +48,7 @@ export function Conflicts() {
           { label: "Conflicts" },
         ]}
         title="Claim conflicts"
-        description="Dual-live contradictions stay visible until an operator resolves them — never silent merge."
+        description="Dual-live contradictions stay visible until an operator resolves them — never silent merge. Unresolved conflicts block work-order confirm."
       />
 
       {error && <pre className="mb-3 text-sm text-red-400">{error}</pre>}
@@ -53,21 +77,39 @@ export function Conflicts() {
                 <div key={i} className="curve-lg material px-3 py-2">
                   <p className="caption uppercase tracking-wider">Value {i + 1}</p>
                   <p className="mt-1 text-[14px] text-white/85">{String(v)}</p>
+                  <button
+                    type="button"
+                    disabled={!!busy}
+                    onClick={() => void onResolve(c.conflict_id, i === 0 ? "prefer_a" : "prefer_b")}
+                    className="pressable curve-sm mt-2 bg-blue px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-40"
+                  >
+                    Prefer this
+                  </button>
                 </div>
               ))}
             </div>
-            <div className="mt-3 flex gap-2">
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={!!busy}
+                onClick={() => void onResolve(c.conflict_id, "scope_both")}
+                className="pressable curve-sm material px-3 py-1.5 text-[12px] font-semibold disabled:opacity-40"
+              >
+                Keep both (reviewed)
+              </button>
+              <button
+                type="button"
+                disabled={!!busy}
+                onClick={() => void onResolve(c.conflict_id, "escalate")}
+                className="pressable curve-sm material px-3 py-1.5 text-[12px] font-semibold disabled:opacity-40"
+              >
+                Escalate
+              </button>
               <Link
                 to="/app/knowledge/graph"
-                className="pressable curve-sm bg-blue px-3 py-1.5 text-[12px] font-semibold text-white"
-              >
-                Inspect in Graph
-              </Link>
-              <Link
-                to="/app/ask"
                 className="pressable curve-sm material px-3 py-1.5 text-[12px] font-semibold"
               >
-                Ask about conflict
+                Inspect in Graph
               </Link>
             </div>
           </article>

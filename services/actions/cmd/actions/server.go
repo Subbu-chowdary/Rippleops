@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 
@@ -206,7 +207,12 @@ func (s *Server) propose(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	s.Log.Info("action proposed", "proposal_id", p.ID, "machine", p.MachineCode, "org_id", orgID)
-	writeJSON(w, map[string]any{"proposal": p, "side_effect": false, "read_back": readBack(p), "tool": exec.ToolProposeWO})
+	out := map[string]any{"proposal": p, "side_effect": false, "read_back": readBack(p), "tool": exec.ToolProposeWO}
+	if conflicts, blocked := s.unresolvedConflicts(r, orgID, p.MachineCode); blocked {
+		out["conflicts"] = conflicts
+		out["conflict_warning"] = true
+	}
+	writeJSON(w, out)
 }
 
 func (s *Server) confirmWO(w http.ResponseWriter, r *http.Request) {
@@ -229,13 +235,34 @@ func (s *Server) confirmWO(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, errMsg, status)
 		return
 	}
-	if err := s.Store.SetConfirmed(merged.ProposalID, true); err != nil {
+	req = merged
+	s.mu.Unlock()
+
+	// Gate confirm on unresolved claim contradictions (dual-live CONTRADICTS).
+	if conflicts, blocked := s.unresolvedConflicts(r, orgID, req.MachineCode); blocked {
+		if s.Exec != nil {
+			s.Exec.Record("confirm_blocked", orgID, req.ProposalID, exec.ToolConfirmWO, map[string]any{
+				"reason": "unresolved_contradictions", "machine_code": req.MachineCode, "count": len(conflicts),
+			})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"error":       "unresolved_contradictions",
+			"proposal_id": req.ProposalID,
+			"conflicts":   conflicts,
+			"message":     "Resolve claim conflicts before confirming this work order",
+		})
+		return
+	}
+
+	s.mu.Lock()
+	if err := s.Store.SetConfirmed(req.ProposalID, true); err != nil {
 		s.mu.Unlock()
 		http.Error(w, "proposal reserve failed", http.StatusInternalServerError)
 		return
 	}
 	s.mu.Unlock()
-	req = merged
 
 	if req.IdempotencyKey == "" {
 		req.IdempotencyKey = "wo-" + time.Now().UTC().Format("20060102T150405")
@@ -332,6 +359,41 @@ func requestOrg(r *http.Request) string {
 		return c.OrgID
 	}
 	return ""
+}
+
+// unresolvedConflicts queries graph for dual-live CONTRADICTS on the proposal subject.
+func (s *Server) unresolvedConflicts(r *http.Request, orgID, subject string) ([]any, bool) {
+	if s.GraphURL == "" || subject == "" {
+		return nil, false
+	}
+	u := s.GraphURL + "/v1/claims/contradictions?subject=" + url.QueryEscape(subject)
+	req, err := http.NewRequest(http.MethodGet, u, nil)
+	if err != nil {
+		return nil, false
+	}
+	req.Header.Set(authz.HeaderServiceToken, s.ServiceToken)
+	req.Header.Set(authz.HeaderOrgID, orgID)
+	if sk := r.Header.Get(authz.HeaderStoreKey); sk != "" {
+		req.Header.Set(authz.HeaderStoreKey, sk)
+	}
+	resp, err := s.HTTP.Do(req)
+	if err != nil || resp == nil {
+		return nil, false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return nil, false
+	}
+	var parsed struct {
+		Conflicts []any `json:"conflicts"`
+	}
+	if json.NewDecoder(resp.Body).Decode(&parsed) != nil {
+		return nil, false
+	}
+	if len(parsed.Conflicts) == 0 {
+		return nil, false
+	}
+	return parsed.Conflicts, true
 }
 
 func authorizeConfirmStore(req workOrderReq, store ProposalStore, orgID string) (workOrderReq, int, string) {

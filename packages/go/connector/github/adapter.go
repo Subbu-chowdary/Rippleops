@@ -3,11 +3,15 @@ package github
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -128,8 +132,102 @@ func (a *Adapter) ListChanges(ctx context.Context, cursor connector.Cursor) (con
 	return connector.ChangePage{Changes: changes, NextCursor: next, HasMore: len(issues) == 50}, nil
 }
 
-func (a *Adapter) GetPermissions(_ context.Context, _ connector.SourceObject) (connector.PermissionSet, error) {
-	return connector.PermissionSet{Principals: []string{"*"}, SyncedAt: time.Now().UTC()}, nil
+func (a *Adapter) GetPermissions(ctx context.Context, _ connector.SourceObject) (connector.PermissionSet, error) {
+	u := fmt.Sprintf("https://api.github.com/repos/%s/%s/collaborators?per_page=100", a.Owner, a.Repo)
+	body, err := a.do(ctx, u)
+	if err != nil {
+		// Fall back to tenant-wide if collaborators API is forbidden.
+		return connector.PermissionSet{Principals: []string{"*"}, SyncedAt: time.Now().UTC()}, nil
+	}
+	var users []struct {
+		Login string `json:"login"`
+		ID    int64  `json:"id"`
+	}
+	if err := json.Unmarshal(body, &users); err != nil {
+		return connector.PermissionSet{}, err
+	}
+	principals := make([]string, 0, len(users))
+	for _, u := range users {
+		if u.Login != "" {
+			principals = append(principals, "github:"+u.Login)
+		}
+	}
+	if len(principals) == 0 {
+		principals = []string{"*"}
+	}
+	return connector.PermissionSet{Principals: principals, SyncedAt: time.Now().UTC()}, nil
+}
+
+// VerifyWebhook checks X-Hub-Signature-256 when GITHUB_WEBHOOK_SECRET is set.
+func (a *Adapter) VerifyWebhook(r *http.Request, body []byte) error {
+	secret := os.Getenv("GITHUB_WEBHOOK_SECRET")
+	if secret == "" {
+		return nil
+	}
+	sig := r.Header.Get("X-Hub-Signature-256")
+	if sig == "" {
+		return fmt.Errorf("github: missing signature")
+	}
+	mac := hmac.New(sha256.New, []byte(secret))
+	_, _ = mac.Write(body)
+	expect := "sha256=" + hex.EncodeToString(mac.Sum(nil))
+	if !hmac.Equal([]byte(expect), []byte(sig)) {
+		return fmt.Errorf("github: bad signature")
+	}
+	return nil
+}
+
+// HandleWebhook wakes ingest for issue/PR events without advancing the cursor.
+func (a *Adapter) HandleWebhook(_ context.Context, headers http.Header, body []byte) ([]connector.ChangeEvent, error) {
+	event := headers.Get("X-GitHub-Event")
+	if event == "ping" {
+		return nil, nil
+	}
+	var payload struct {
+		Action string `json:"action"`
+		Issue  *struct {
+			Number    int       `json:"number"`
+			UpdatedAt time.Time `json:"updated_at"`
+			PullReq   *any      `json:"pull_request"`
+		} `json:"issue"`
+		PullRequest *struct {
+			Number    int       `json:"number"`
+			UpdatedAt time.Time `json:"updated_at"`
+		} `json:"pull_request"`
+	}
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return nil, err
+	}
+	var out []connector.ChangeEvent
+	now := time.Now().UTC()
+	if payload.Issue != nil {
+		kind := "issue"
+		if payload.Issue.PullReq != nil {
+			kind = "pull_request"
+		}
+		out = append(out, connector.ChangeEvent{
+			ExternalID:    fmt.Sprintf("%s-%d", kind, payload.Issue.Number),
+			ChangeType:    connector.ChangeUpdated,
+			SourceVersion: payload.Issue.UpdatedAt.UTC().Format(time.RFC3339),
+			ChangedAt:     now,
+		})
+	}
+	if payload.PullRequest != nil {
+		out = append(out, connector.ChangeEvent{
+			ExternalID:    fmt.Sprintf("pull_request-%d", payload.PullRequest.Number),
+			ChangeType:    connector.ChangeUpdated,
+			SourceVersion: payload.PullRequest.UpdatedAt.UTC().Format(time.RFC3339),
+			ChangedAt:     now,
+		})
+	}
+	if event == "member" || event == "membership" || event == "team" {
+		out = append(out, connector.ChangeEvent{
+			ExternalID: "acl-repo",
+			ChangeType: connector.ChangeACL,
+			ChangedAt:  now,
+		})
+	}
+	return out, nil
 }
 
 func (a *Adapter) do(ctx context.Context, rawURL string) ([]byte, error) {

@@ -90,6 +90,7 @@ type IngestBatch struct {
 
 // PrincipalAllowed reports whether a chunk may be shown to the caller.
 // Empty principals or "*" means tenant-visible. Otherwise require intersection.
+// Call at every retrieval hop (search + graph expansion) — never only at the first hop.
 func PrincipalAllowed(chunkPrincipals, callerPrincipals []string) bool {
 	if len(chunkPrincipals) == 0 {
 		return true
@@ -115,6 +116,20 @@ func PrincipalAllowed(chunkPrincipals, callerPrincipals []string) bool {
 		}
 	}
 	return false
+}
+
+// FilterChunksACL reapplies principal checks (use after each expansion hop).
+func FilterChunksACL(chunks []ChunkEvidence, callerPrincipals []string) []ChunkEvidence {
+	if callerPrincipals == nil {
+		return chunks
+	}
+	out := make([]ChunkEvidence, 0, len(chunks))
+	for _, c := range chunks {
+		if PrincipalAllowed(c.Principals, callerPrincipals) {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // SchemaSummary describes what the store currently holds.

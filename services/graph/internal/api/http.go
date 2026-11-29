@@ -42,6 +42,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/lineage", s.lineage)
 	mux.HandleFunc("GET /v1/graph/lineage", s.lineage)
 	mux.HandleFunc("GET /v1/claims/contradictions", s.contradictions)
+	mux.HandleFunc("POST /v1/claims/conflicts/resolve", authz.RequireServiceToken(s.ServiceToken, s.resolveConflict))
+	mux.HandleFunc("POST /v1/claims/conflicts/{id}/resolve", authz.RequireServiceToken(s.ServiceToken, s.resolveConflict))
 	return mux
 }
 
@@ -52,10 +54,23 @@ func (s *Server) contradictions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	subject := strings.TrimSpace(r.URL.Query().Get("subject"))
+	includeResolved := r.URL.Query().Get("status") == "all"
 	type lister interface {
+		ListContradictionsFilter(ctx context.Context, subject string, includeResolved bool) ([]map[string]any, error)
+	}
+	type listerSimple interface {
 		ListContradictions(ctx context.Context, subject string) ([]map[string]any, error)
 	}
 	if ls, ok := store.(lister); ok {
+		groups, err := ls.ListContradictionsFilter(r.Context(), subject, includeResolved)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"org_id": orgID, "conflicts": groups, "status": "ok"})
+		return
+	}
+	if ls, ok := store.(listerSimple); ok {
 		groups, err := ls.ListContradictions(r.Context(), subject)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -65,6 +80,45 @@ func (s *Server) contradictions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"org_id": orgID, "conflicts": []any{}, "status": "unsupported_backend"})
+}
+
+func (s *Server) resolveConflict(w http.ResponseWriter, r *http.Request) {
+	store, orgID, err := s.storeFor(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	var body struct {
+		ConflictID string `json:"conflict_id"`
+		Resolution string `json:"resolution"`
+		Note       string `json:"note"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if id := r.PathValue("id"); id != "" && body.ConflictID == "" {
+		body.ConflictID = id
+	}
+	if body.ConflictID == "" || body.Resolution == "" {
+		http.Error(w, "conflict_id and resolution required", http.StatusBadRequest)
+		return
+	}
+	type resolver interface {
+		ResolveContradiction(ctx context.Context, conflictID, resolution, note string) (map[string]any, error)
+	}
+	rs, ok := store.(resolver)
+	if !ok {
+		http.Error(w, "resolve unsupported on this backend", http.StatusNotImplemented)
+		return
+	}
+	out, err := rs.ResolveContradiction(r.Context(), body.ConflictID, body.Resolution, body.Note)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	out["org_id"] = orgID
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) storeFor(r *http.Request) (graph.Store, string, error) {

@@ -67,6 +67,7 @@ func main() {
 
 	var oauthPendingMu sync.Mutex
 	oauthPendingByState := map[string]oauthPending{}
+	vault := &oauth.FileVault{Dir: env("RIPPLEOPS_SECRETS_DIR", oauth.DefaultVaultDir())}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -246,31 +247,60 @@ func main() {
 			http.Error(w, "invalid or expired oauth state", http.StatusBadRequest)
 			return
 		}
-		// Refs-only: persist placeholder secret_ref; vault worker exchanges code+verifier.
 		secretRef := fmt.Sprintf("oauth_%s_%s", provider, state[:min(12, len(state))])
-		meta, _ := json.Marshal(map[string]any{
-			"status": "pending_exchange", "code_received": true, "pkce": pending.Verifier != "",
-			"connector_id": pending.ConnectorID,
-		})
+		ref := oauth.CredentialRef{
+			OrgID: pending.OrgID, ConnectorID: pending.ConnectorID, Provider: provider,
+			SecretRef: secretRef, Scopes: oauth.DefaultScopes(provider),
+			Metadata: map[string]string{"code_verifier": pending.Verifier},
+		}
+		life := oauth.AuthCodeLifecycle{Provider: provider}
+		tokens, err := life.ExchangeCode(r.Context(), ref, code, pending.RedirectURI)
+		status := "active"
+		metaObj := map[string]any{
+			"connector_id": pending.ConnectorID, "pkce": pending.Verifier != "",
+		}
+		if err != nil {
+			// Keep verifier path for offline retry; mark pending until secrets land.
+			log.Warn("oauth exchange deferred", "provider", provider, "error", err)
+			status = "pending_exchange"
+			metaObj["status"] = status
+			metaObj["exchange_error"] = err.Error()
+		} else {
+			if err := vault.Put(r.Context(), ref, tokens); err != nil {
+				http.Error(w, "vault write failed: "+err.Error(), http.StatusInternalServerError)
+				return
+			}
+			metaObj["status"] = status
+			if !tokens.ExpiresAt.IsZero() {
+				metaObj["expires_at"] = tokens.ExpiresAt.UTC().Format(time.RFC3339)
+			}
+		}
+		meta, _ := json.Marshal(metaObj)
+		var exp *time.Time
+		if !tokens.ExpiresAt.IsZero() {
+			t := tokens.ExpiresAt.UTC()
+			exp = &t
+		}
 		if err := st.UpsertOAuthCredentialRef(r.Context(), store.OAuthCredentialRef{
 			ID: "ocr-" + state[:min(16, len(state))], OrgID: pending.OrgID,
-			Provider: provider, SecretRef: secretRef, Scopes: oauth.DefaultScopes(provider), Metadata: meta,
+			Provider: provider, SecretRef: secretRef, Scopes: oauth.DefaultScopes(provider),
+			ExpiresAt: exp, Metadata: meta,
 		}); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
 		ui := env("RIPPLEOPS_OAUTH_SUCCESS_URI", pending.RedirectURI)
 		if ui == "" {
-			writeJSON(w, map[string]any{"status": "ok", "secret_ref": secretRef, "provider": provider})
+			writeJSON(w, map[string]any{"status": status, "secret_ref": secretRef, "provider": provider})
 			return
 		}
 		u, err := url.Parse(ui)
 		if err != nil {
-			writeJSON(w, map[string]any{"status": "ok", "secret_ref": secretRef})
+			writeJSON(w, map[string]any{"status": status, "secret_ref": secretRef})
 			return
 		}
 		q := u.Query()
-		q.Set("oauth", "connected")
+		q.Set("oauth", status)
 		q.Set("provider", provider)
 		q.Set("secret_ref", secretRef)
 		u.RawQuery = q.Encode()
