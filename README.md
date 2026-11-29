@@ -1,166 +1,171 @@
 # RippleOps
 
-**Voice-Powered Enterprise Knowledge & Decision Agent**
+**A voice-first enterprise knowledge and decision agent whose memory is a Relate graph: ask in your own language, get an answer traced through connected evidence, and act on it only after you confirm.**
 
-Real-time, voice-to-voice agent for field / plant / site teams in India: ask in the language you speak (including Hinglish / Telugu-English), get an answer grounded in company records (even when those records are in English), and trigger a real follow-up action — hands-free.
+Built for plant, field and site teams in India who cannot stop to type. The agent answers in Telugu, Hindi or English from English SOPs, tickets and inventory, shows the graph path that supports each answer, and creates a work order only after an explicit confirmation.
 
-Built as a **microservices monorepo** with Gemini Live as the voice layer and a knowledge graph as the memory / reasoning layer.
+![RippleOps graph model](docs/diagrams/graph-model.svg)
 
-## Product fit (challenge brief)
+## Use case
 
-| Requirement | How RippleOps addresses it |
-|---|---|
-| Native real-time voice | Gemini Live API (audio↔audio); local `text_turn` mode for offline/dev |
-| Interruptions / barge-in | Live session VAD + tool re-entry |
-| Vernacular / code-switch | EN / HI / TE (+ Tanglish stretch); mixed queries in demo |
-| Cross-language retrieval | Multilingual embeddings + graph expansion over English corpus |
-| Multi-source knowledge | SOPs, tickets, inventory, people/ownership in one graph |
-| Grounded action | `propose` → spoken read-back → `confirm` → mock CMMS + graph write |
-| Trust & safety | Citations, propose→confirm, API key + service token fence, idempotency keys |
-| Visible latency | Per-turn `latency_ms` in API + UI meter |
-| Bonus knowledge capture | Spoken fix → new `Fix` node in the graph |
+A technician on Line 3 says, in Telugu-English: *"Line 3 compressor lo pressure drop vastundi, last time em chesaru?"*
 
-### Target user & setting
-Maintenance technicians and shift supervisors on a **noisy plant floor** (headset / rugged tablet), hands busy, PPE on.
+The relationships that matter are not in any single document. The answer is a walk through connected records:
 
-### Operational friction
-English-only SOPs/tickets across systems; no time to type; after finding the answer they still walk to a terminal to check stock or raise a work order.
+`Machine LINE3-COMP` ← reported on ← `Ticket MT-1042` → resolved by → `Fix (replace discharge valve seal)` → uses → `Part SEAL-DV-22` → stocked in → `Bin B-14`, and the machine is owned by `Suresh`.
 
-### Action path
-Spoken intent → Gemini Live → gateway tools → hybrid graph retrieval → spoken grounded answer → `propose_action` → read-back → confirm → work order / inventory adapter → `ActionEvent` in graph.
+A vector search alone finds similar text. The graph answers the follow-ups that make it useful on the floor: who owns this machine, which part did the last fix use, is it in stock and where, and which SOP step does the fix follow. Every claim links back to the source `Chunk` and `Document` it came from.
 
-### Commercial viability (indicative)
-Target **&lt; 1 s** to first audio, **₹1–3 / resolved query** vs ~₹60 labor saved on a 10→1 minute lookup (before downtime). Per-seat or per-plant pricing.
+**Operational friction:** SOPs and tickets are in English, spread over systems, and the person who needs them has gloves on. After finding the answer they still walk to a terminal to check stock or raise a work order.
 
-## Auth & product shell
+## How it uses Relate
 
-1. Start Postgres: `docker compose up -d postgres`
-2. `./dev.sh` then open http://127.0.0.1:5173/register
-3. Always-allowed referral: `LETMEIN` via `RIPPLEOPS_REFERRAL_CODE` (from `.env`); bootstrap invite `RIPPLE-DEMO` also works
-4. After **admin** registration the API returns `invite_code_to_share` — give that code to teammates
-5. Signed-in home is the voice-first assistant; Admin is at `/admin`
+- **Mode:** directory store, one directory per organisation, opened in-process through the official Go client (`github.com/relatedb/relate/clients/go`, FFI `v1.4.0`).
+- **Why this mode:**
+  - *Directory, not in-memory:* the graph must survive restarts and be inspectable by judges. The committed demo store is a plain directory of Parquet parts plus a WAL.
+  - *Directory, not a single file:* tenants are isolated by directory (`data/rippleops-store/<org_id>`), so one organisation's graph can be backed up, cloned or deleted without touching another's.
+  - *Embedded, not a server:* retrieval on the voice path runs in process with no network hop, and there is no database to deploy.
+- **One writer:** a single Go service (`services/graph`) owns every store. Python workers and the browser never open the directory; they call the service's HTTP API. This matches Relate's one-writer-per-store rule.
+- **What the graph models:**
 
-Ingest pipeline: **data → LLM → ontology → semantics → graph** (Temporal worker when `TEMPORAL_HOST` is set).
+  | Group | Labels | Purpose |
+  |---|---|---|
+  | Structure | `Plant`, `Line`, `Machine`, `Component`, `Person` | Who and what exists, and who owns it |
+  | Events and knowledge | `Ticket`, `Fault`, `Fix`, `Step`, `Part`, `Bin` | What happened, how it was fixed, what it used, where it is stocked |
+  | Evidence | `Chunk`, `Document` | Citable text. `Chunk` carries a 768-dimension embedding |
+  | Written at runtime | `WorkOrder`, `ActionEvent`, `Claim` | Confirmed actions and source claims. `Claim` nodes are linked by `CONTRADICTS` when sources disagree |
 
-## Quick start
+  Relationship types in the committed store: `MENTIONS`, `FROM`, `PART_OF`, `ON_LINE`, `OWNED_BY`, `USES_PART`, `FOLLOWS`, `STOCKED_IN`, `REPORTED_ON`, `OF_TYPE`, `RESOLVED_BY`, `HANDLED_BY`.
+- **Relate features in use:** a cosine vector index and a full-text index on `Chunk`, uniqueness constraints on `Machine.code`, `Part.code`, `Ticket.id`, `WorkOrder.id` and `Chunk.id`, Cypher traversals for evidence expansion, and an idempotent single-statement write that creates the `WorkOrder` and its `ActionEvent` together after confirmation. The schema is in [`data/rippleops-store/demo/.relate/schema/schema.cypher`](data/rippleops-store/demo/.relate/schema/schema.cypher).
 
-```bash
-cp .env.example .env          # edit GEMINI_API_KEY for live voice
-./scripts/build.sh --all
-./dev.sh                      # local microservices + web
-./scripts/status.sh
-open http://127.0.0.1:5173
-```
+## Setup and run
 
-Production-style:
+**Prerequisites:** Docker for the full product. For `make inspect` only: Go 1.22, `curl` and a C compiler (the Relate Go client uses cgo).
+
+### See the graph (no stack needed)
 
 ```bash
-./prod.sh up
-./prod.sh status
-./prod.sh down
+git clone <this repo> && cd Rippleops
+make inspect                                    # node and relationship counts by type
+make inspect Q='"MATCH (m:Machine)<-[:REPORTED_ON]-(t:Ticket)-[:RESOLVED_BY]->(f:Fix)-[:USES_PART]->(p:Part)-[:STOCKED_IN]->(b:Bin) RETURN m.code, t.id, f.description, p.code, b.code"'
 ```
 
-## Env
+`make inspect` downloads the Relate native library for your platform on first run, then runs Cypher against a throwaway copy of the committed store, so it never modifies it. More queries are in [`scripts/demo-queries.cypher`](scripts/demo-queries.cypher).
 
-| File | Purpose |
+### Run the full product
+
+```bash
+make demo        # builds the Relate-backed stack in Docker, then prints the URL and login
+make demo-down
+```
+
+Open http://127.0.0.1:5173 and sign in with `demo@rippleops.dev` / `rippleops-demo`. The graph service runs with `RIPPLEOPS_RELATE_REQUIRED=1`, so it fails to start rather than silently falling back to the in-memory backend.
+
+`make demo` needs no Gemini key. Without one, voice uses your browser's speech recognition and synthesis (Chrome or Edge) and typed input always works.
+
+### Develop locally
+
+```bash
+cp .env.example .env              # add GEMINI_API_KEY for Gemini features
+docker compose up -d postgres     # auth needs Postgres
+./scripts/build.sh --all          # uses Relate automatically when the native library is present
+./dev.sh && ./scripts/status.sh
+make test                         # Go + Python + Rust unit tests
+make e2e                          # smoke test against the running gateway
+```
+
+## Where the data lives
+
+| Path | What |
 |---|---|
-| [`.env.example`](./.env.example) | Committed template (no secrets) |
-| `.env` | Local secrets — **gitignored** |
+| [`data/rippleops-store/demo/`](data/rippleops-store/demo) | **The committed Relate store** for the demo organisation (`manifest.json`, `nodes/`, `relationships/` Parquet parts, `wal/`, `.relate/schema/`). The `.cypherlite.*` lock files must stay: Relate will not open the store without them |
+| `data/rippleops-store/<org_id>/` | Created at runtime for each other organisation (git-ignored) |
+| [`data/corpus/`](data/corpus) | Source documents the demo graph was built from (SOP, ticket, inventory CSV) |
+| `data/proposals/` | Pending and confirmed work-order proposals (git-ignored) |
 
-Set `RIPPLEOPS_VOICE_MODE=live_audio` and `GEMINI_API_KEY` for Gemini Live. Default `text_turn` works without a key.
+Running the stack writes to the demo store (new work orders, WAL). Reset it with `git checkout data/rippleops-store/demo` or rebuild it from the built-in plant graph with `make seed`.
 
-**API security (W1):** Gateway requires `X-API-Key` (`RIPPLEOPS_API_KEY` / `VITE_API_KEY`, default `rippleops-dev-key`). Graph mutations require `X-RippleOps-Service-Token` (`RIPPLEOPS_SERVICE_TOKEN`). Work orders need a prior `proposal_id` + `confirm=true`. CORS is allowlisted (not `*`). Compose publishes only gateway `:8080` and web `:5173`.
+## Challenge fit: Build with Gemini, voice and conversational AI
 
-**Free mic (no Gemini key):** open the web UI in Chrome/Edge, allow the microphone, pick `te-IN` / `hi-IN`, then use **Hold-free mic turn**. Browser Web Speech does STT/TTS; turns still hit `/api/turn` (propose → confirm unchanged). See [UC-12](./usecases/UC-12-free-browser-voice.md).
+Honest status of each requirement:
 
-## Monorepo
+| Requirement | Status |
+|---|---|
+| Grounded answers with sources | **Working.** Citations, source excerpts and the graph path are returned per turn |
+| Action with confirmation | **Working.** `propose` → read-back → `confirm` → work order written to the graph; idempotency keys; mutations need a signed-in user |
+| Cross-language retrieval | **Working for Latin-script Telugu and Hindi** (for example "seal stock unda?") over English documents. A 20-query intent evaluation runs in CI. Native-script Telugu and Hindi evaluation is not done yet |
+| Visible latency | **Working.** Each turn reports intent, retrieve and speak milliseconds. The numbers in [`docs/LATENCY_BASELINE.md`](docs/LATENCY_BASELINE.md) are targets, not published measurements |
+| Interruption | **Partial.** The UI can interrupt a spoken reply and re-ask. There is no audio barge-in yet |
+| Native real-time voice (Gemini Live audio-to-audio) | **Not wired end to end.** The Gemini Live session client exists in `services/voice/internal/live`, but the browser does not stream audio to it yet. Today's voice path is browser speech recognition and synthesis plus Gemini Flash for text. Real Live audio is the next sprint |
+| Conflicting sources | **Backend working.** Contradictions are stored as `CONTRADICTS` edges and block confirmation until resolved. The UI for this is being rebuilt |
+
+**Target user and setting:** maintenance technicians and shift supervisors on a noisy plant floor, using a headset or rugged tablet with PPE on.
+
+**Indicative economics (assumptions, not measurements):** about ₹1 to ₹3 of model and infrastructure cost per resolved query against roughly ₹60 of labour for a ten-minute manual lookup. Pricing would be per seat or per plant.
+
+## Demo script
+
+1. Ask in Telugu-English: *"Line 3 compressor lo pressure drop vastundi, last time em chesaru?"* The answer cites the ticket and SOP and shows the graph path.
+2. Interrupt: *"Wait, seal stock unda?"* The answer comes from `Part` → `Bin`.
+3. *"Work order create cheyyi, Ravi ki assign cheyyi."* The agent reads back the order and waits.
+4. Confirm. The work order and an `ActionEvent` are written to the graph. Verify with `make inspect Q='"MATCH (w:WorkOrder) RETURN w.id"'` after stopping the stack.
+
+More scenarios (conflicting evidence, zero stock, abort and idempotency, prompt injection) are in [`usecases/`](usecases).
+
+## Architecture
 
 ```text
-apps/web                 Operator console (:5173)
-services/gateway         API gateway (:8080)
-services/graph           Knowledge graph (:8081)
-services/actions         Propose / confirm WO (:8082)
-services/voice           Voice agent turns (:8083)
-services/ingest          Corpus + connector ingest (:8084)
-services/mcp             MCP server — connect apps & ingest data (:8086 / stdio)
-packages/rust/rippleops-fast  Rust fast-path — hash embed + hybrid rank (:8087)
-packages/go              Shared logging / OTel
-data/corpus              Enterprise sample sources (+ connectors/)
-data/connectors          MCP / app connector registry
-dev.sh / prod.sh         Root start scripts
-scripts/                 build, stop, restart, status, workers
+apps/web                      Operator console (React, :5173)
+services/gateway              API gateway, auth, CORS (:8080)
+services/graph                Owns the Relate stores; search, lineage, claims (:8081)
+services/actions              Propose / confirm work orders (:8082)
+services/voice                Voice turns, Gemini Live client (:8083)
+services/ingest               Corpus and connector ingest, Python (:8084)
+services/auth                 Users, orgs, JWT, control plane (Postgres) (:8085)
+services/mcp                  MCP server to connect apps and push documents (:8086)
+packages/rust/rippleops-fast  Optional hash-embed and rank fast path (:8087)
+packages/go                   Shared auth, logging, tracing, connectors
+data/                         Corpus, committed Relate demo store
+contracts/ docs/ usecases/    Contracts, architecture notes, scenarios
 ```
 
-## MCP — connect apps & ingest data
+Writes need confirmation. The gateway requires `X-API-Key`; graph mutations require a signed-in user or the internal service token; work orders need a prior `proposal_id` with `confirm=true`. See [`docs/PRODUCTION_ARCHITECTURE.md`](docs/PRODUCTION_ARCHITECTURE.md), [`docs/TENANCY.md`](docs/TENANCY.md) and [`docs/CAPACITY.md`](docs/CAPACITY.md).
 
-Use the RippleOps MCP server so Cursor / Claude / automation can register apps (Jira, Slack, CMMS, …) and push documents into the graph:
+## Known limitations
+
+- Relate is single-node and single-writer per store, and holds the working set in memory. Capacity limits and the migration path are in [`docs/CAPACITY.md`](docs/CAPACITY.md).
+- The Docker image for the graph service was verified on Linux arm64. Linux amd64 downloads the matching Relate library but has not been run.
+- Graph path labels in answers are inferred from record ids, so some node kinds in the path display are approximate. The stored labels are correct.
+- Voice quality in noisy environments and in native-script Indic languages has not been evaluated.
+
+## Reference
+
+<details>
+<summary>Environment, MCP, Rust fast path, voice LLM APIs, scripts</summary>
+
+**Environment:** [`.env.example`](.env.example) is the committed template. `.env` is git-ignored. `.env.dev` and `.env.production` are committed profiles with development defaults; rotate every secret before a real deployment. Set `RIPPLEOPS_VOICE_MODE=live_audio` and `GEMINI_API_KEY` for the Gemini Live client; the default `text_turn` mode works without a key.
+
+**Registering:** the referral code `LETMEIN` (`RIPPLEOPS_REFERRAL_CODE`) and the bootstrap invite `RIPPLE-DEMO` are development defaults. The first account of an organisation is its admin and receives an invite code to share.
+
+**MCP:** connect Cursor, Claude or automation to register apps and push documents into the graph. See [`services/mcp/README.md`](services/mcp/README.md).
 
 ```bash
-# stdio (Cursor) — see services/mcp/README.md and .cursor/mcp.rippleops.json.example
-cd services/mcp && pip install -r requirements.txt && python -m rippleops_mcp
-
-# remote SSE via compose profile
-docker compose --profile mcp up -d mcp
+cd services/mcp && pip install -r requirements.txt && python -m rippleops_mcp   # stdio
+docker compose --profile mcp up -d mcp                                           # SSE
 ```
 
-HTTP without an MCP client: `POST /v1/connectors` + `POST /v1/connectors/documents` on ingest (also via gateway `/api/connectors`).
+**Rust fast path (optional):** `make fast`, then `export RIPPLEOPS_FAST_URL=http://127.0.0.1:8087`. Ingest and the graph service use it when reachable and fall back otherwise.
 
-## Rust fast-path
-
-Optional native service for faster mock embeddings, hybrid ranking, and voice intent:
-
-```bash
-make fast                      # cargo run --release → :8087
-export RIPPLEOPS_FAST_URL=http://127.0.0.1:8087
-# or: docker compose --profile fast up -d fast
-```
-
-Ingest `MockEmbedder` uses it automatically when reachable; otherwise falls back to Python.
-
-## Voice LLM micro-APIs (faster Flash calls)
-
-Low-latency Gemini Flash helpers used by the voice agent (gateway aliases under `/api/llm/*`):
-
-| API | Purpose |
-|---|---|
-| `POST /v1/llm/intent` | Classify intent — rules → Rust fast → Flash only if ambiguous |
-| `POST /v1/llm/speak` | Polish spoken answer from evidence (≤96 tokens, cached) |
-| `POST /v1/llm/slots` | Extract machine/part/assignee slots |
-
-```bash
-export GEMINI_API_KEY=...
-export RIPPLEOPS_VOICE_LLM=on
-export RIPPLEOPS_FAST_URL=http://127.0.0.1:8087   # optional pre-filter
-curl -s localhost:8083/v1/llm/intent -H 'content-type: application/json' \
-  -d '{"text":"seal stock unda?","language":"te-IN"}'
-```
-
-## Demo use cases
-
-See [`usecases/`](./usecases/) for core demos (UC-01–05) and advanced scenarios (conflicting evidence, zero-stock escalate, abort/idempotency, ingest→voice, multi-hop audit, injection resistance).
-
-## Demo script (plant floor) — e2e product
-
-1. Ask (Telugu-English): *“Line 3 compressor lo pressure drop vastundi, last time em chesaru?”*
-2. Agent answers with ticket/SOP citations + graph path; latency + ROI strip shown.
-3. Interrupt: *“Wait — seal stock unda?”* (or tap Interrupt) → inventory from graph.
-4. *“Work order create cheyyi, Ravi ki assign cheyyi”* → awaiting confirm → *“Haan”* / Confirm → WO written.
-5. Optional: Gemini Live when `GEMINI_API_KEY` is set; otherwise browser mic (Web Speech) is the product path.
-
-```bash
-./dev.sh
-# another terminal:
-./scripts/e2e-smoke.sh
-make test   # includes product_flow + tenant isolation
-```
-
-## Scripts
+**Voice LLM helpers:** `POST /v1/llm/intent`, `/v1/llm/speak` and `/v1/llm/slots` (also under `/api/llm/*` on the gateway) use Gemini Flash only when rules are ambiguous. Set `GEMINI_API_KEY` and `RIPPLEOPS_VOICE_LLM=on`.
 
 | Command | Purpose |
 |---|---|
-| `./dev.sh` | Local multi-process stack |
-| `./scripts/e2e-smoke.sh` | Product turn smoke (search→stock→WO→interrupt) |
-| `./dev.sh` | Local microservices using **`.env.dev`** (few workers) |
-| `./prod.sh up\|down\|restart\|logs\|status\|scale\|worker` | Compose using **`.env.production`** + `docker-compose.prod.yml` (more workers/resources) |
-| `./scripts/build.sh --all` | Compile Go + ingest venv + web |
-| `./scripts/stop.sh` / `restart.sh` / `status.sh` | Ops helpers |
+| `make demo` / `make demo-down` | Relate-backed Docker stack and demo login |
+| `make inspect` | Cypher over the committed store |
+| `make seed` | Rebuild the demo store |
+| `make fetch-ffi` | Download the Relate native library |
+| `make test` / `make test-relate` | Unit tests, with and without the Relate backend |
+| `make e2e` | Search → stock → propose → confirm smoke test |
+| `./dev.sh`, `./prod.sh up\|down\|status` | Local multi-process stack, production-style compose |
+
+</details>

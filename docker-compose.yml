@@ -48,7 +48,8 @@ services:
       dockerfile: services/graph/Dockerfile
     environment:
       RIPPLEOPS_LOG_FORMAT: json
-      RIPPLEOPS_GRAPH_BACKEND: memory
+      RIPPLEOPS_GRAPH_BACKEND: ${RIPPLEOPS_GRAPH_BACKEND:-relate}
+      RIPPLEOPS_RELATE_REQUIRED: "1"
       RIPPLEOPS_STORE_PATH: /data/rippleops-store
       RIPPLEOPS_SERVICE_TOKEN: ${RIPPLEOPS_SERVICE_TOKEN:-rippleops-svc-dev}
       RIPPLEOPS_FAST_URL: ${RIPPLEOPS_FAST_URL:-http://fast:8087}
@@ -118,6 +119,7 @@ services:
       DATABASE_URL: postgres://rippleops:rippleops@postgres:5432/rippleops?sslmode=disable
       RIPPLEOPS_JWT_SECRET: ${RIPPLEOPS_JWT_SECRET:-rippleops-jwt-dev-change-me}
       RIPPLEOPS_BOOTSTRAP_INVITE: ${RIPPLEOPS_BOOTSTRAP_INVITE:-RIPPLE-DEMO}
+      RIPPLEOPS_BOOTSTRAP_ORG_ID: ${RIPPLEOPS_BOOTSTRAP_ORG_ID:-demo}
       RIPPLEOPS_REFERRAL_CODE: ${RIPPLEOPS_REFERRAL_CODE:-LETMEIN}
       RIPPLEOPS_SERVICE_TOKEN: ${RIPPLEOPS_SERVICE_TOKEN:-rippleops-svc-dev}
       AUTH_MIGRATIONS_PATH: /app/migrations/001_init.sql

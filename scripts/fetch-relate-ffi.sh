@@ -25,4 +25,4 @@ rm -rf "$TMP"
 if [[ -f "$OUT/librelate_ffi.dylib" ]] && command -v install_name_tool >/dev/null; then
   install_name_tool -id "$OUT/librelate_ffi.dylib" "$OUT/librelate_ffi.dylib" 2>/dev/null || true
 fi
-echo "{\"event\":\"fetch_relate_ffi_done\",\"files\":$(ls "$OUT" | python3 -c 'import sys,json; print(json.dumps(sys.stdin.read().split()))')}"
+echo "{\"event\":\"fetch_relate_ffi_done\",\"files\":\"$(ls "$OUT" | tr '\n' ' ')\"}"
