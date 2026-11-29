@@ -237,8 +237,8 @@ export function VoiceConsole() {
     <div className="mx-auto flex max-w-3xl flex-col gap-5 pb-4">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-[28px] font-semibold tracking-tight text-fg">Ask</h1>
-          <p className="mt-1 text-[13px] text-muted">
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-fg">Ask</h1>
+          <p className="mt-1 text-sm text-muted">
             {schema ? `Graph: ${schema.backend} · ${schema.chunk_count} indexed chunks` : "Connecting to the graph…"} · Voice:{" "}
             {liveMode ? (
               `Gemini Live${live.status?.model ? ` (${live.status.model})` : ""}`
@@ -252,7 +252,7 @@ export function VoiceConsole() {
           </p>
         </div>
         {live.available && (
-          <div role="radiogroup" aria-label="Voice engine" className="grid grid-cols-2 gap-1 rounded-xl bg-fg/[0.06] p-1 text-[12px]">
+          <div role="radiogroup" aria-label="Voice engine" className="grid grid-cols-2 gap-1 rounded-xl bg-fg/[0.06] p-1 text-xs">
             {(["live", "browser"] as const).map((e) => (
               <button
                 key={e}
@@ -261,7 +261,7 @@ export function VoiceConsole() {
                 aria-checked={engine === e}
                 disabled={live.active}
                 onClick={() => setEngine(e)}
-                className={`touch rounded-lg px-3 font-semibold disabled:opacity-60 ${engine === e ? "bg-blue text-on-accent" : "text-muted hover:bg-fg/[0.06]"}`}
+                className={`touch rounded-md px-3 font-semibold disabled:opacity-60 ${engine === e ? "bg-blue text-on-accent" : "text-muted hover:bg-fg/[0.06]"}`}
               >
                 {e === "live" ? "Gemini Live" : "Browser"}
               </button>
@@ -272,7 +272,7 @@ export function VoiceConsole() {
           <button
             type="button"
             onClick={newConversation}
-            className="pressable touch rounded-xl border border-line px-3 py-1.5 text-[13px] font-semibold text-muted hover:bg-fg/[0.06]"
+            className="pressable touch rounded-xl border border-line px-3 py-1.5 text-sm font-semibold text-muted hover:bg-fg/[0.06]"
           >
             New conversation
           </button>
@@ -282,14 +282,14 @@ export function VoiceConsole() {
       {schemaError && <ErrorNotice error={schemaError} />}
 
       {empty && noKnowledge && (
-        <div className="rounded-2xl border border-line bg-surface p-8 text-center">
-          <p className="text-[16px] font-semibold text-fg">No knowledge indexed yet</p>
-          <p className="mx-auto mt-2 max-w-sm text-[13px] text-muted">
+        <div className="rounded-xl border border-line bg-surface p-8 text-center">
+          <p className="text-base font-semibold text-fg">No knowledge indexed yet</p>
+          <p className="mx-auto mt-2 max-w-sm text-sm text-muted">
             Answers need connected sources. Connect your first data source to start asking questions.
           </p>
           <Link
             to="/app/knowledge/connectors"
-            className="pressable touch mt-4 inline-flex items-center rounded-xl bg-blue px-5 py-2 text-[14px] font-semibold text-on-accent"
+            className="pressable touch mt-4 inline-flex items-center rounded-xl bg-blue px-5 py-2 text-sm font-semibold text-on-accent"
           >
             Connect a source
           </Link>
@@ -298,7 +298,7 @@ export function VoiceConsole() {
 
       {empty && !noKnowledge && (
         <section aria-label="Sample questions" className="space-y-3">
-          <p className="text-[14px] text-muted">
+          <p className="text-sm text-muted">
             Ask in the language you speak. Answers cite the source they came from, and nothing is written until you confirm.
           </p>
           <ul className="grid gap-2 sm:grid-cols-2">
@@ -311,10 +311,10 @@ export function VoiceConsole() {
                     setLang(p.lang);
                     void send(p.text, { lang: p.lang });
                   }}
-                  className="pressable touch h-full w-full rounded-2xl border border-line bg-surface p-3 text-left hover:border-blue/60 disabled:opacity-50"
+                  className="pressable touch h-full w-full rounded-xl border border-line bg-surface p-3 text-left hover:border-blue/60 disabled:opacity-50"
                 >
-                  <span className="block text-[14px] text-fg">{p.text}</span>
-                  <span className="mt-1 block text-[12px] text-subtle">
+                  <span className="block text-sm text-fg">{p.text}</span>
+                  <span className="mt-1 block text-xs text-subtle">
                     {p.hint} · {localeLabel(p.lang)}
                   </span>
                 </button>
@@ -327,7 +327,7 @@ export function VoiceConsole() {
       <div role="log" aria-live="polite" aria-label="Conversation" className="space-y-5">
         {items.map((item, idx) => (
           <section key={item.id} className="space-y-3">
-            <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-blue px-4 py-2 text-[14px] text-on-accent">{item.query}</p>
+            <p className="ml-auto w-fit max-w-[85%] rounded-xl rounded-br-md bg-blue px-4 py-2 text-sm text-on-accent">{item.query}</p>
             {item.error ? (
               <ErrorNotice
                 error={item.error}
@@ -336,7 +336,7 @@ export function VoiceConsole() {
             ) : item.turn ? (
               <AnswerCard turn={item.turn} lang={item.lang} />
             ) : (
-              <div aria-busy="true" className="animate-pulse space-y-2 rounded-2xl border border-line bg-surface p-5">
+              <div aria-busy="true" className="animate-pulse space-y-2 rounded-xl border border-line bg-surface p-5">
                 <div className="h-3 w-2/3 rounded bg-fg/10" />
                 <div className="h-3 w-1/2 rounded bg-fg/10" />
                 <p className="sr-only">Thinking</p>
@@ -347,10 +347,10 @@ export function VoiceConsole() {
         {liveMode && live.active && (live.partial.query || live.partial.answer) && (
           <section aria-label="Live conversation in progress" className="space-y-2">
             {live.partial.query && (
-              <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-blue/70 px-4 py-2 text-[14px] text-on-accent">{live.partial.query}</p>
+              <p className="ml-auto w-fit max-w-[85%] rounded-xl rounded-br-md bg-blue/70 px-4 py-2 text-sm text-on-accent">{live.partial.query}</p>
             )}
             {live.partial.answer && (
-              <p className="rounded-2xl border border-line bg-surface p-4 text-[15px] leading-relaxed text-fg">{live.partial.answer}</p>
+              <p className="rounded-xl border border-line bg-surface p-4 text-base leading-relaxed text-fg">{live.partial.answer}</p>
             )}
           </section>
         )}
@@ -378,7 +378,7 @@ export function VoiceConsole() {
 
       <form
         onSubmit={onSubmit}
-        className="sticky bottom-[4.75rem] z-10 rounded-2xl border border-line bg-surface p-2 shadow-xl md:bottom-4"
+        className="sticky bottom-[4.75rem] z-10 rounded-xl border border-line bg-surface p-2 shadow-xl md:bottom-4"
       >
         <label htmlFor="ask-input" className="sr-only">
           Ask a question
@@ -390,7 +390,7 @@ export function VoiceConsole() {
           onKeyDown={onKeyDown}
           rows={2}
           placeholder="Ask about a machine, a part or a procedure…"
-          className="w-full resize-none rounded-xl bg-transparent p-2 text-[15px] text-fg outline-none placeholder:text-subtle"
+          className="w-full resize-none rounded-xl bg-transparent p-2 text-base text-fg outline-none placeholder:text-subtle"
         />
         <div className="flex flex-wrap items-center gap-2 px-1 pb-1">
           <label className="sr-only" htmlFor="ask-lang">
@@ -400,7 +400,7 @@ export function VoiceConsole() {
             id="ask-lang"
             value={lang}
             onChange={(e) => setLang(e.target.value as FreeVoiceLang)}
-            className="touch rounded-lg border border-line bg-surface px-2 text-[13px] text-fg"
+            className="touch rounded-md border border-line bg-surface px-2 text-sm text-fg"
           >
             {LOCALES.map((l) => (
               <option key={l.code} value={l.code}>
@@ -409,20 +409,20 @@ export function VoiceConsole() {
             ))}
           </select>
           {!liveMode && (
-            <label className="flex cursor-pointer items-center gap-1.5 text-[13px] text-muted">
+            <label className="flex cursor-pointer items-center gap-1.5 text-sm text-muted">
               <input type="checkbox" checked={ttsOn} onChange={(e) => setTtsOn(e.target.checked)} />
               Speak replies
             </label>
           )}
           <span className="flex-1" />
-          <span className="sr-only sm:not-sr-only sm:text-right sm:text-[12px] sm:text-subtle" role="status">
+          <span className="sr-only sm:not-sr-only sm:text-right sm:text-xs sm:text-subtle" role="status">
             {voiceState}
           </span>
           {!liveMode && (speaking || busy) && (
             <button
               type="button"
               onClick={stop}
-              className="pressable touch rounded-lg border border-line px-3 text-[13px] font-semibold text-muted hover:bg-fg/[0.06]"
+              className="pressable touch rounded-md border border-line px-3 text-sm font-semibold text-muted hover:bg-fg/[0.06]"
             >
               Stop
             </button>
@@ -438,18 +438,18 @@ export function VoiceConsole() {
               listening || live.ui === "connecting" ? "animate-pulse ring-4 ring-blue/30" : ""
             } ${liveMode && live.ui === "speaking" ? "ring-4 ring-ok/40" : ""}`}
           >
-            {liveMode && live.active ? <span aria-hidden className="h-4 w-4 rounded-sm bg-current" /> : <MicIcon />}
+            {liveMode && live.active ? <span aria-hidden className="h-4 w-4 rounded-md bg-current" /> : <MicIcon />}
           </button>
           <button
             type="submit"
             disabled={busy || !query.trim()}
-            className="pressable touch rounded-xl bg-blue px-4 text-[14px] font-semibold text-on-accent disabled:opacity-40"
+            className="pressable touch rounded-xl bg-blue px-4 text-sm font-semibold text-on-accent disabled:opacity-40"
           >
             Send
           </button>
         </div>
         {micError && (
-          <p role="alert" className="px-2 pb-1 text-[12px] text-warn">
+          <p role="alert" className="px-2 pb-1 text-xs text-warn">
             {micError}
           </p>
         )}

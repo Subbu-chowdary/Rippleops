@@ -43,18 +43,18 @@ export function Landing() {
           <button
             type="button"
             onClick={onLogoClick}
-            className="font-display text-[17px] font-semibold tracking-tight text-white"
+            className="font-display text-lg font-semibold tracking-tight text-white"
             aria-label="RippleOps"
           >
             RippleOps
           </button>
           <div className="flex items-center gap-2">
-            <Link to="/login" className="pressable curve-sm material px-4 py-2 text-[13px] font-semibold text-white">
+            <Link to="/login" className="pressable rounded-md border border-line bg-surface px-4 py-2 text-sm font-semibold text-white">
               Sign in
             </Link>
             <Link
               to="/register"
-              className="pressable curve-sm bg-blue px-4 py-2 text-[13px] font-semibold text-white"
+              className="pressable rounded-md bg-blue px-4 py-2 text-sm font-semibold text-white"
             >
               Register
             </Link>
@@ -87,7 +87,7 @@ export function Landing() {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.55, duration: 0.6, ease: [0.32, 0.72, 0, 1] }}
-            className="mt-5 max-w-md text-[15px] leading-relaxed text-white/65 md:text-[17px]"
+            className="mt-5 max-w-md text-base leading-relaxed text-white/65 md:text-lg"
           >
             Ask in your language. Ground answers in English SOPs. Confirm before every write.
           </motion.p>
@@ -100,11 +100,11 @@ export function Landing() {
           >
             <Link
               to="/register"
-              className="pressable curve-md bg-blue px-6 py-3.5 text-[15px] font-semibold text-white shadow-[0_12px_40px_rgba(23,54,239,0.45)]"
+              className="pressable rounded-xl bg-blue px-6 py-3.5 text-base font-semibold text-white shadow-[0_12px_40px_rgba(23,54,239,0.45)]"
             >
               Get started
             </Link>
-            <Link to="/login" className="pressable curve-md material px-6 py-3.5 text-[15px] font-semibold text-white/90">
+            <Link to="/login" className="pressable rounded-xl border border-line bg-surface px-6 py-3.5 text-base font-semibold text-white/90">
               I have an account
             </Link>
           </motion.div>
@@ -114,11 +114,11 @@ export function Landing() {
       <section className="border-t border-white/[0.06] bg-[#0a0f16] px-5 py-24 md:px-8 md:py-32">
         <div className="mx-auto max-w-6xl">
           <FadeContent>
-            <p className="caption uppercase tracking-[0.22em] text-blue-soft/90">How operators move</p>
+            <p className="text-xs text-subtle uppercase tracking-[0.22em] text-blue-soft/90">How operators move</p>
             <h2 className="font-display title-large mt-4 max-w-2xl text-3xl text-white md:text-5xl">
               Overview → Ask → Confirm.
             </h2>
-            <p className="mt-5 max-w-lg text-[15px] leading-relaxed text-white/60 md:text-[17px]">
+            <p className="mt-5 max-w-lg text-base leading-relaxed text-white/60 md:text-lg">
               Ground knowledge once. Ask on the floor. Write only after a spoken yes.
             </p>
           </FadeContent>
@@ -129,16 +129,16 @@ export function Landing() {
               { title: "2 · Ask", body: "Voice or text with citations and barge-in" },
               { title: "3 · Confirm", body: "Stock check and safe work orders" },
             ].map((card) => (
-              <div key={card.title} className="curve-xl material-elevated block px-5 py-6">
-                <h3 className="font-display text-[17px] font-semibold text-white">{card.title}</h3>
-                <p className="mt-1.5 text-[14px] leading-snug text-white/55">{card.body}</p>
+              <div key={card.title} className="rounded-xl border border-line bg-surface block px-5 py-6">
+                <h3 className="font-display text-lg font-semibold text-white">{card.title}</h3>
+                <p className="mt-1.5 text-sm leading-snug text-white/55">{card.body}</p>
               </div>
             ))}
           </FadeContent>
         </div>
       </section>
 
-      <footer className="border-t border-white/[0.06] px-5 py-8 text-center text-[12px] text-white/35">
+      <footer className="border-t border-white/[0.06] px-5 py-8 text-center text-xs text-white/35">
         Light Rays by{" "}
         <a
           className="text-white/55 underline-offset-2 hover:text-white/80 hover:underline"

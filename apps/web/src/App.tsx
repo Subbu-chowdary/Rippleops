@@ -16,6 +16,7 @@ import { Connectors } from "./pages/Connectors";
 import { Workflows } from "./pages/Workflows";
 import { Actions } from "./pages/Actions";
 import { Conflicts } from "./pages/Conflicts";
+import { UiKit } from "./pages/UiKit";
 import type { ReactNode } from "react";
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -34,6 +35,7 @@ export function App() {
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
+          <Route path="/ui-kit" element={<UiKit />} />
           <Route path="/home" element={<Navigate to="/app/ask" replace />} />
           <Route
             path="/admin"

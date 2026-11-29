@@ -8,7 +8,7 @@ import { LatencyStrip } from "./LatencyStrip";
 
 function Chip({ children, tone = "neutral" }: { children: React.ReactNode; tone?: "neutral" | "warn" | "ok" }) {
   const tones = { neutral: "bg-fg/[0.06] text-muted", warn: "bg-warn/15 text-warn", ok: "bg-ok/15 text-ok" };
-  return <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${tones[tone]}`}>{children}</span>;
+  return <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${tones[tone]}`}>{children}</span>;
 }
 
 export function AnswerCard({ turn, lang }: { turn: Turn; lang: string }) {
@@ -20,7 +20,7 @@ export function AnswerCard({ turn, lang }: { turn: Turn; lang: string }) {
   const isSearch = turn.intent === "search_knowledge";
 
   return (
-    <article className="space-y-3 rounded-2xl border border-line bg-surface p-4 shadow-sm md:p-5">
+    <article className="space-y-3 rounded-xl border border-line bg-surface p-4 shadow-sm md:p-5">
       <div className="flex flex-wrap items-center gap-2">
         <Chip>{intentLabel(turn.intent)}</Chip>
         {turn.via === "live" && <Chip tone="ok">Gemini Live</Chip>}
@@ -30,7 +30,7 @@ export function AnswerCard({ turn, lang }: { turn: Turn; lang: string }) {
         {isSearch && citations.length === 0 && <Chip tone="warn">No supporting record</Chip>}
       </div>
 
-      <p className="text-[15px] leading-relaxed text-fg">
+      <p className="text-base leading-relaxed text-fg">
         {stripInlineCite(turn.spoken_text)}
         {citations.slice(0, 5).map((c, i) => (
           <button
@@ -39,7 +39,7 @@ export function AnswerCard({ turn, lang }: { turn: Turn; lang: string }) {
             aria-expanded={open === i}
             aria-label={`Source ${i + 1}: ${c.doc_id ?? c.id}`}
             onClick={() => setOpen(open === i ? null : i)}
-            className="ml-1 inline-flex min-h-6 min-w-6 items-center justify-center rounded-md bg-blue/15 px-1.5 align-baseline text-[12px] font-bold text-blue-soft hover:bg-blue/25"
+            className="ml-1 inline-flex min-h-6 min-w-6 items-center justify-center rounded-md bg-blue/15 px-1.5 align-baseline text-xs font-bold text-blue-soft hover:bg-blue/25"
           >
             {i + 1}
           </button>
@@ -47,9 +47,9 @@ export function AnswerCard({ turn, lang }: { turn: Turn; lang: string }) {
       </p>
 
       {open !== null && citations[open] && (
-        <blockquote className="rounded-xl border-l-4 border-blue bg-fg/[0.04] p-3 text-[13px]">
+        <blockquote className="rounded-xl border-l-4 border-blue bg-fg/[0.04] p-3 text-sm">
           <p className="text-fg">{citations[open].text}</p>
-          <footer className="mt-2 text-[12px] text-muted">
+          <footer className="mt-2 text-xs text-muted">
             {citations[open].doc_id ?? "document"}
             {citations[open].page ? ` · page ${citations[open].page}` : ""}
             {citations[open].language ? ` · ${citations[open].language}` : ""}
@@ -58,7 +58,7 @@ export function AnswerCard({ turn, lang }: { turn: Turn; lang: string }) {
       )}
 
       {conflicts.length > 0 && (
-        <div role="alert" className="space-y-2 rounded-xl border border-warn/40 bg-warn/10 p-3 text-[13px]">
+        <div role="alert" className="space-y-2 rounded-xl border border-warn/40 bg-warn/10 p-3 text-sm">
           {conflicts.map((c) => {
             const v = describeConflict(c);
             return (
@@ -67,7 +67,7 @@ export function AnswerCard({ turn, lang }: { turn: Turn; lang: string }) {
                 {v.sides.some((s) => s.source) && (
                   <p className="mt-0.5 text-muted">{v.sides.map((s) => `${s.source ?? "unknown source"}: ${s.value}`).join(" · ")}</p>
                 )}
-                <p className="mt-0.5 font-mono text-[11px] text-subtle">{v.id}</p>
+                <p className="mt-0.5 font-mono text-xs text-subtle">{v.id}</p>
               </div>
             );
           })}
@@ -81,7 +81,7 @@ export function AnswerCard({ turn, lang }: { turn: Turn; lang: string }) {
       )}
 
       {path.length > 0 && (
-        <div className="text-[12px]">
+        <div className="text-xs">
           <p className="mb-1 font-semibold text-subtle">Evidence path</p>
           <ol className="flex flex-wrap items-center gap-x-1 gap-y-1.5 text-muted">
             {path.map((entry, i) => {

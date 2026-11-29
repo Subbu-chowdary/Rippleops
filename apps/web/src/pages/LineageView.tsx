@@ -120,15 +120,15 @@ export function LineageView() {
         description="Start from a seed entity in your org graph. Empty until you ingest documents or connectors."
       />
 
-      <div className="mb-3 flex flex-wrap items-center gap-2 text-[12px] text-subtle">
-        <span className="curve-sm bg-ok/20 px-2 py-0.5 font-semibold text-ok">
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-subtle">
+        <span className="rounded-md bg-ok/20 px-2 py-0.5 font-semibold text-ok">
           {emptyOrg ? "empty org" : loading ? "loading…" : "live store"}
         </span>
         {error && <span className="text-warn/80">{error}</span>}
       </div>
 
       <div className="mb-4 flex flex-wrap items-end gap-3">
-        <label className="text-[12px] text-subtle">
+        <label className="text-xs text-subtle">
           Seed
           <input
             list="lineage-seeds"
@@ -139,7 +139,7 @@ export function LineageView() {
             }}
             onBlur={() => applySeed(seedInput)}
             placeholder={emptyOrg ? "Ingest data first…" : "Entity id / code"}
-            className="curve-sm ml-2 border border-fg/15 bg-surface px-2 py-1.5 text-[13px] text-fg"
+            className="rounded-md ml-2 border border-fg/15 bg-surface px-2 py-1.5 text-sm text-fg"
           />
           <datalist id="lineage-seeds">
             {entityIds.map((id) => (
@@ -153,7 +153,7 @@ export function LineageView() {
               key={d}
               type="button"
               onClick={() => setDir(d)}
-              className={`pressable curve-sm px-3 py-1.5 text-[12px] font-semibold capitalize ${
+              className={`pressable rounded-md px-3 py-1.5 text-xs font-semibold capitalize ${
                 dir === d ? "bg-blue text-on-accent" : "bg-fg/[0.06] text-muted"
               }`}
             >
@@ -164,36 +164,36 @@ export function LineageView() {
         <button
           type="button"
           onClick={() => setHops((h) => Math.min(4, h + 1))}
-          className="pressable curve-sm material px-3 py-1.5 text-[12px] font-semibold"
+          className="pressable rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-semibold"
         >
           Expand hop ({hops})
         </button>
         <button
           type="button"
           onClick={() => setHops(2)}
-          className="pressable curve-sm px-3 py-1.5 text-[12px] text-subtle hover:text-muted"
+          className="pressable rounded-md px-3 py-1.5 text-xs text-subtle hover:text-muted"
         >
           Reset hops
         </button>
       </div>
 
       <div className="flex flex-col gap-4 lg:flex-row">
-        <section className="curve-xl material-elevated min-w-0 flex-1 p-3">
+        <section className="rounded-xl border border-line bg-surface min-w-0 flex-1 p-3">
           {!seed.trim() || (!loading && nodes.length === 0) ? (
             <div className="flex min-h-[280px] flex-col items-center justify-center gap-2 px-6 text-center">
-              <p className="font-display text-[18px] font-semibold text-fg">
+              <p className="font-display text-lg font-semibold text-fg">
                 {emptyOrg || !seed.trim() ? "No knowledge yet" : "No lineage for this seed"}
               </p>
-              <p className="max-w-md text-[13px] text-subtle">
+              <p className="max-w-md text-sm text-subtle">
                 {emptyOrg
                   ? "This account starts empty. Upload docs, connect a source, or run ingest — then explore lineage from a real entity."
                   : "Try another entity id, or ingest content that mentions this seed."}
               </p>
               <div className="mt-2 flex gap-2">
-                <Link to="/app/knowledge/docs" className="pressable curve-sm bg-blue px-3 py-1.5 text-[12px] font-semibold text-on-accent">
+                <Link to="/app/knowledge/docs" className="pressable rounded-md bg-blue px-3 py-1.5 text-xs font-semibold text-on-accent">
                   Upload docs
                 </Link>
-                <Link to="/app/knowledge/connectors" className="pressable curve-sm bg-fg/[0.08] px-3 py-1.5 text-[12px] font-semibold text-fg">
+                <Link to="/app/knowledge/connectors" className="pressable rounded-md bg-fg/[0.08] px-3 py-1.5 text-xs font-semibold text-fg">
                   Connectors
                 </Link>
               </div>
@@ -258,11 +258,11 @@ export function LineageView() {
               id: "summary",
               label: "Summary",
               content: selectedNode && (
-                <div className="space-y-2 text-[12px]">
+                <div className="space-y-2 text-xs">
                   <p>
                     Seed-relative lineage for <strong className="text-fg">{seed}</strong>.
                   </p>
-                  <ul className="font-mono text-[11px] text-subtle">
+                  <ul className="font-mono text-xs text-subtle">
                     {edges
                       .filter((e) => e.source === selectedNode.id || e.target === selectedNode.id)
                       .map((e) => (
@@ -279,7 +279,7 @@ export function LineageView() {
             selectedNode && (
               <Link
                 to={`/app/ask?q=${encodeURIComponent(selectedNode.label)}`}
-                className="pressable curve-sm bg-blue px-3 py-1.5 text-[12px] font-semibold text-on-accent"
+                className="pressable rounded-md bg-blue px-3 py-1.5 text-xs font-semibold text-on-accent"
               >
                 Ask about this →
               </Link>

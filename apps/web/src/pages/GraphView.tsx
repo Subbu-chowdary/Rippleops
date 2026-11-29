@@ -81,7 +81,7 @@ export function GraphView() {
       />
 
       {(schema?.chunk_count ?? 0) === 0 && !Object.keys(schema?.node_counts || {}).length && (
-        <p className="mb-3 text-[13px] text-subtle">
+        <p className="mb-3 text-sm text-subtle">
           Your org graph is empty. Ingest docs or connectors, then search here.
         </p>
       )}
@@ -91,13 +91,13 @@ export function GraphView() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && runSearch()}
-          className="curve-md flex-1 border border-fg/10 bg-sunken px-3 py-2 text-fg outline-none focus:border-blue"
+          className="rounded-xl flex-1 border border-fg/10 bg-sunken px-3 py-2 text-fg outline-none focus:border-blue"
           placeholder="Search your org knowledge…"
         />
         <button
           disabled={busy}
           onClick={() => runSearch()}
-          className="pressable curve-md bg-blue px-4 py-2 text-[13px] font-semibold text-on-accent disabled:opacity-40"
+          className="pressable rounded-xl bg-blue px-4 py-2 text-sm font-semibold text-on-accent disabled:opacity-40"
         >
           {busy ? "Searching…" : "Search"}
         </button>
@@ -106,15 +106,15 @@ export function GraphView() {
       {error && <ErrorNotice error={error} />}
 
       <div className="flex flex-col gap-4 lg:flex-row">
-        <section className="curve-xl material-elevated min-w-0 flex-1 overflow-hidden p-2 md:p-3">
+        <section className="rounded-xl border border-line bg-surface min-w-0 flex-1 overflow-hidden p-2 md:p-3">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
-            <p className="font-mono text-[11px] text-blue-soft">
+            <p className="font-mono text-xs text-blue-soft">
               {(hit?.graph_path || []).map(displayLabel).join(" → ") || "No path yet"}
               {hit?.latency_ms != null ? ` · ${hit.latency_ms} ms` : ""}
             </p>
             <div className="flex flex-wrap gap-2">
               {Object.entries(KIND_COLOR).slice(0, 6).map(([k, c]) => (
-                <span key={k} className="flex items-center gap-1 text-[10px] text-subtle">
+                <span key={k} className="flex items-center gap-1 text-xs text-subtle">
                   <span className="inline-block h-2 w-2 rounded-full" style={{ background: c }} />
                   {k}
                 </span>
@@ -175,7 +175,7 @@ export function GraphView() {
               );
             })}
           </svg>
-          <p className="mt-1 px-1 text-[11px] text-subtle">
+          <p className="mt-1 px-1 text-xs text-subtle">
             {nodes.length} nodes · {edges.length} edges · backend {schema?.backend ?? "…"} · {schema?.chunk_count ?? "—"} chunks
           </p>
         </section>
@@ -195,7 +195,7 @@ export function GraphView() {
               content: selectedNode && (
                 <div className="space-y-2">
                   <p>Type-colored node in the plant ontology. Neighbors stay lit; the rest dim.</p>
-                  <ul className="space-y-1 font-mono text-[11px] text-subtle">
+                  <ul className="space-y-1 font-mono text-xs text-subtle">
                     {edges
                       .filter((e) => e.source === selectedNode.id || e.target === selectedNode.id)
                       .map((e) => (
@@ -213,7 +213,7 @@ export function GraphView() {
               content: (
                 <ul className="space-y-2">
                   {(hit?.chunks || []).slice(0, 4).map((c) => (
-                    <li key={c.id} className="curve-sm bg-black/25 p-2 text-[12px]">
+                    <li key={c.id} className="rounded-md bg-black/25 p-2 text-xs">
                       <strong className="text-fg">
                         {c.doc_id} p.{c.page ?? "?"}
                       </strong>
@@ -230,13 +230,13 @@ export function GraphView() {
               <div className="flex flex-wrap gap-2">
                 <Link
                   to={`/app/knowledge/lineage?seed=${encodeURIComponent(selectedNode.id)}`}
-                  className="pressable curve-sm bg-blue px-3 py-1.5 text-[12px] font-semibold text-on-accent"
+                  className="pressable rounded-md bg-blue px-3 py-1.5 text-xs font-semibold text-on-accent"
                 >
                   Open lineage
                 </Link>
                 <Link
                   to={`/app/ask?q=${encodeURIComponent(selectedNode.label)}`}
-                  className="pressable curve-sm material px-3 py-1.5 text-[12px] font-semibold"
+                  className="pressable rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-semibold"
                 >
                   Use in Ask
                 </Link>

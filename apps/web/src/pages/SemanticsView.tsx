@@ -31,23 +31,23 @@ export function SemanticsView() {
       {error && <ErrorNotice error={error} />}
 
       {empty && (
-        <p className="mb-4 text-[13px] text-subtle">
+        <p className="mb-4 text-sm text-subtle">
           No entities yet — upload docs or add a connector, then types will appear here.
         </p>
       )}
 
       <section className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <div className="curve-lg material px-4 py-3">
-          <p className="caption uppercase tracking-wider">Backend</p>
-          <p className="mt-1 font-display text-[18px] font-semibold text-fg">{schema?.backend ?? "…"}</p>
+        <div className="rounded-xl border border-line bg-surface px-4 py-3">
+          <p className="text-xs text-subtle uppercase tracking-wider">Backend</p>
+          <p className="mt-1 font-display text-lg font-semibold text-fg">{schema?.backend ?? "…"}</p>
         </div>
-        <div className="curve-lg material px-4 py-3">
-          <p className="caption uppercase tracking-wider">Chunks</p>
-          <p className="mt-1 font-display text-[18px] font-semibold text-fg">{schema?.chunk_count ?? "—"}</p>
+        <div className="rounded-xl border border-line bg-surface px-4 py-3">
+          <p className="text-xs text-subtle uppercase tracking-wider">Chunks</p>
+          <p className="mt-1 font-display text-lg font-semibold text-fg">{schema?.chunk_count ?? "—"}</p>
         </div>
-        <div className="curve-lg material px-4 py-3">
-          <p className="caption uppercase tracking-wider">Label kinds</p>
-          <p className="mt-1 font-display text-[18px] font-semibold text-fg">{Object.keys(counts).length}</p>
+        <div className="rounded-xl border border-line bg-surface px-4 py-3">
+          <p className="text-xs text-subtle uppercase tracking-wider">Label kinds</p>
+          <p className="mt-1 font-display text-lg font-semibold text-fg">{Object.keys(counts).length}</p>
         </div>
       </section>
 
@@ -55,25 +55,25 @@ export function SemanticsView() {
         {ONTOLOGY.map((row) => {
           const count = counts[row.kind] ?? 0;
           return (
-            <article key={row.kind} className="curve-xl material-elevated p-4">
+            <article key={row.kind} className="rounded-xl border border-line bg-surface p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <span className="h-3 w-3 rounded-full" style={{ background: KIND_COLOR[row.kind as NodeKind] }} />
-                  <h2 className="font-display text-[16px] font-semibold text-fg">{row.kind}</h2>
+                  <h2 className="font-display text-base font-semibold text-fg">{row.kind}</h2>
                 </div>
-                <span className="font-mono text-[12px] text-subtle">{count}</span>
+                <span className="font-mono text-xs text-subtle">{count}</span>
               </div>
-              <p className="mt-2 text-[13px] text-subtle">{row.blurb}</p>
+              <p className="mt-2 text-sm text-subtle">{row.blurb}</p>
               <div className="mt-3 flex gap-2">
                 <Link
                   to={`/app/knowledge/graph`}
-                  className="pressable curve-sm bg-blue px-3 py-1.5 text-[12px] font-semibold text-on-accent"
+                  className="pressable rounded-md bg-blue px-3 py-1.5 text-xs font-semibold text-on-accent"
                 >
                   Open in Graph
                 </Link>
                 <Link
                   to={`/app/ask`}
-                  className="pressable curve-sm material px-3 py-1.5 text-[12px] font-semibold"
+                  className="pressable rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-semibold"
                 >
                   Ask about this
                 </Link>

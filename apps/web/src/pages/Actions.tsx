@@ -87,91 +87,91 @@ export function Actions() {
         title="Actions"
         description="Inventory reads are free. Work orders require propose → explicit confirm with proposal_id."
         actions={
-          <Link to="/app/ask" className="pressable curve-md material px-4 py-2.5 text-[13px] font-semibold">
+          <Link to="/app/ask" className="pressable rounded-xl border border-line bg-surface px-4 py-2.5 text-sm font-semibold">
             ← Ask
           </Link>
         }
       />
 
-      <p className="curve-lg border border-warn/25 bg-warn/10 px-4 py-3 text-[13px] text-warn">
+      <p className="rounded-xl border border-warn/25 bg-warn/10 px-4 py-3 text-sm text-warn">
         Confirm-first: propose creates a preview only; confirm sends <code>proposal_id</code> +{" "}
         <code>confirm: true</code> through the actions adapter (same gate as voice).
       </p>
 
       <section className="grid gap-4 md:grid-cols-2">
-        <div className="curve-lg material-elevated p-4">
+        <div className="rounded-xl border border-line bg-surface p-4">
           <h2 className="font-display text-lg text-fg">Inventory</h2>
           <div className="mt-3 flex gap-2">
             <input
               value={part}
               onChange={(e) => setPart(e.target.value)}
               placeholder="Part code"
-              className="curve-md flex-1 border border-fg/10 bg-sunken px-3 py-2 text-fg outline-none focus:border-blue"
+              className="rounded-xl flex-1 border border-fg/10 bg-sunken px-3 py-2 text-fg outline-none focus:border-blue"
             />
             <button
               disabled={busy}
               onClick={checkStock}
-              className="pressable curve-md bg-blue px-3 py-2 text-sm font-semibold text-on-accent hover:bg-blue-soft disabled:opacity-40"
+              className="pressable rounded-xl bg-blue px-3 py-2 text-sm font-semibold text-on-accent hover:bg-blue-soft disabled:opacity-40"
             >
               Check
             </button>
           </div>
           {stock && (
-            <pre className="mt-3 overflow-auto rounded-lg bg-sunken p-3 font-mono text-xs text-fg">
+            <pre className="mt-3 overflow-auto rounded-md bg-sunken p-3 font-mono text-xs text-fg">
               {JSON.stringify(stock, null, 2)}
             </pre>
           )}
         </div>
 
-        <div className="curve-lg material-elevated space-y-3 p-4">
+        <div className="rounded-xl border border-line bg-surface space-y-3 p-4">
           <h2 className="font-display text-lg text-fg">Work order</h2>
-          <label className="block text-[12px] text-subtle">
+          <label className="block text-xs text-subtle">
             Machine
             <input
               value={machine}
               onChange={(e) => setMachine(e.target.value)}
               placeholder="Machine code"
-              className="curve-md mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
+              className="rounded-xl mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
             />
           </label>
-          <label className="block text-[12px] text-subtle">
+          <label className="block text-xs text-subtle">
             Assignee
             <input
               value={assignee}
               onChange={(e) => setAssignee(e.target.value)}
               placeholder="Assignee"
-              className="curve-md mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
+              className="rounded-xl mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
             />
           </label>
-          <label className="block text-[12px] text-subtle">
+          <label className="block text-xs text-subtle">
             Due
             <input
               value={due}
               onChange={(e) => setDue(e.target.value)}
-              className="curve-md mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
+              className="rounded-xl mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
             />
           </label>
-          <label className="block text-[12px] text-subtle">
+          <label className="block text-xs text-subtle">
             Description
             <input
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Optional"
-              className="curve-md mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
+              className="rounded-xl mt-1 w-full border border-fg/10 bg-sunken px-3 py-2 text-fg"
             />
           </label>
           <div className="flex flex-wrap gap-2">
             <button
               disabled={busy}
               onClick={propose}
-              className="pressable curve-md border border-fg/15 bg-fg/5 px-3 py-2 text-sm font-semibold text-fg hover:bg-fg/10 disabled:opacity-40"
+              className="pressable rounded-xl border border-fg/15 bg-fg/5 px-3 py-2 text-sm font-semibold text-fg hover:bg-fg/10 disabled:opacity-40"
             >
               1. Propose
             </button>
             <button
               disabled={busy || !proposal?.id}
               onClick={raiseWO}
-              className="pressable curve-md border border-warn/40 bg-warn/15 px-3 py-2 text-sm font-semibold text-warn hover:bg-warn/25 disabled:opacity-40"
+              className="pressable rounded-xl border border-warn/40 bg-warn/15 px-3 py-2 text-sm font-semibold text-warn hover:bg-warn/25 disabled:opacity-40"
             >
               2. Confirm &amp; create
             </button>
@@ -179,7 +179,7 @@ export function Actions() {
           {proposal?.read_back && <p className="text-sm text-fg">{proposal.read_back}</p>}
           {proposal?.id && <p className="font-mono text-xs text-subtle">proposal_id: {proposal.id}</p>}
           {wo && (
-            <pre className="overflow-auto rounded-lg bg-sunken p-3 font-mono text-xs text-fg">
+            <pre className="overflow-auto rounded-md bg-sunken p-3 font-mono text-xs text-fg">
               {JSON.stringify(wo, null, 2)}
             </pre>
           )}

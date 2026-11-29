@@ -12,14 +12,13 @@
 
 .auth-card {
   width: min(420px, 100%);
-  background: var(--material-elevated);
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 16px;
   padding: 28px 24px;
   display: grid;
   gap: 12px;
-  backdrop-filter: blur(20px);
-  box-shadow: var(--shadow-apple);
+  box-shadow: var(--shadow-pop);
 }
 
 .auth-brand {

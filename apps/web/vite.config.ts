@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
@@ -13,6 +13,7 @@ export default defineConfig({
       process.env.VITE_API_KEY || process.env.RIPPLEOPS_API_KEY || "rippleops-dev-key",
     ),
   },
+  test: { include: ["src/**/*.test.ts"] },
   server: {
     host: true,
     port: 5173,

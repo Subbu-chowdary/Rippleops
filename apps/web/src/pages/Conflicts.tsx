@@ -67,14 +67,14 @@ export function Conflicts() {
 
       {error && <ErrorNotice error={error} />}
       {notice && (
-        <p role="status" className="mb-3 rounded-xl border border-ok/40 bg-ok/10 px-4 py-2 text-[13px] text-ok">
+        <p role="status" className="mb-3 rounded-xl border border-ok/40 bg-ok/10 px-4 py-2 text-sm text-ok">
           {notice}
         </p>
       )}
-      {loading && <p className="text-[13px] text-subtle">Loading…</p>}
+      {loading && <p className="text-sm text-subtle">Loading…</p>}
 
       {!loading && !error && conflicts.length === 0 && (
-        <p className="mb-4 text-[13px] text-muted">
+        <p className="mb-4 text-sm text-muted">
           No unresolved conflicts. They appear here when two sources make contradicting claims about the same thing.
         </p>
       )}
@@ -83,29 +83,29 @@ export function Conflicts() {
         {conflicts.map((c) => {
           const v = describeConflict(c);
           return (
-            <article key={c.conflict_id} className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
+            <article key={c.conflict_id} className="rounded-xl border border-line bg-surface p-4 shadow-sm">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <p className={`text-[11px] font-bold uppercase tracking-wider ${v.escalated ? "text-blue-soft" : "text-warn"}`}>
+                  <p className={`text-xs font-bold uppercase tracking-wider ${v.escalated ? "text-blue-soft" : "text-warn"}`}>
                     {v.escalated ? "Escalated: still blocking work orders" : "Unresolved: blocking work orders"}
                   </p>
-                  <h2 className="mt-1 font-display text-[17px] font-semibold text-fg">
+                  <h2 className="mt-1 font-display text-lg font-semibold text-fg">
                     {v.subject}
                     {v.predicate ? ` · ${v.predicate}` : ""}
                   </h2>
                 </div>
-                <span className="font-mono text-[11px] text-subtle">{v.id}</span>
+                <span className="font-mono text-xs text-subtle">{v.id}</span>
               </div>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {v.sides.map((side, i) => (
                   <div key={i} className="rounded-xl border border-line bg-fg/[0.03] p-3">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-subtle">{side.source ?? `Source ${i + 1}`}</p>
-                    <p className="mt-1 text-[15px] font-medium text-fg">{side.value}</p>
+                    <p className="text-xs font-bold uppercase tracking-wider text-subtle">{side.source ?? `Source ${i + 1}`}</p>
+                    <p className="mt-1 text-base font-medium text-fg">{side.value}</p>
                     <button
                       type="button"
                       disabled={!!busy}
                       onClick={() => void onResolve(c, i === 0 ? "prefer_a" : "prefer_b", side.value)}
-                      className="pressable touch mt-2 rounded-lg bg-blue px-3 py-1 text-[13px] font-semibold text-on-accent disabled:opacity-40"
+                      className="pressable touch mt-2 rounded-md bg-blue px-3 py-1 text-sm font-semibold text-on-accent disabled:opacity-40"
                     >
                       Prefer this
                     </button>
@@ -117,7 +117,7 @@ export function Conflicts() {
                   type="button"
                   disabled={!!busy}
                   onClick={() => void onResolve(c, "scope_both")}
-                  className="pressable touch rounded-lg border border-line px-3 py-1 text-[13px] font-semibold text-muted hover:bg-fg/[0.06] disabled:opacity-40"
+                  className="pressable touch rounded-md border border-line px-3 py-1 text-sm font-semibold text-muted hover:bg-fg/[0.06] disabled:opacity-40"
                 >
                   Keep both (reviewed)
                 </button>
@@ -125,13 +125,13 @@ export function Conflicts() {
                   type="button"
                   disabled={!!busy || v.escalated}
                   onClick={() => void onResolve(c, "escalate")}
-                  className="pressable touch rounded-lg border border-line px-3 py-1 text-[13px] font-semibold text-muted hover:bg-fg/[0.06] disabled:opacity-40"
+                  className="pressable touch rounded-md border border-line px-3 py-1 text-sm font-semibold text-muted hover:bg-fg/[0.06] disabled:opacity-40"
                 >
                   {v.escalated ? "Escalated" : "Escalate to owner"}
                 </button>
                 <Link
                   to="/app/knowledge/graph"
-                  className="pressable touch inline-flex items-center rounded-lg border border-line px-3 py-1 text-[13px] font-semibold text-muted hover:bg-fg/[0.06]"
+                  className="pressable touch inline-flex items-center rounded-md border border-line px-3 py-1 text-sm font-semibold text-muted hover:bg-fg/[0.06]"
                 >
                   Inspect in Graph
                 </Link>
