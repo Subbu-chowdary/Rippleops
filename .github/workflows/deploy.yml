@@ -1,0 +1,105 @@
+name: Deploy
+
+# dev branch  -> "dev" environment      (automatic)
+# prod branch -> "production" environment (add required reviewers in Settings > Environments)
+# The deploy step runs over SSH on a host that already has Docker and a clone of this repo. It is skipped,
+# with a notice, until the secrets below exist, so this workflow is safe to merge before a server is ready.
+#   Secrets per environment: DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY, DEPLOY_PATH (repo path on the host)
+#   Optional: DEPLOY_HEALTH_URL (for example https://dev.example.com/healthz)
+on:
+  push:
+    branches: [dev, prod]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Environment to deploy this ref to
+        type: choice
+        options: [dev, production]
+        default: dev
+
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    # Never deploy code that does not build and pass its own tests.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Web build, unit tests and bundle budget
+        working-directory: apps/web
+        run: |
+          npm ci
+          npm run build
+          npm test
+          npm run check:bundle
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+      - name: Service tests
+        env:
+          OTEL_SDK_DISABLED: "true"
+        run: |
+          for d in services/graph services/gateway services/actions services/voice services/auth; do
+            (cd "$d" && go test ./... -count=1) || exit 1
+          done
+
+  deploy:
+    needs: checks
+    runs-on: ubuntu-latest
+    environment: ${{ (github.event_name == 'workflow_dispatch' && inputs.target) || (github.ref_name == 'prod' && 'production') || 'dev' }}
+    env:
+      TARGET: ${{ (github.event_name == 'workflow_dispatch' && inputs.target) || (github.ref_name == 'prod' && 'production') || 'dev' }}
+    steps:
+      - name: Check deploy secrets
+        id: gate
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          if [ -z "$HOST" ] || [ -z "$KEY" ]; then
+            echo "::notice::No DEPLOY_HOST / DEPLOY_SSH_KEY for the $TARGET environment. Deploy skipped."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy over SSH
+        if: steps.gate.outputs.ready == 'true'
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER_NAME: ${{ secrets.DEPLOY_USER }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          REF: ${{ github.sha }}
+        run: |
+          install -m 600 /dev/null key
+          printf '%s\n' "$KEY" > key
+          BRANCH=$([ "$TARGET" = "production" ] && echo prod || echo dev)
+          ssh -i key -o StrictHostKeyChecking=accept-new "$USER_NAME@$HOST" bash -s <<REMOTE
+          set -euo pipefail
+          cd "$DEPLOY_PATH"
+          git fetch origin "$BRANCH"
+          git checkout --detach "$REF"
+          if [ "$TARGET" = "production" ]; then ./prod.sh up; else docker compose up -d --build; fi
+          REMOTE
+      - name: Health check
+        if: steps.gate.outputs.ready == 'true'
+        env:
+          URL: ${{ secrets.DEPLOY_HEALTH_URL }}
+        run: |
+          [ -z "$URL" ] && { echo "::notice::DEPLOY_HEALTH_URL not set; skipping health check."; exit 0; }
+          for i in $(seq 1 30); do
+            curl -fsS "$URL" && exit 0
+            sleep 10
+          done
+          echo "::error::$URL did not become healthy"
+          exit 1

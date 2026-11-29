@@ -2,8 +2,16 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main, dev, prod]
   pull_request:
+    branches: [main, dev, prod]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   go-and-python:
