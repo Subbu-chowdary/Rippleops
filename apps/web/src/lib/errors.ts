@@ -28,6 +28,9 @@ export function describeError(e: unknown): string {
   if (/invalid (email|credentials)|wrong password|invalid password/.test(l)) {
     return "Email or password is incorrect.";
   }
+  if (/deadline exceeded|timed out|timeout|context canceled/.test(l)) {
+    return "The graph took too long to answer. Try again in a moment.";
+  }
   if (/relate\.open|internal error/.test(l)) {
     return "The graph store could not be opened. Check the graph service logs.";
   }

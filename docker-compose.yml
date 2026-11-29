@@ -102,6 +102,8 @@ services:
       GEMINI_VOICE_LLM_MODEL: ${GEMINI_VOICE_LLM_MODEL:-gemini-2.0-flash}
       RIPPLEOPS_VOICE_LLM: ${RIPPLEOPS_VOICE_LLM:-on}
       RIPPLEOPS_VOICE_LLM_SPEAK: ${RIPPLEOPS_VOICE_LLM_SPEAK:-off}
+      # Voice budget for one graph search. 300 ms is too tight right after a restart or an ingest.
+      RIPPLEOPS_SEARCH_TIMEOUT_MS: ${RIPPLEOPS_SEARCH_TIMEOUT_MS:-1500}
       RIPPLEOPS_FAST_URL: ${RIPPLEOPS_FAST_URL:-http://fast:8087}
     expose:
       - "8083"
