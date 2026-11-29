@@ -169,11 +169,17 @@ func (s *Store) BootstrapInvite(ctx context.Context, code, orgName string) error
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	orgID := "org-" + shortID(6)
+	// RIPPLEOPS_BOOTSTRAP_ORG_ID pins the bootstrap org (and its graph store_key) so the
+	// demo workspace opens the committed data/rippleops-store/<id> store.
+	orgID := strings.TrimSpace(os.Getenv("RIPPLEOPS_BOOTSTRAP_ORG_ID"))
+	if orgID == "" {
+		orgID = "org-" + shortID(6)
+	}
 	slug := slugify(orgName)
 	_, err = s.pool.Exec(ctx, `
 		INSERT INTO orgs (id, name, slug, seat_limit, store_key, status)
-		VALUES ($1,$2,$3,25,$1,'active')`, orgID, orgName, slug)
+		VALUES ($1,$2,$3,25,$1,'active')
+		ON CONFLICT (id) DO NOTHING`, orgID, orgName, slug)
 	if err != nil {
 		return err
 	}

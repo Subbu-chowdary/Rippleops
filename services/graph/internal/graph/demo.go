@@ -13,7 +13,7 @@ func DemoPlantBatch() IngestBatch {
 	fault := Node{ID: "fault-pressure-drop", Labels: []string{"Fault"}, Properties: map[string]any{
 		"name": "pressure drop", "code": "F-PRESS-DROP",
 	}}
-	ticket := Node{ID: "ticket-MT-1042", Labels: []string{"Ticket"}, Properties: map[string]any{
+	ticket := Node{ID: "MT-1042", Labels: []string{"Ticket"}, Properties: map[string]any{
 		"id": "MT-1042", "summary": "Line 3 compressor pressure drop", "resolved": true,
 	}}
 	fix := Node{ID: "fix-seal-replace", Labels: []string{"Fix"}, Properties: map[string]any{
@@ -51,7 +51,7 @@ func DemoPlantBatch() IngestBatch {
 		{
 			ID: "chunk-ticket-1042", DocID: "doc-ticket-log", Language: "en", Page: 1,
 			Text: "Ticket MT-1042: Line 3 compressor pressure drop. Resolved by replacing discharge valve seal. Part SEAL-DV-22 used. Handled by Ravi.",
-			Mentions: []string{"machine-l3-comp", "fault-pressure-drop", "ticket-MT-1042", "part-seal-dv"},
+			Mentions: []string{"machine-l3-comp", "fault-pressure-drop", "MT-1042", "part-seal-dv"},
 			Embedding: demoEmbed("ticket MT-1042 pressure drop seal replaced"),
 		},
 		{
@@ -68,14 +68,14 @@ func DemoPlantBatch() IngestBatch {
 		{ID: "e-l3-plant", Type: "PART_OF", From: "line-3", To: "plant-1"},
 		{ID: "e-m-line", Type: "ON_LINE", From: "machine-l3-comp", To: "line-3"},
 		{ID: "e-c-m", Type: "PART_OF", From: "comp-discharge-valve", To: "machine-l3-comp"},
-		{ID: "e-t-m", Type: "REPORTED_ON", From: "ticket-MT-1042", To: "machine-l3-comp"},
-		{ID: "e-t-f", Type: "OF_TYPE", From: "ticket-MT-1042", To: "fault-pressure-drop"},
-		{ID: "e-t-fix", Type: "RESOLVED_BY", From: "ticket-MT-1042", To: "fix-seal-replace"},
+		{ID: "e-t-m", Type: "REPORTED_ON", From: "MT-1042", To: "machine-l3-comp"},
+		{ID: "e-t-f", Type: "OF_TYPE", From: "MT-1042", To: "fault-pressure-drop"},
+		{ID: "e-t-fix", Type: "RESOLVED_BY", From: "MT-1042", To: "fix-seal-replace"},
 		{ID: "e-fix-part", Type: "USES_PART", From: "fix-seal-replace", To: "part-seal-dv"},
 		{ID: "e-fix-step", Type: "FOLLOWS", From: "fix-seal-replace", To: "step-sop-4"},
 		{ID: "e-part-bin", Type: "STOCKED_IN", From: "part-seal-dv", To: "bin-b14", Properties: map[string]any{"qty": 3}},
 		{ID: "e-m-owner", Type: "OWNED_BY", From: "machine-l3-comp", To: "person-suresh"},
-		{ID: "e-t-person", Type: "HANDLED_BY", From: "ticket-MT-1042", To: "person-ravi"},
+		{ID: "e-t-person", Type: "HANDLED_BY", From: "MT-1042", To: "person-ravi"},
 	}
 
 	return IngestBatch{Documents: docs, Entities: entities, Chunks: chunks, Edges: edges}

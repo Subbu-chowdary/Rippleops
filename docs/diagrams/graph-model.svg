@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 520" font-family="IBM Plex Sans, Helvetica, Arial, sans-serif">
+  <title>RippleOps graph model in Relate</title>
+  <desc>Node labels and relationship types stored in data/rippleops-store/demo</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#5b6472"/>
+    </marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10z" fill="#c0392b"/>
+    </marker>
+    <style>
+      .bg{fill:#ffffff;stroke:#d7dde6}
+      .n{fill:#eef2ff;stroke:#1736ef;stroke-width:1.5}
+      .e{fill:#eaf7f0;stroke:#2f8f6b;stroke-width:1.5}
+      .d{fill:#f4f5f7;stroke:#8b97a8;stroke-width:1.5}
+      .x{fill:#fdecea;stroke:#c0392b;stroke-width:1.5}
+      .t{font-size:13px;font-weight:600;fill:#111820;text-anchor:middle}
+      .l{font-size:10.5px;fill:#3b4350;text-anchor:middle}
+      .h{font-size:15px;font-weight:700;fill:#111820}
+      .s{font-size:11.5px;fill:#5b6472}
+      .ln{stroke:#5b6472;stroke-width:1.4;fill:none;marker-end:url(#a)}
+      .dash{stroke:#8b97a8;stroke-width:1.2;fill:none;stroke-dasharray:5 4;marker-end:url(#a)}
+      .red{stroke:#c0392b;stroke-width:1.6;fill:none;marker-end:url(#r);marker-start:url(#r)}
+    </style>
+  </defs>
+  <rect class="bg" x="0" y="0" width="960" height="520" rx="12"/>
+  <text class="h" x="24" y="30">RippleOps graph model (Relate directory store)</text>
+  <text class="s" x="24" y="48">13 node labels, 12 relationship types in data/rippleops-store/demo, plus WorkOrder, ActionEvent and Claim written at runtime. Vector (768d, cosine) and full-text indexes on Chunk.</text>
+
+  <!-- edges -->
+  <path class="ln" d="M210 100 L150 100"/><text class="l" x="180" y="94">PART_OF</text>
+  <path class="ln" d="M410 100 L330 100"/><text class="l" x="370" y="94">ON_LINE</text>
+  <path class="ln" d="M530 100 L650 100"/><text class="l" x="590" y="94">OWNED_BY</text>
+  <path class="ln" d="M320 170 L430 120"/><text class="l" x="360" y="132">PART_OF</text>
+  <path class="ln" d="M470 215 L470 125"/><text class="l" x="505" y="170">REPORTED_ON</text>
+  <path class="ln" d="M530 230 L590 230"/><text class="l" x="560" y="222">OF_TYPE</text>
+  <path class="ln" d="M500 215 L690 120"/><text class="l" x="640" y="190">HANDLED_BY</text>
+  <path class="ln" d="M470 250 L470 335"/><text class="l" x="520" y="296">RESOLVED_BY</text>
+  <path class="ln" d="M410 360 L330 360"/><text class="l" x="370" y="352">FOLLOWS</text>
+  <path class="ln" d="M470 385 L470 440"/><text class="l" x="505" y="418">USES_PART</text>
+  <path class="ln" d="M410 465 L330 465"/><text class="l" x="370" y="457">STOCKED_IN</text>
+  <path class="dash" d="M150 285 L420 238"/><text class="l" x="260" y="250">MENTIONS</text>
+  <path class="dash" d="M120 255 C140 150, 300 60, 410 90"/>
+  <path class="ln" d="M90 320 L90 440"/><text class="l" x="60" y="385">FROM</text>
+  <path class="ln" d="M800 175 L520 105"/><text class="l" x="720" y="130">FOR</text>
+  <path class="ln" d="M830 160 L740 108"/><text class="l" x="800" y="130">ASSIGNED_TO</text>
+  <path class="red" d="M800 400 C800 470, 930 470, 930 400 C930 360, 860 345, 830 360"/>
+  <text class="l" x="865" y="487" style="fill:#c0392b;font-weight:700">CONTRADICTS (claim vs claim)</text>
+
+  <!-- nodes (structure) -->
+  <g class="n"><rect x="30" y="80" width="120" height="40" rx="8"/></g><text class="t" x="90" y="105">Plant</text>
+  <g class="n"><rect x="210" y="80" width="120" height="40" rx="8"/></g><text class="t" x="270" y="105">Line</text>
+  <g class="n"><rect x="410" y="80" width="120" height="40" rx="8"/></g><text class="t" x="470" y="105">Machine</text>
+  <g class="n"><rect x="650" y="80" width="120" height="40" rx="8"/></g><text class="t" x="710" y="105">Person</text>
+  <g class="n"><rect x="210" y="170" width="120" height="40" rx="8"/></g><text class="t" x="270" y="195">Component</text>
+  <!-- events / knowledge -->
+  <g class="e"><rect x="410" y="215" width="120" height="40" rx="8"/></g><text class="t" x="470" y="240">Ticket</text>
+  <g class="e"><rect x="590" y="215" width="120" height="40" rx="8"/></g><text class="t" x="650" y="240">Fault</text>
+  <g class="e"><rect x="410" y="335" width="120" height="40" rx="8"/></g><text class="t" x="470" y="360">Fix</text>
+  <g class="e"><rect x="210" y="335" width="120" height="40" rx="8"/></g><text class="t" x="270" y="360">Step (SOP)</text>
+  <g class="e"><rect x="410" y="440" width="120" height="40" rx="8"/></g><text class="t" x="470" y="465">Part</text>
+  <g class="e"><rect x="210" y="440" width="120" height="40" rx="8"/></g><text class="t" x="270" y="465">Bin</text>
+  <!-- evidence -->
+  <g class="d"><rect x="30" y="285" width="120" height="40" rx="8"/></g><text class="t" x="90" y="310">Chunk</text>
+  <g class="d"><rect x="30" y="440" width="120" height="40" rx="8"/></g><text class="t" x="90" y="465">Document</text>
+  <!-- runtime -->
+  <g class="x"><rect x="800" y="160" width="120" height="40" rx="8"/></g><text class="t" x="860" y="185">WorkOrder</text>
+  <g class="x"><rect x="760" y="360" width="120" height="40" rx="8"/></g><text class="t" x="820" y="385">Claim</text>
+
+  <!-- legend -->
+  <g class="n"><rect x="640" y="300" width="14" height="14" rx="3"/></g><text class="s" x="660" y="312">Structure</text>
+  <g class="e"><rect x="720" y="300" width="14" height="14" rx="3"/></g><text class="s" x="740" y="312">Events and knowledge</text>
+  <g class="d"><rect x="640" y="322" width="14" height="14" rx="3"/></g><text class="s" x="660" y="334">Evidence</text>
+  <g class="x"><rect x="720" y="322" width="14" height="14" rx="3"/></g><text class="s" x="740" y="334">Written at runtime</text>
+</svg>

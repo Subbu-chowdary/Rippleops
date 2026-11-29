@@ -74,11 +74,13 @@ coverage/
 coverage.out
 otel-data/
 
-# Graph store contents (keep directory placeholders only)
+# Graph stores: only the seeded demo org store is committed (rebuild with `make seed`)
 data/rippleops-store*/
 !data/rippleops-store/
-data/rippleops-store/**
+data/rippleops-store/*
 !data/rippleops-store/.gitkeep
+!data/rippleops-store/demo/
+!data/rippleops-store/demo/wal/*.log
 data/rippleops-store-*/
 data/proposals/**
 !data/proposals/.gitkeep

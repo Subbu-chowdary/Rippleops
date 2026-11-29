@@ -21,11 +21,6 @@ done
 
 FFI_DIR="$ROOT/third_party/relate-ffi"
 USE_RELATE=0
-if [[ "$FORCE_MEMORY" -eq 0 && -f "$FFI_DIR/librelate_ffi.dylib" || -f "$FFI_DIR/librelate_ffi.so" ]]; then
-  USE_RELATE=1
-fi
-# fix operator precedence
-USE_RELATE=0
 if [[ "$FORCE_MEMORY" -eq 0 ]]; then
   if [[ -f "$FFI_DIR/librelate_ffi.dylib" || -f "$FFI_DIR/librelate_ffi.so" ]]; then
     USE_RELATE=1

@@ -1,0 +1,275 @@
+{
+  "format_version": 5,
+  "next_node_id": 17,
+  "next_rel_id": 23,
+  "checkpoint_lsn": 47,
+  "commit_ts": 47,
+  "node_parts": [
+    {
+      "path": "nodes/0-262144-e7064c522a5142897d9aa6fda392487f.parquet",
+      "id_lo": 0,
+      "id_hi": 262144,
+      "rows": 17,
+      "bytes": 5694
+    }
+  ],
+  "rel_parts": [
+    {
+      "path": "relationships/0-262144-7f7cfefa3a57db612c79fb4a956f3e72.parquet",
+      "id_lo": 0,
+      "id_hi": 262144,
+      "rows": 23,
+      "bytes": 1645
+    }
+  ],
+  "bytes_per_node": 334.94117647058823,
+  "bytes_per_rel": 71.52173913043478,
+  "codec": "parquet",
+  "indexes": [
+    {
+      "name": "chunk_embedding",
+      "label": "Chunk",
+      "property": "embedding#VECTOR#chunk_embedding"
+    },
+    {
+      "name": "chunk_id",
+      "label": "Chunk",
+      "property": "id#RANGE#chunk_id"
+    },
+    {
+      "name": "chunk_text",
+      "label": "Chunk",
+      "property": "text#FULLTEXT#chunk_text"
+    },
+    {
+      "name": "machine_code",
+      "label": "Machine",
+      "property": "code#RANGE#machine_code"
+    },
+    {
+      "name": "part_code",
+      "label": "Part",
+      "property": "code#RANGE#part_code"
+    },
+    {
+      "name": "ticket_id",
+      "label": "Ticket",
+      "property": "id#RANGE#ticket_id"
+    },
+    {
+      "name": "wo_id",
+      "label": "WorkOrder",
+      "property": "id#RANGE#wo_id"
+    }
+  ],
+  "constraints": [
+    {
+      "name": "chunk_id",
+      "relationship": false,
+      "label": "Chunk",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "machine_code",
+      "relationship": false,
+      "label": "Machine",
+      "properties": [
+        "code"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "part_code",
+      "relationship": false,
+      "label": "Part",
+      "properties": [
+        "code"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "ticket_id",
+      "relationship": false,
+      "label": "Ticket",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    },
+    {
+      "name": "wo_id",
+      "relationship": false,
+      "label": "WorkOrder",
+      "properties": [
+        "id"
+      ],
+      "kind": "unique",
+      "property_type": null
+    }
+  ],
+  "theater": {
+    "databases": {
+      "neo4j": [
+        25,
+        false
+      ],
+      "system": [
+        25,
+        false
+      ],
+      "system_ontologies": [
+        25,
+        false
+      ]
+    },
+    "index_details": {
+      "chunk_embedding": {
+        "kind": "Vector",
+        "relationship": false,
+        "labels": [
+          "Chunk"
+        ],
+        "properties": [
+          "embedding"
+        ],
+        "with_properties": []
+      },
+      "chunk_id": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Chunk"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "chunk_text": {
+        "kind": "Fulltext",
+        "relationship": false,
+        "labels": [
+          "Chunk"
+        ],
+        "properties": [
+          "text"
+        ],
+        "with_properties": []
+      },
+      "machine_code": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Machine"
+        ],
+        "properties": [
+          "code"
+        ],
+        "with_properties": []
+      },
+      "part_code": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Part"
+        ],
+        "properties": [
+          "code"
+        ],
+        "with_properties": []
+      },
+      "ticket_id": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "Ticket"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      },
+      "wo_id": {
+        "kind": "Range",
+        "relationship": false,
+        "labels": [
+          "WorkOrder"
+        ],
+        "properties": [
+          "id"
+        ],
+        "with_properties": []
+      }
+    },
+    "index_options": {
+      "chunk_embedding": {
+        "indexConfig": {
+          "t": "map",
+          "v": {
+            "vector.default_search_expansion_factor": {
+              "t": "float",
+              "v": 3.0
+            },
+            "vector.dimensions": {
+              "t": "int",
+              "v": 768
+            },
+            "vector.hnsw.ef_construction": {
+              "t": "int",
+              "v": 100
+            },
+            "vector.hnsw.m": {
+              "t": "int",
+              "v": 16
+            },
+            "vector.quantization.type": {
+              "t": "string",
+              "v": "BINARY"
+            },
+            "vector.similarity_function": {
+              "t": "string",
+              "v": "COSINE"
+            }
+          }
+        }
+      },
+      "chunk_id": {},
+      "chunk_text": {
+        "indexConfig": {
+          "t": "map",
+          "v": {
+            "fulltext.analyzer": {
+              "t": "string",
+              "v": "standard-no-stop-words"
+            },
+            "fulltext.eventually_consistent": {
+              "t": "bool",
+              "v": false
+            }
+          }
+        }
+      },
+      "machine_code": {},
+      "part_code": {},
+      "ticket_id": {},
+      "wo_id": {}
+    },
+    "graph_types": {},
+    "current_graph_type": {
+      "node_types": [],
+      "edge_types": [],
+      "constraints": [],
+      "drop_constraint_names": []
+    },
+    "derived_constraints": {}
+  },
+  "query_engine": "in-memory",
+  "write_engine": "local"
+}

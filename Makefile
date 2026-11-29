@@ -1,7 +1,12 @@
-.PHONY: help build dev stop restart status prod-up prod-down workers tidy test test-relate fast test-fast e2e e2e-edge
+.PHONY: help build dev stop restart status prod-up prod-down workers tidy test test-relate fast test-fast e2e e2e-edge demo demo-down fetch-ffi seed inspect
 
 help:
 	@echo "RippleOps make targets:"
+	@echo "  make demo         - Relate-backed stack in Docker + demo login (judge path)"
+	@echo "  make demo-down    - stop the demo stack"
+	@echo "  make inspect      - Cypher over the committed Relate store (Q=\"...\" optional)"
+	@echo "  make seed         - rebuild data/rippleops-store/demo from the demo plant graph"
+	@echo "  make fetch-ffi    - download the Relate native library for this host"
 	@echo "  make build        - compile services (Relate when FFI present)"
 	@echo "  make test         - unit tests (memory + API + product flow)"
 	@echo "  make test-relate  - + Relate integration tests"
@@ -13,6 +18,21 @@ help:
 	@echo "  make stop|restart|status"
 	@echo "  make prod-up|prod-down  - compose via .env.production (more workers)"
 	@echo "  make workers      - one-shot ingest"
+
+demo:
+	./scripts/demo.sh
+
+demo-down:
+	./scripts/demo.sh down
+
+fetch-ffi:
+	./scripts/fetch-relate-ffi.sh
+
+seed:
+	./scripts/seed-demo-store.sh
+
+inspect:
+	./scripts/inspect.sh $(Q)
 
 build:
 	./scripts/build.sh --all
