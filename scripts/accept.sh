@@ -38,8 +38,9 @@ else
 fi
 
 echo "== Gemini Live against real Google =="
-set -a; [ -f .env ] && . ./.env; set +a
-if [ -z "${GEMINI_API_KEY:-}" ]; then
+# Read the key without exporting .env: live-check.sh loads the right profile itself.
+KEY="${GEMINI_API_KEY:-$(grep -s "^GEMINI_API_KEY=" .env | head -1 | cut -d= -f2-)}"
+if [ -z "$KEY" ]; then
   skip "make live-check (model id, audio format, audio reply, tool calls)" "GEMINI_API_KEY is empty in .env; create a free key in Google AI Studio"
 else
   run "make live-check against the real model" ./scripts/live-check.sh
