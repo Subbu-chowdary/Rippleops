@@ -53,7 +53,8 @@
   --touch: 44px;
 }
 
-:root[data-theme="dark"] {
+:root[data-theme="dark"],
+[data-theme="dark"] {
   color-scheme: dark;
 
   --canvas: #070b12;

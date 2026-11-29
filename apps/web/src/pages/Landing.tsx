@@ -11,7 +11,7 @@ export function Landing() {
     useLandingEggs();
 
   return (
-    <div className="bg-bg-deep text-white">
+    <div data-theme="dark" className="bg-canvas text-white">
       {/* HTML-comment style hide for source hunters */}
       {/* egg:↑↑↓↓←→←→BA · mark×7 · type haan · type relate */}
       <section className="relative isolate min-h-[100svh] overflow-hidden">
