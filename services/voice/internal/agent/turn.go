@@ -29,25 +29,35 @@ type TurnRequest struct {
 
 // TurnResponse is the grounded agent reply + evidence/action payload.
 type TurnResponse struct {
-	TraceID      string `json:"trace_id"`
-	Intent       string `json:"intent"`
-	Language     string `json:"language"`
-	Interrupted  bool   `json:"interrupted"`
-	Mode         string `json:"mode"`
-	LatencyMS    int64  `json:"latency_ms"`
-	IntentMS     int64  `json:"intent_ms"`
-	RetrieveMS   int64  `json:"retrieve_ms,omitempty"`
-	SpeakMS      int64  `json:"speak_ms,omitempty"`
-	CacheHit     bool   `json:"cache_hit,omitempty"`
-	SpokenText   string `json:"spoken_text"`
-	NeedsConfirm bool   `json:"needs_confirm"`
-	Citations    any    `json:"citations,omitempty"`
-	GraphPath    any    `json:"graph_path,omitempty"`
-	Evidence     any    `json:"evidence,omitempty"`
-	Action       any    `json:"action,omitempty"`
-	Decision     any    `json:"decision,omitempty"` // Ripple Trace from Context Loader
-	LLMUsed      bool   `json:"llm_used,omitempty"`
-	IntentSource string `json:"intent_source,omitempty"` // rules|llm|fast
+	TraceID      string      `json:"trace_id"`
+	Intent       string      `json:"intent"`
+	Language     string      `json:"language"`
+	Interrupted  bool        `json:"interrupted"`
+	Mode         string      `json:"mode"`
+	LatencyMS    int64       `json:"latency_ms"`
+	IntentMS     int64       `json:"intent_ms"`
+	RetrieveMS   int64       `json:"retrieve_ms,omitempty"`
+	SpeakMS      int64       `json:"speak_ms,omitempty"`
+	CacheHit     bool        `json:"cache_hit,omitempty"`
+	SpokenText   string      `json:"spoken_text"`
+	NeedsConfirm bool        `json:"needs_confirm"`
+	Citations    any         `json:"citations,omitempty"`
+	GraphPath    any         `json:"graph_path,omitempty"`
+	Evidence     any         `json:"evidence,omitempty"`
+	Action       any         `json:"action,omitempty"`
+	Decision     any         `json:"decision,omitempty"` // Ripple Trace from Context Loader
+	LLMUsed      bool        `json:"llm_used,omitempty"`
+	IntentSource string      `json:"intent_source,omitempty"` // rules|llm|fast
+	Trace        []TraceStep `json:"trace,omitempty"`
+	Conflicts    []any       `json:"conflicts,omitempty"` // unresolved claim contradictions on the subject
+	Blocked      bool        `json:"blocked,omitempty"`   // confirm refused until conflicts are resolved
+}
+
+// TraceStep is one measured step of a turn, shown in the console's agent trace.
+type TraceStep struct {
+	Name   string `json:"name"`
+	MS     int64  `json:"ms"`
+	Detail string `json:"detail,omitempty"`
 }
 
 // Runner executes Knowledge & Decision Agent turns against graph/actions services.
@@ -149,6 +159,7 @@ func (r *Runner) Handle(req TurnRequest) (TurnResponse, error) {
 		err = r.search(&out, req)
 	}
 	out.LatencyMS = elapsedMS(start)
+	out.Trace = buildTrace(req, out)
 	return out, err
 }
 
@@ -374,6 +385,10 @@ func (r *Runner) propose(out *TurnResponse, req TurnRequest, slots llm.SlotResul
 		rb = fmt.Sprintf("Create work order for %s, assign to %s, due %s. Confirm?", slots.MachineCode, slots.Assignee, slots.Due)
 	}
 	out.SpokenText = speakPropose(req.Language, rb)
+	if warn, _ := prop["conflict_warning"].(bool); warn {
+		out.Conflicts = asAnySlice(prop["conflicts"])
+		out.SpokenText += " " + localized(req.Language, "conflict_warning", nil)
+	}
 	return nil
 }
 
@@ -403,6 +418,20 @@ func (r *Runner) confirm(out *TurnResponse, req TurnRequest) error {
 	}
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode == http.StatusConflict {
+		var blocked struct {
+			Error     string `json:"error"`
+			Conflicts []any  `json:"conflicts"`
+		}
+		if json.Unmarshal(raw, &blocked) == nil && blocked.Error == "unresolved_contradictions" {
+			// Not a failure: the proposal stays pending until an operator resolves the conflict.
+			out.Blocked = true
+			out.NeedsConfirm = true
+			out.Conflicts = blocked.Conflicts
+			out.SpokenText = localized(req.Language, "conflict_blocked", nil)
+			return nil
+		}
+	}
 	if resp.StatusCode >= 300 {
 		return fmt.Errorf("confirm failed: %s", string(raw))
 	}

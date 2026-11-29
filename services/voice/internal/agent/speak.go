@@ -144,6 +144,22 @@ func localized(lang, kind string, args map[string]string) string {
 			lead = "On " + args["machine"] + ": "
 		}
 		return lead + base + cite + "." + extra
+	case "conflict_warning":
+		if te {
+			return "Gamanika: ee machine gurinchi sources lo vyatyasam undi. Order create cheyyadaniki mundu conflict resolve cheyali."
+		}
+		if hi {
+			return "Dhyan dein: is machine ke baare mein sources alag-alag batate hain. Order banane se pehle conflict resolve karna hoga."
+		}
+		return "Heads up: sources disagree about this machine. The conflict must be resolved before the order can be created."
+	case "conflict_blocked":
+		if te {
+			return "Work order ippude create cheyyalenu. Sources lo conflict ainka resolve kaaledu. Conflicts lo resolve chesi malli confirm cheyandi."
+		}
+		if hi {
+			return "Abhi work order nahi ban sakta. Sources ka conflict abhi resolve nahi hua. Conflicts mein resolve karke phir confirm karein."
+		}
+		return "I can't create that work order yet. Sources disagree and the conflict is unresolved. Resolve it in Conflicts, then confirm again."
 	case "inventory":
 		if te {
 			return fmt.Sprintf("Stores lo %s %s unnayi, bin %s.", args["qty"], args["part"], args["bin"])
@@ -257,4 +273,11 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n] + "…"
+}
+
+func asAnySlice(v any) []any {
+	if xs, ok := v.([]any); ok {
+		return xs
+	}
+	return nil
 }
