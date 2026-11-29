@@ -6,7 +6,7 @@ import { Landing } from "./pages/Landing";
 import { Login } from "./pages/Login";
 import { Register } from "./pages/Register";
 import { Admin } from "./pages/Admin";
-import { Overview } from "./pages/Overview";
+import { Home } from "./pages/Home";
 import { VoiceConsole } from "./pages/VoiceConsole";
 import { GraphView } from "./pages/GraphView";
 import { LineageView } from "./pages/LineageView";
@@ -46,7 +46,7 @@ export function App() {
               </RequireAuth>
             }
           >
-            <Route index element={<Overview />} />
+            <Route index element={<Home />} />
             <Route path="ask" element={<VoiceConsole />} />
             <Route path="actions" element={<Actions />} />
             <Route path="knowledge">

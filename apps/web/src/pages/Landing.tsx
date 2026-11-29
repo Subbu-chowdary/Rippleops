@@ -116,7 +116,7 @@ export function Landing() {
           <FadeContent>
             <p className="text-xs text-subtle uppercase tracking-[0.22em] text-blue-soft/90">How operators move</p>
             <h2 className="font-display title-large mt-4 max-w-2xl text-3xl text-white md:text-5xl">
-              Overview → Ask → Confirm.
+              Home → Ask → Confirm.
             </h2>
             <p className="mt-5 max-w-lg text-base leading-relaxed text-white/60 md:text-lg">
               Ground knowledge once. Ask on the floor. Write only after a spoken yes.
