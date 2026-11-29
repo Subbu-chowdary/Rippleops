@@ -103,3 +103,9 @@ packages/rust/**/target/
 # Playwright
 apps/web/test-results/
 apps/web/playwright-report/
+
+# Presentation files
+*.pptx
+*.ppt
+*.pdf
+scripts/live-e2e/speech/

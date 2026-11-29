@@ -216,7 +216,7 @@ func TestSetupMessageShapeAndAudioRelay(t *testing.T) {
 		}
 	}
 	si := s["systemInstruction"].(map[string]any)["parts"].([]any)[0].(map[string]any)["text"].(string)
-	if !strings.Contains(si, "Never invent") || !strings.Contains(si, "te-IN") {
+	if !strings.Contains(si, "Never invent") || !strings.Contains(si, "language setting is Telugu") {
 		t.Fatalf("system instruction must carry grounding rules and the console language: %q", si)
 	}
 
@@ -448,5 +448,21 @@ func TestLateInputTranscriptionStillReachesTheBrowser(t *testing.T) {
 	c.next(t, "audio_format") // the reply has started...
 	if in := c.next(t, "transcript_in"); in["text"] != "seal stock unda?" { // ...and only then is the question transcribed
 		t.Fatalf("transcript_in: %#v", in)
+	}
+}
+
+func TestSystemInstructionNamesTheLanguageNotTheLocale(t *testing.T) {
+	got := SystemInstruction("en-IN")
+	if !strings.Contains(got, "language setting is English") {
+		t.Fatalf("en-IN must be passed as English, got: %s", got)
+	}
+	if strings.Contains(got, "en-IN") {
+		t.Fatal("the raw locale code must not reach the model: it can be read as Indian and answered in Hindi")
+	}
+	if !strings.Contains(got, "if they spoke English, answer in English") {
+		t.Fatal("the mirror-the-user rule is missing")
+	}
+	if !strings.Contains(SystemInstruction("te-IN"), "Telugu") {
+		t.Fatal("te-IN must be named Telugu")
 	}
 }

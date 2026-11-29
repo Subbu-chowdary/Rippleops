@@ -59,6 +59,8 @@ export function VoiceConsole() {
   const [schema, setSchema] = useState<Schema | null>(null);
   const [engine, setEngine] = useState<"live" | "browser">("live");
   const [waitingConfirm, setWaitingConfirm] = useState("");
+  // A confirm that has been sent but whose result has not arrived yet: the card must not offer the buttons again.
+  const [confirmingId, setConfirmingId] = useState("");
   const [query, setQuery] = useState("");
   const [lang, setLang] = useState<FreeVoiceLang>("en-IN");
   const [ttsOn, setTtsOn] = useState(false);
@@ -89,6 +91,7 @@ export function VoiceConsole() {
     else if (turnCompletedAction(lt.turn)) {
       setProposalId("");
       setWaitingConfirm("");
+      setConfirmingId("");
     }
   }
 
@@ -421,13 +424,15 @@ export function VoiceConsole() {
               {pending && (
                 <ActionCard
                   action={pending}
-                  busy={busy}
+                  busy={busy || confirmingId === pending.proposal.id}
                   waitingForYou={waitingConfirm === pending.proposal.id}
                   onConfirm={() => {
                     // Only the Live session that issued a proposal can confirm it; any other proposal (typed earlier,
                     // restored after a reload, or made before Live started) goes through the regular confirm path.
-                    if (liveMode && live.active && live.issued(pending.proposal.id)) live.uiConfirm(pending.proposal.id);
-                    else void send("yes", { display: "Yes, create the work order", forceText: true });
+                    if (liveMode && live.active && live.issued(pending.proposal.id)) {
+                      setConfirmingId(pending.proposal.id);
+                      live.uiConfirm(pending.proposal.id);
+                    } else void send("yes", { display: "Yes, create the work order", forceText: true });
                   }}
                   onDiscard={() => {
                     if (liveMode && live.active && live.issued(pending.proposal.id)) live.uiDiscard(pending.proposal.id);
