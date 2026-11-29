@@ -4,6 +4,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
+
+	"github.com/rippleops/rippleops/packages/go/authz"
+	"github.com/rippleops/rippleops/packages/go/safe"
 )
 
 func wsRequest(origin, host string, protos ...string) *http.Request {
@@ -64,5 +68,29 @@ func TestWSAuthLeavesOtherRequestsAlone(t *testing.T) {
 	h.ServeHTTP(httptest.NewRecorder(), r)
 	if got == nil {
 		t.Fatal("non-WebSocket requests must pass through untouched")
+	}
+}
+
+// The public API key ships in the web bundle, so key-only traffic must never open a Live session.
+func TestLiveSocketRequiresASignedInUser(t *testing.T) {
+	const secret, apiKey = "test-secret", "public-key"
+	reached := 0
+	chain := wsAuth(nil, safe.EdgeGate(apiKey, secret)(safe.MutationGate(secret, "svc-token")(
+		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached++ }))))
+
+	rec := httptest.NewRecorder()
+	chain.ServeHTTP(rec, wsRequest("", "gateway:8080", "rippleops.live.v1", "key."+apiKey))
+	if rec.Code != http.StatusUnauthorized || reached != 0 {
+		t.Fatalf("an API key alone must be refused (code=%d reached=%d)", rec.Code, reached)
+	}
+
+	jwt, err := authz.IssueJWT(secret, authz.Claims{UserID: "u1", OrgID: "demo", Role: "operator"}, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec = httptest.NewRecorder()
+	chain.ServeHTTP(rec, wsRequest("", "gateway:8080", "rippleops.live.v1", "key."+apiKey, "auth."+jwt))
+	if reached != 1 {
+		t.Fatalf("a signed-in user must be let through (code=%d reached=%d)", rec.Code, reached)
 	}
 }

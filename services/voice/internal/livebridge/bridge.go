@@ -47,6 +47,7 @@ type Options struct {
 	Tools          ToolRunner
 	ConfirmMode    string // "ui" (default): hold confirm until the console button is pressed. "voice": trust the spoken yes.
 	MaxSessions    int
+	MaxPerOrg      int // concurrent sessions for one organisation (default 4)
 	MaxDuration    time.Duration
 	ConfirmTimeout time.Duration
 	Log            *slog.Logger
@@ -55,6 +56,8 @@ type Options struct {
 type Bridge struct {
 	Options
 	active atomic.Int32
+	orgMu  sync.Mutex
+	byOrg  map[string]int
 }
 
 func New(o Options) *Bridge {
@@ -63,6 +66,9 @@ func New(o Options) *Bridge {
 	}
 	if o.MaxSessions <= 0 {
 		o.MaxSessions = 8
+	}
+	if o.MaxPerOrg <= 0 {
+		o.MaxPerOrg = 4
 	}
 	if o.MaxDuration <= 0 {
 		o.MaxDuration = 15 * time.Minute
@@ -73,7 +79,7 @@ func New(o Options) *Bridge {
 	if o.Log == nil {
 		o.Log = slog.Default()
 	}
-	return &Bridge{Options: o}
+	return &Bridge{Options: o, byOrg: map[string]int{}}
 }
 
 // Status is safe to expose: it never includes the API key.
@@ -113,6 +119,23 @@ func (b *Bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer b.active.Add(-1)
+
+	org := r.Header.Get(authz.HeaderOrgID)
+	b.orgMu.Lock()
+	if b.byOrg[org] >= b.MaxPerOrg {
+		b.orgMu.Unlock()
+		http.Error(w, "too many live sessions for this organisation", http.StatusTooManyRequests)
+		return
+	}
+	b.byOrg[org]++
+	b.orgMu.Unlock()
+	defer func() {
+		b.orgMu.Lock()
+		if b.byOrg[org]--; b.byOrg[org] <= 0 {
+			delete(b.byOrg, org)
+		}
+		b.orgMu.Unlock()
+	}()
 
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
