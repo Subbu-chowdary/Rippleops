@@ -10,7 +10,6 @@ type RunState = "idle" | "running" | "ok" | "error";
 
 export function Workflows() {
   const [status, setStatus] = useState<RunState>("idle");
-  const [activeStage, setActiveStage] = useState(-1);
   const [result, setResult] = useState<Record<string, unknown> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [inspectorOpen, setInspectorOpen] = useState(false);
@@ -22,15 +21,10 @@ export function Workflows() {
     setResult(null);
     setInspectorOpen(true);
     setTab("runs");
-    for (let i = 0; i < STAGES.length; i++) {
-      setActiveStage(i);
-      await new Promise((r) => setTimeout(r, 180));
-    }
     try {
       const out = await runWorkers();
       setResult(out as Record<string, unknown>);
       setStatus("ok");
-      setActiveStage(STAGES.length);
     } catch (e) {
       setError(String(e));
       setStatus("error");
@@ -46,7 +40,7 @@ export function Workflows() {
           { label: "Workflows" },
         ]}
         title="Workflows"
-        description="Ingest pipeline: parse → chunk → embed → extract → graph write. Select the run for details."
+        description="Ingest pipeline: parse → chunk → embed → extract → graph write."
         actions={
           <button
             type="button"
@@ -64,28 +58,23 @@ export function Workflows() {
           <p className="caption mb-4 uppercase tracking-[0.16em]">Pipeline stages</p>
           <ol className="relative space-y-0 border-l border-white/10 pl-5">
             {STAGES.map((stage, i) => {
-              const done = activeStage > i || status === "ok";
-              const current = status === "running" && activeStage === i;
+              const done = status === "ok";
+              const current = status === "running";
               return (
                 <li key={stage} className="relative pb-6 last:pb-0">
                   <span
                     className={`absolute -left-[1.4rem] top-1 h-3 w-3 rounded-full border-2 ${
-                      done ? "border-emerald-400 bg-emerald-400" : current ? "border-blue bg-blue animate-pulse" : "border-white/30 bg-[#070b12]"
+                      done
+                        ? "border-emerald-400 bg-emerald-400"
+                        : current
+                          ? "border-blue bg-blue animate-pulse"
+                          : "border-white/30 bg-[#070b12]"
                     }`}
                   />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setInspectorOpen(true);
-                      setTab("runs");
-                    }}
-                    className="text-left"
-                  >
-                    <p className="font-display text-[15px] font-semibold text-white capitalize">{stage}</p>
-                    <p className="mt-0.5 text-[12px] text-white/40">
-                      {done ? "Complete" : current ? "In progress" : "Pending"}
-                    </p>
-                  </button>
+                  <p className="font-display text-[15px] font-semibold text-white capitalize">{stage}</p>
+                  <p className="mt-0.5 text-[12px] text-white/40">
+                    {done ? "Complete" : current ? "In progress" : "Pending"}
+                  </p>
                 </li>
               );
             })}
@@ -133,7 +122,7 @@ export function Workflows() {
               label: "Raw",
               content: (
                 <pre className="max-h-72 overflow-auto font-mono text-[10px] text-white/55">
-                  {JSON.stringify({ status, activeStage, stages: STAGES, result, error }, null, 2)}
+                  {JSON.stringify({ status, stages: STAGES, result, error }, null, 2)}
                 </pre>
               ),
             },

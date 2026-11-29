@@ -1,23 +1,25 @@
 /* Voice-first Google-simple shell */
 
+/* Auth screens — dark theme matching AppShell */
 .auth-screen {
   min-height: 100vh;
   display: grid;
   place-items: center;
   padding: 24px;
   background:
-    radial-gradient(1200px 600px at 50% -10%, rgba(23, 54, 239, 0.12), transparent 60%),
-    #f7f8fa;
+    radial-gradient(1200px 600px at 50% -10%, rgba(23, 54, 239, 0.14), transparent 60%),
+    #070b12;
 }
 
 .auth-card {
   width: min(420px, 100%);
-  background: #fff;
-  border: 1px solid #e6e8ee;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 16px;
   padding: 28px 24px;
   display: grid;
   gap: 12px;
+  backdrop-filter: blur(20px);
 }
 
 .auth-brand {
@@ -25,18 +27,19 @@
   font-size: 13px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #5a6573;
+  color: rgba(255, 255, 255, 0.4);
 }
 
 .auth-card h1 {
   margin: 0;
   font-family: var(--font-display);
   font-size: 28px;
+  color: #fff;
 }
 
 .auth-sub,
 .muted {
-  color: #5a6573;
+  color: rgba(255, 255, 255, 0.5);
   margin: 0;
 }
 
@@ -44,14 +47,21 @@
   display: grid;
   gap: 6px;
   font-size: 13px;
-  color: #2a3340;
+  color: rgba(255, 255, 255, 0.65);
 }
 
 .auth-card input {
-  border: 1px solid #d7dde6;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
   padding: 10px 12px;
   font: inherit;
+  background: rgba(0, 0, 0, 0.3);
+  color: #fff;
+}
+
+.auth-card input:focus {
+  outline: none;
+  border-color: #1736ef;
 }
 
 .auth-card button,
@@ -74,7 +84,7 @@
 }
 
 .auth-error {
-  color: #b42318;
+  color: #f87171;
   font-size: 13px;
   margin: 0;
 }
@@ -82,13 +92,18 @@
 .auth-foot {
   font-size: 13px;
   margin: 4px 0 0;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.auth-foot a {
+  color: #8ea2ff;
 }
 
 .invite-share {
-  border: 1px dashed #1736ef;
+  border: 1px dashed rgba(23, 54, 239, 0.5);
   border-radius: 12px;
   padding: 14px;
-  background: #f3f5ff;
+  background: rgba(23, 54, 239, 0.08);
 }
 
 .invite-share code {
@@ -97,6 +112,7 @@
   font-size: 18px;
   font-weight: 700;
   letter-spacing: 0.04em;
+  color: #8ea2ff;
 }
 
 .assistant {

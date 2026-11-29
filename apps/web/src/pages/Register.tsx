@@ -14,7 +14,7 @@ export function Register() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (!loading && token && !shareCode) return <Navigate to="/home" replace />;
+  if (!loading && token && !shareCode) return <Navigate to="/app/ask" replace />;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -49,8 +49,8 @@ export function Register() {
               <code>{shareCode}</code>
             </div>
           )}
-          <button type="button" onClick={() => nav("/home")}>
-            Open assistant
+          <button type="button" onClick={() => nav("/app/ask")}>
+            Open console
           </button>
         </div>
       </div>
