@@ -116,6 +116,8 @@ make_env() {
   ( umask 077; cp "$src" "$target" )
   sed -i "s/CHANGE_ME_DB_PASSWORD/$db_password/g" "$target"
   set_var "$target" POSTGRES_PASSWORD "$db_password"
+  set_var "$target" RIPPLEOPS_ENV production
+  set_var "$target" RIPPLEOPS_TRUSTED_PROXIES 2
   set_var "$target" RIPPLEOPS_JWT_SECRET "$(rand_hex 32)"
   set_var "$target" RIPPLEOPS_SERVICE_TOKEN "$(rand_hex 24)"
   set_var "$target" RIPPLEOPS_API_KEY "$api_key"

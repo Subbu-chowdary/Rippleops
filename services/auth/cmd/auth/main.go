@@ -35,6 +35,8 @@ func main() {
 	addr := env("AUTH_HTTP_ADDR", ":8085")
 	dsn := firstNonEmpty(os.Getenv("DATABASE_URL"), os.Getenv("RIPPLEOPS_METADATA_DSN"))
 	jwtSecret := env("RIPPLEOPS_JWT_SECRET", "rippleops-jwt-dev-change-me")
+	tokenTTL := durationEnv("RIPPLEOPS_JWT_TTL", 8*time.Hour)
+	attempts := newLockout(intEnv("RIPPLEOPS_LOGIN_MAX_FAILS", 5), 15*time.Minute, durationEnv("RIPPLEOPS_LOGIN_LOCK", 15*time.Minute))
 	bootstrapInvite := env("RIPPLEOPS_BOOTSTRAP_INVITE", "RIPPLE-DEMO")
 	bootstrapOrg := env("RIPPLEOPS_BOOTSTRAP_ORG", "Workspace")
 	referralCode := env("RIPPLEOPS_REFERRAL_CODE", store.DefaultReferralCode) // LETMEIN from env
@@ -44,6 +46,11 @@ func main() {
 		Format: env("RIPPLEOPS_LOG_FORMAT", "json"),
 	})
 	slog.SetDefault(log)
+
+	if err := authz.CheckSecrets(map[string]string{"RIPPLEOPS_JWT_SECRET": jwtSecret, "RIPPLEOPS_SERVICE_TOKEN": os.Getenv("RIPPLEOPS_SERVICE_TOKEN")}, map[string]int{"RIPPLEOPS_JWT_SECRET": 32}); err != nil {
+		log.Error(err.Error())
+		os.Exit(1)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -85,6 +92,10 @@ func main() {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		if err := ValidatePassword(body.Password, body.Email); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		res, err := st.Register(r.Context(), store.RegisterInput{
 			Email: body.Email, Password: body.Password, Name: body.Name, InviteCode: body.InviteCode,
 		})
@@ -99,7 +110,7 @@ func main() {
 		token, err := authz.IssueJWT(jwtSecret, authz.Claims{
 			UserID: res.User.ID, OrgID: res.User.OrgID, StoreKey: sk,
 			Email: res.User.Email, Role: res.User.Role,
-		}, 24*time.Hour)
+		}, tokenTTL)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -122,11 +133,22 @@ func main() {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		if locked, wait := attempts.Locked(body.Email, time.Now()); locked {
+			w.Header().Set("Retry-After", retryAfterText(wait))
+			http.Error(w, "too many failed sign-ins; try again later", http.StatusTooManyRequests)
+			return
+		}
 		u, org, err := st.Authenticate(r.Context(), body.Email, body.Password)
 		if err != nil {
+			if errors.Is(err, store.ErrForbidden) || errors.Is(err, store.ErrNotFound) {
+				if attempts.Fail(body.Email, time.Now()) {
+					slog.Warn("sign-in locked after repeated failures")
+				}
+			}
 			writeStoreErr(w, err)
 			return
 		}
+		attempts.Success(body.Email)
 		sk := org.StoreKey
 		if sk == "" {
 			sk = org.ID
@@ -134,7 +156,7 @@ func main() {
 		token, err := authz.IssueJWT(jwtSecret, authz.Claims{
 			UserID: u.ID, OrgID: u.OrgID, StoreKey: sk,
 			Email: u.Email, Role: u.Role,
-		}, 24*time.Hour)
+		}, tokenTTL)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -812,4 +834,18 @@ func firstNonEmpty(vs ...string) string {
 		}
 	}
 	return ""
+}
+
+func durationEnv(k string, def time.Duration) time.Duration {
+	if d, err := time.ParseDuration(os.Getenv(k)); err == nil && d > 0 {
+		return d
+	}
+	return def
+}
+
+func intEnv(k string, def int) int {
+	if n, err := strconv.Atoi(os.Getenv(k)); err == nil && n > 0 {
+		return n
+	}
+	return def
 }

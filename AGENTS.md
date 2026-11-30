@@ -46,7 +46,8 @@ Postgres-backed tests are skipped unless `DATABASE_URL` is set. CI does not set 
 5. **Go 1.22 compatibility.** CI builds with it. No `t.Context()`, no APIs newer than 1.22. Check with `GOTOOLCHAIN=go1.22.12 go test ./...`.
 6. **Relate rules.** One writer per store. Keep `.cypherlite.lock` and `.writer` files. A store cannot be inside another store's directory (graphs are sibling directories). Do not delete store files to "fix" an open error.
 7. **Be honest about verification.** Say what you ran and what you did not. Never quote latency or quality numbers measured against the simulator (`fakelive`) as Gemini's. A feature is not "done" because it compiles.
-8. **Agents (configured assistants) are enforced in the voice service**, twice for tools. If you add a tool, add it to `agentpolicy` and write a refusal test that proves a refused call touches no service.
+8. **Secure by default in production.** `RIPPLEOPS_ENV=production` means every route needs a signed-in user, weak secrets stop the service from starting, and nothing defaults to the `demo` org. Do not add a public route without adding it to `authz.RequireLogin`'s allow list and a test. New expensive endpoints go in a class in `services/gateway/cmd/gateway/edge.go`.
+9. **Agents (configured assistants) are enforced in the voice service**, twice for tools. If you add a tool, add it to `agentpolicy` and write a refusal test that proves a refused call touches no service.
 
 ## Conventions
 

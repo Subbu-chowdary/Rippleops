@@ -52,6 +52,7 @@ services:
       RIPPLEOPS_RELATE_REQUIRED: "1"
       RIPPLEOPS_STORE_PATH: /data/rippleops-store
       RIPPLEOPS_SERVICE_TOKEN: ${RIPPLEOPS_SERVICE_TOKEN:-rippleops-svc-dev}
+      RIPPLEOPS_ENV: ${RIPPLEOPS_ENV:-development}
       RIPPLEOPS_FAST_URL: ${RIPPLEOPS_FAST_URL:-http://fast:8087}
       RIPPLEOPS_CACHE_TTL_SEC: ${RIPPLEOPS_CACHE_TTL_SEC:-60}
       RIPPLEOPS_DEFAULT_ORG: ${RIPPLEOPS_DEFAULT_ORG:-demo}
@@ -78,6 +79,7 @@ services:
       ACTIONS_HTTP_ADDR: :8082
       GRAPH_SERVICE_URL: http://graph:8081
       RIPPLEOPS_SERVICE_TOKEN: ${RIPPLEOPS_SERVICE_TOKEN:-rippleops-svc-dev}
+      RIPPLEOPS_ENV: ${RIPPLEOPS_ENV:-development}
       RIPPLEOPS_JWT_SECRET: ${RIPPLEOPS_JWT_SECRET:-rippleops-jwt-dev-change-me}
       RIPPLEOPS_PROPOSALS_PATH: /data/proposals
     volumes:
@@ -98,6 +100,7 @@ services:
       GRAPH_SERVICE_URL: http://graph:8081
       ACTIONS_SERVICE_URL: http://actions:8082
       RIPPLEOPS_SERVICE_TOKEN: ${RIPPLEOPS_SERVICE_TOKEN:-rippleops-svc-dev}
+      RIPPLEOPS_ENV: ${RIPPLEOPS_ENV:-development}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       RIPPLEOPS_VOICE_MODE: ${RIPPLEOPS_VOICE_MODE:-text_turn}
       GEMINI_LIVE_MODEL: ${GEMINI_LIVE_MODEL:-}
@@ -139,6 +142,7 @@ services:
       RIPPLEOPS_BOOTSTRAP_ORG_ID: ${RIPPLEOPS_BOOTSTRAP_ORG_ID:-demo}
       RIPPLEOPS_REFERRAL_CODE: ${RIPPLEOPS_REFERRAL_CODE:-LETMEIN}
       RIPPLEOPS_SERVICE_TOKEN: ${RIPPLEOPS_SERVICE_TOKEN:-rippleops-svc-dev}
+      RIPPLEOPS_ENV: ${RIPPLEOPS_ENV:-development}
       AUTH_MIGRATIONS_PATH: /app/migrations/001_init.sql
     expose:
       - "8085"
@@ -159,6 +163,7 @@ services:
       RIPPLEOPS_CORPUS_PATH: /data/corpus
       RIPPLEOPS_CONNECTORS_PATH: /data/connectors
       RIPPLEOPS_SERVICE_TOKEN: ${RIPPLEOPS_SERVICE_TOKEN:-rippleops-svc-dev}
+      RIPPLEOPS_ENV: ${RIPPLEOPS_ENV:-development}
       RIPPLEOPS_FAST_URL: ${RIPPLEOPS_FAST_URL:-http://fast:8087}
       TEMPORAL_HOST: temporal:7233
     volumes:
@@ -185,6 +190,7 @@ services:
       AUTH_SERVICE_URL: http://auth:8085
       RIPPLEOPS_CORPUS_PATH: /data/corpus
       RIPPLEOPS_SERVICE_TOKEN: ${RIPPLEOPS_SERVICE_TOKEN:-rippleops-svc-dev}
+      RIPPLEOPS_ENV: ${RIPPLEOPS_ENV:-development}
       TEMPORAL_HOST: temporal:7233
       TEMPORAL_TASK_QUEUE: rippleops-ingest
     volumes:
@@ -204,6 +210,7 @@ services:
       GRAPH_SERVICE_URL: http://graph:8081
       INGEST_SERVICE_URL: http://ingest:8084
       RIPPLEOPS_SERVICE_TOKEN: ${RIPPLEOPS_SERVICE_TOKEN:-rippleops-svc-dev}
+      RIPPLEOPS_ENV: ${RIPPLEOPS_ENV:-development}
       RIPPLEOPS_API_KEY: ${RIPPLEOPS_API_KEY:-rippleops-dev-key}
       RIPPLEOPS_CONNECTORS_PATH: /data/connectors
       RIPPLEOPS_CORPUS_PATH: /data/corpus
@@ -251,7 +258,10 @@ services:
       AUTH_SERVICE_URL: http://auth:8085
       RIPPLEOPS_API_KEY: ${RIPPLEOPS_API_KEY:-rippleops-dev-key}
       RIPPLEOPS_JWT_SECRET: ${RIPPLEOPS_JWT_SECRET:-rippleops-jwt-dev-change-me}
+      RIPPLEOPS_TRUSTED_PROXIES: ${RIPPLEOPS_TRUSTED_PROXIES:-1}
+      RIPPLEOPS_REQUIRE_LOGIN: ${RIPPLEOPS_REQUIRE_LOGIN:-}
       RIPPLEOPS_SERVICE_TOKEN: ${RIPPLEOPS_SERVICE_TOKEN:-rippleops-svc-dev}
+      RIPPLEOPS_ENV: ${RIPPLEOPS_ENV:-development}
       GATEWAY_CORS_ORIGINS: ${GATEWAY_CORS_ORIGINS:-http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:8080,http://localhost:8080}
     ports:
       - "8080:8080"

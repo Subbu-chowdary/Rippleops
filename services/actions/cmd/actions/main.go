@@ -9,6 +9,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rippleops/rippleops/packages/go/authz"
 	"github.com/rippleops/rippleops/packages/go/logging"
 	"github.com/rippleops/rippleops/packages/go/otelx"
 )
@@ -23,6 +24,10 @@ func main() {
 		Format: env("RIPPLEOPS_LOG_FORMAT", "json"),
 	})
 	slog.SetDefault(log)
+	if err := authz.CheckSecrets(map[string]string{"RIPPLEOPS_SERVICE_TOKEN": serviceToken, "RIPPLEOPS_JWT_SECRET": jwtSecret}, map[string]int{"RIPPLEOPS_JWT_SECRET": 32}); err != nil {
+		log.Error(err.Error())
+		os.Exit(1)
+	}
 
 	otelCtx, otelStop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer otelStop()

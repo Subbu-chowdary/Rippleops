@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -37,6 +38,10 @@ func main() {
 		Format: env("RIPPLEOPS_LOG_FORMAT", "json"),
 	})
 	slog.SetDefault(log)
+	if err := authz.CheckSecrets(map[string]string{"RIPPLEOPS_JWT_SECRET": jwtSecret, "RIPPLEOPS_SERVICE_TOKEN": serviceToken}, map[string]int{"RIPPLEOPS_JWT_SECRET": 32}); err != nil {
+		log.Error(err.Error())
+		os.Exit(1)
+	}
 	if apiKey == "" {
 		log.Warn("RIPPLEOPS_API_KEY empty — gateway will reject non-health requests")
 	}
@@ -200,7 +205,8 @@ func main() {
 	})))
 
 	graphs := newGraphResolver(authURL)
-	handler := wsAuth(corsOrigins, safe.EdgeGate(apiKey, jwtSecret)(authz.CORS(corsOrigins)(graphs.Middleware(mux))))
+	trusted, _ := strconv.Atoi(env("RIPPLEOPS_TRUSTED_PROXIES", "0"))
+	handler := rateLimit(trusted, wsAuth(corsOrigins, edgeGate(apiKey, jwtSecret, serviceToken)(authz.CORS(corsOrigins)(graphs.Middleware(mux)))))
 	httpServer := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -252,7 +258,7 @@ func proxy(target, strip, add, serviceToken string) http.Handler {
 }
 
 func injectOrgHeader(r *http.Request) {
-	injectOrgHeaderWithDefault(r, env("RIPPLEOPS_DEFAULT_ORG", "demo"))
+	injectOrgHeaderWithDefault(r, defaultOrg())
 }
 
 func injectOrgHeaderWithDefault(r *http.Request, defaultOrg string) {
@@ -304,4 +310,13 @@ func env(k, def string) string {
 		return v
 	}
 	return def
+}
+
+// defaultOrg is the organisation an API-key-only request belongs to. In strict mode there is none: every request
+// carries a user, so nothing falls back to the demo organisation.
+func defaultOrg() string {
+	if authz.RequireLoginEnabled() {
+		return ""
+	}
+	return env("RIPPLEOPS_DEFAULT_ORG", "demo")
 }

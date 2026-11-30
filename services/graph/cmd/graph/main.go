@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rippleops/rippleops/packages/go/authz"
 	"github.com/rippleops/rippleops/packages/go/logging"
 	"github.com/rippleops/rippleops/packages/go/otelx"
 	"github.com/rippleops/rippleops/services/graph/internal/api"
@@ -27,6 +28,10 @@ func main() {
 		Format: env("RIPPLEOPS_LOG_FORMAT", "json"),
 	})
 	slog.SetDefault(log)
+	if err := authz.CheckSecrets(map[string]string{"RIPPLEOPS_SERVICE_TOKEN": os.Getenv("RIPPLEOPS_SERVICE_TOKEN")}, nil); err != nil {
+		log.Error(err.Error())
+		os.Exit(1)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

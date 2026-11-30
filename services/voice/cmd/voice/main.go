@@ -33,6 +33,10 @@ func main() {
 		Format: env("RIPPLEOPS_LOG_FORMAT", "json"),
 	})
 	slog.SetDefault(log)
+	if err := authz.CheckSecrets(map[string]string{"RIPPLEOPS_SERVICE_TOKEN": os.Getenv("RIPPLEOPS_SERVICE_TOKEN")}, nil); err != nil {
+		log.Error(err.Error())
+		os.Exit(1)
+	}
 
 	otelCtx, otelStop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer otelStop()

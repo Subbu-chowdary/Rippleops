@@ -28,3 +28,11 @@ describe("describeError", () => {
     expect(describeError(undefined)).not.toBe("");
   });
 });
+
+describe("rate limits", () => {
+  it("is not reported as workspace capacity", () => {
+    expect(describeError("429 too many requests, try again in 12 seconds")).toBe("Too many requests. Wait 12 seconds and try again.");
+    expect(describeError("too many failed sign-ins; try again later")).toMatch(/Too many requests/);
+    expect(describeError("429")).not.toMatch(/capacity/i);
+  });
+});

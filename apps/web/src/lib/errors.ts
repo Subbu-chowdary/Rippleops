@@ -19,7 +19,11 @@ export function describeError(e: unknown): string {
   if (/\b403\b|forbidden|not allowed|insufficient role/.test(l)) {
     return "You don't have permission to do that. Ask an admin for access.";
   }
-  if (/\b507\b|\b429\b|capacity|storage limit/.test(l)) {
+  if (/\b429\b|too many (requests|failed)|rate limit/.test(l)) {
+    const m = l.match(/try again in (\d+) seconds?/);
+    return m ? `Too many requests. Wait ${m[1]} seconds and try again.` : "Too many requests. Wait a moment and try again.";
+  }
+  if (/\b507\b|capacity|storage limit/.test(l)) {
     return "The workspace is at capacity. Ask an admin to free space or raise the limit, then retry.";
   }
   if (/unresolved conflict|contradict/.test(l)) {
