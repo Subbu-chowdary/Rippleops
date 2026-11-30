@@ -88,6 +88,12 @@ load_env() {
       ;;
   esac
 
+  # A server keeps its real secrets in an untracked "<profile>.local" file (.env.production.local, ignored by git),
+  # so deploying never fights local edits to the committed profile.
+  if [[ -n "$file" && -f "$file.local" ]]; then
+    file="$file.local"
+  fi
+
   if [[ -z "$file" || ! -f "$file" ]]; then
     if [[ ! -f "$ROOT/.env.dev" && -f "$ROOT/.env.example" ]]; then
       cp "$ROOT/.env.example" "$ROOT/.env.dev"

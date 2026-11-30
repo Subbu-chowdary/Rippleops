@@ -1,0 +1,240 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1040" width="1600" height="1040" font-family="Inter, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e3e6fb"/><stop offset="0.5" stop-color="#f4f1ec"/><stop offset="1" stop-color="#f7efe6"/></linearGradient>
+<linearGradient id="deep" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1427b8"/><stop offset="0.45" stop-color="#2a3df0"/><stop offset="1" stop-color="#3e55f7"/></linearGradient>
+<linearGradient id="deep2" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#10209f"/><stop offset="0.5" stop-color="#2236e0"/><stop offset="1" stop-color="#2f46ee"/></linearGradient>
+<linearGradient id="graphband" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0b3fb8"/><stop offset="0.35" stop-color="#1c6cf0"/><stop offset="1" stop-color="#2d86f7"/></linearGradient>
+<linearGradient id="protect" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#cfd8ff"/><stop offset="0.5" stop-color="#d7e5ff"/><stop offset="1" stop-color="#c6dcff"/></linearGradient>
+<filter id="sh" x="-5%" y="-5%" width="110%" height="120%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#1b2a8a" flood-opacity="0.12"/></filter>
+</defs>
+<rect x="0" y="0" width="1600" height="1040" rx="0" fill="url(#bg)" stroke="none" stroke-width="1" />
+<text x="800.0" y="52" font-size="38" font-weight="800" fill="#0b1220" text-anchor="middle" >RippleOps Voice Decision Platform</text>
+<text x="800.0" y="84" font-size="18" font-weight="500" fill="#33415c" text-anchor="middle" >Voice-first agents that answer from your own knowledge graph, and only act after you confirm.</text>
+<rect x="40.0" y="112" width="365.0" height="142" rx="16" fill="#fff" stroke="none" stroke-width="1" filter="url(#sh)"/>
+<rect x="40.0" y="112" width="365.0" height="54" rx="16" fill="url(#deep)" stroke="none" stroke-width="1" />
+<rect x="40.0" y="142" width="365.0" height="24" rx="0" fill="url(#deep)" stroke="none" stroke-width="1" />
+<text x="60.0" y="146" font-size="19" font-weight="700" fill="#fff" text-anchor="start" >RippleOps Console</text>
+<rect x="56.0" y="182" width="43" height="26" rx="13" fill="#eef1ff" stroke="none" stroke-width="1.2" />
+<text x="77.5" y="199.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Ask</text>
+<rect x="107.0" y="182" width="57" height="26" rx="13" fill="#eef1ff" stroke="none" stroke-width="1.2" />
+<text x="135.5" y="199.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Graph</text>
+<rect x="172.0" y="182" width="113" height="26" rx="13" fill="#eef1ff" stroke="none" stroke-width="1.2" />
+<text x="228.5" y="199.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Relationships</text>
+<rect x="293.0" y="182" width="71" height="26" rx="13" fill="#eef1ff" stroke="none" stroke-width="1.2" />
+<text x="328.5" y="199.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Sources</text>
+<rect x="56.0" y="216" width="78" height="26" rx="13" fill="#eef1ff" stroke="none" stroke-width="1.2" />
+<text x="95.0" y="233.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Activity</text>
+<rect x="142.0" y="216" width="85" height="26" rx="13" fill="#eef1ff" stroke="none" stroke-width="1.2" />
+<text x="184.5" y="233.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Conflicts</text>
+<line x1="222.5" y1="254" x2="222.5" y2="288" stroke="#8f9be0" stroke-width="1.6"/>
+<rect x="425.0" y="112" width="365.0" height="142" rx="16" fill="#fff" stroke="none" stroke-width="1" filter="url(#sh)"/>
+<rect x="425.0" y="112" width="365.0" height="54" rx="16" fill="url(#deep)" stroke="none" stroke-width="1" />
+<rect x="425.0" y="142" width="365.0" height="24" rx="0" fill="url(#deep)" stroke="none" stroke-width="1" />
+<text x="445.0" y="146" font-size="19" font-weight="700" fill="#fff" text-anchor="start" >Voice agents</text>
+<rect x="441.0" y="182" width="99" height="26" rx="13" fill="#eef1ff" stroke="none" stroke-width="1.2" />
+<text x="490.5" y="199.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Gemini Live</text>
+<rect x="548.0" y="182" width="190" height="26" rx="13" fill="#eef1ff" stroke="none" stroke-width="1.2" />
+<text x="643.0" y="199.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Telugu · Hindi · English</text>
+<rect x="441.0" y="216" width="78" height="26" rx="13" fill="#eef1ff" stroke="none" stroke-width="1.2" />
+<text x="480.0" y="233.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Barge-in</text>
+<rect x="527.0" y="216" width="134" height="26" rx="13" fill="#eef1ff" stroke="none" stroke-width="1.2" />
+<text x="594.0" y="233.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Live transcripts</text>
+<line x1="607.5" y1="254" x2="607.5" y2="288" stroke="#8f9be0" stroke-width="1.6"/>
+<rect x="810.0" y="112" width="365.0" height="142" rx="16" fill="#fff" stroke="none" stroke-width="1" filter="url(#sh)"/>
+<rect x="810.0" y="112" width="365.0" height="54" rx="16" fill="url(#deep)" stroke="none" stroke-width="1" />
+<rect x="810.0" y="142" width="365.0" height="24" rx="0" fill="url(#deep)" stroke="none" stroke-width="1" />
+<text x="830.0" y="146" font-size="19" font-weight="700" fill="#fff" text-anchor="start" >Decision agents</text>
+<rect x="826.0" y="182" width="155" height="26" rx="13" fill="#eef1ff" stroke="none" stroke-width="1.2" />
+<text x="903.5" y="199.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Propose work orders</text>
+<rect x="989.0" y="182" width="127" height="26" rx="13" fill="#eef1ff" stroke="none" stroke-width="1.2" />
+<text x="1052.5" y="199.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Check inventory</text>
+<rect x="826.0" y="216" width="141" height="26" rx="13" fill="#eef1ff" stroke="none" stroke-width="1.2" />
+<text x="896.5" y="233.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Resolve conflicts</text>
+<rect x="975.0" y="216" width="183" height="26" rx="13" fill="#eef1ff" stroke="none" stroke-width="1.2" />
+<text x="1066.5" y="233.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Read back, then confirm</text>
+<line x1="992.5" y1="254" x2="992.5" y2="288" stroke="#8f9be0" stroke-width="1.6"/>
+<rect x="1195.0" y="112" width="365.0" height="142" rx="16" fill="#fff" stroke="none" stroke-width="1" filter="url(#sh)"/>
+<rect x="1195.0" y="112" width="365.0" height="54" rx="16" fill="#a9b6dc" stroke="none" stroke-width="1" />
+<rect x="1195.0" y="142" width="365.0" height="24" rx="0" fill="#a9b6dc" stroke="none" stroke-width="1" />
+<text x="1215.0" y="146" font-size="19" font-weight="700" fill="#fff" text-anchor="start" >Other agents and tools</text>
+<rect x="1211.0" y="182" width="92" height="26" rx="13" fill="#eef1ff" stroke="none" stroke-width="1.2" />
+<text x="1257.0" y="199.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >MCP server</text>
+<rect x="1311.0" y="182" width="120" height="26" rx="13" fill="#eef1ff" stroke="none" stroke-width="1.2" />
+<text x="1371.0" y="199.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Push documents</text>
+<rect x="1211.0" y="216" width="127" height="26" rx="13" fill="#eef1ff" stroke="none" stroke-width="1.2" />
+<text x="1274.5" y="233.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >REST / webhooks</text>
+<line x1="1377.5" y1="254" x2="1377.5" y2="288" stroke="#8f9be0" stroke-width="1.6"/>
+<rect x="40" y="292" width="1520" height="160" rx="18" fill="url(#deep2)" stroke="none" stroke-width="1" filter="url(#sh)"/>
+<text x="72" y="354" font-size="24" font-weight="800" fill="#fff" text-anchor="start" >RippleOps Agents</text>
+<text x="72" y="382" font-size="14" font-weight="500" fill="#c9d1ff" text-anchor="start" >Understand, retrieve, decide, confirm, act</text>
+<text x="418" y="324" font-size="16" font-weight="700" fill="#fff" text-anchor="start" >Agent runtime</text>
+<text x="610" y="324" font-size="16" font-weight="700" fill="#fff" text-anchor="start" >Tool orchestration</text>
+<text x="830" y="324" font-size="16" font-weight="700" fill="#fff" text-anchor="start" >Confirm-first actions</text>
+<text x="1040" y="324" font-size="16" font-weight="700" fill="#fff" text-anchor="start" >Observability</text>
+<rect x="398" y="340" width="740" height="92" rx="12" fill="#fff" stroke="none" stroke-width="1" />
+<text x="418" y="366" font-size="14" font-weight="700" fill="#1e2a78" text-anchor="start" >Voice decision loop</text>
+<rect x="418" y="384" width="94" height="30" rx="15" fill="#e8ecff" stroke="none" stroke-width="1" />
+<text x="465.0" y="404" font-size="12.5" font-weight="700" fill="#1e2a78" text-anchor="middle" >Understand</text>
+<text x="519" y="404" font-size="16" font-weight="700" fill="#6b7ac9" text-anchor="middle" >›</text>
+<rect x="527" y="384" width="136" height="30" rx="15" fill="#e8ecff" stroke="none" stroke-width="1" />
+<text x="595.0" y="404" font-size="12.5" font-weight="700" fill="#1e2a78" text-anchor="middle" >Search the graph</text>
+<text x="670" y="404" font-size="16" font-weight="700" fill="#6b7ac9" text-anchor="middle" >›</text>
+<rect x="678" y="384" width="66" height="30" rx="15" fill="#e8ecff" stroke="none" stroke-width="1" />
+<text x="711.0" y="404" font-size="12.5" font-weight="700" fill="#1e2a78" text-anchor="middle" >Decide</text>
+<text x="751" y="404" font-size="16" font-weight="700" fill="#6b7ac9" text-anchor="middle" >›</text>
+<rect x="759" y="384" width="73" height="30" rx="15" fill="#e8ecff" stroke="none" stroke-width="1" />
+<text x="795.5" y="404" font-size="12.5" font-weight="700" fill="#1e2a78" text-anchor="middle" >Propose</text>
+<text x="839" y="404" font-size="16" font-weight="700" fill="#6b7ac9" text-anchor="middle" >›</text>
+<rect x="847" y="384" width="87" height="30" rx="15" fill="#e8ecff" stroke="none" stroke-width="1" />
+<text x="890.5" y="404" font-size="12.5" font-weight="700" fill="#1e2a78" text-anchor="middle" >Read back</text>
+<text x="941" y="404" font-size="16" font-weight="700" fill="#6b7ac9" text-anchor="middle" >›</text>
+<rect x="949" y="384" width="73" height="30" rx="15" fill="#e8ecff" stroke="none" stroke-width="1" />
+<text x="985.5" y="404" font-size="12.5" font-weight="700" fill="#1e2a78" text-anchor="middle" >Confirm</text>
+<text x="1029" y="404" font-size="16" font-weight="700" fill="#6b7ac9" text-anchor="middle" >›</text>
+<rect x="1037" y="384" width="45" height="30" rx="15" fill="#e8ecff" stroke="none" stroke-width="1" />
+<text x="1059.5" y="404" font-size="12.5" font-weight="700" fill="#1e2a78" text-anchor="middle" >Act</text>
+<rect x="1158" y="340" width="382" height="92" rx="12" fill="#fff" stroke="none" stroke-width="1" />
+<text x="1178" y="366" font-size="14" font-weight="700" fill="#1e2a78" text-anchor="start" >Model hub</text>
+<rect x="1178" y="380" width="99" height="26" rx="13" fill="#e8ecff" stroke="none" stroke-width="1.2" />
+<text x="1227.5" y="397.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Gemini Live</text>
+<rect x="1285" y="380" width="64" height="26" rx="13" fill="#e8ecff" stroke="none" stroke-width="1.2" />
+<text x="1317.0" y="397.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Gemini</text>
+<rect x="1357" y="380" width="92" height="26" rx="13" fill="#e8ecff" stroke="none" stroke-width="1.2" />
+<text x="1403.0" y="397.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Embeddings</text>
+<text x="1178" y="426" font-size="11.5" font-weight="500" fill="#5b678f" text-anchor="start" >Keys and model ids come from the environment.</text>
+<line x1="500.0" y1="452" x2="500.0" y2="480" stroke="#8f9be0" stroke-width="1.6"/>
+<line x1="1100.0" y1="452" x2="1100.0" y2="480" stroke="#8f9be0" stroke-width="1.6"/>
+<rect x="40" y="480" width="1520" height="214" rx="18" fill="url(#graphband)" stroke="none" stroke-width="1" filter="url(#sh)"/>
+<rect x="60" y="498" width="250" height="178" rx="14" fill="#fff" stroke="none" stroke-width="1" opacity="0.97"/>
+<text x="78" y="530" font-size="24" font-weight="800" fill="#0b3fb8" text-anchor="start" >Relate</text>
+<text x="78" y="556" font-size="18" font-weight="700" fill="#0b3fb8" text-anchor="start" >Knowledge graph</text>
+<text x="78" y="582" font-size="13" font-weight="500" fill="#3a4a7a" text-anchor="start" >Embedded graph database</text>
+<text x="78" y="602" font-size="13" font-weight="500" fill="#3a4a7a" text-anchor="start" >One store per graph</text>
+<text x="78" y="622" font-size="13" font-weight="500" fill="#3a4a7a" text-anchor="start" >One Go writer, no lock fights</text>
+<text x="78" y="646" font-size="12.5" font-weight="600" fill="#1c6cf0" text-anchor="start" font-family="IBM Plex Mono, Menlo, monospace">Inspect it: make inspect</text>
+<line x1="360" y1="580" x2="452" y2="550" stroke="#cfe0ff" stroke-width="1.6"/>
+<line x1="452" y1="550" x2="565" y2="570" stroke="#cfe0ff" stroke-width="1.6"/>
+<line x1="470" y1="618" x2="565" y2="570" stroke="#cfe0ff" stroke-width="1.6"/>
+<line x1="700" y1="554" x2="565" y2="570" stroke="#cfe0ff" stroke-width="1.6"/>
+<line x1="700" y1="554" x2="708" y2="618" stroke="#cfe0ff" stroke-width="1.6"/>
+<line x1="700" y1="554" x2="808" y2="570" stroke="#cfe0ff" stroke-width="1.6"/>
+<line x1="808" y1="570" x2="905" y2="544" stroke="#cfe0ff" stroke-width="1.6"/>
+<line x1="808" y1="570" x2="886" y2="618" stroke="#cfe0ff" stroke-width="1.6"/>
+<line x1="905" y1="544" x2="990" y2="576" stroke="#cfe0ff" stroke-width="1.6"/>
+<line x1="565" y1="570" x2="630" y2="618" stroke="#cfe0ff" stroke-width="1.6"/>
+<line x1="582" y1="530" x2="565" y2="570" stroke="#cfe0ff" stroke-width="1.6"/>
+<line x1="582" y1="530" x2="700" y2="554" stroke="#cfe0ff" stroke-width="1.6"/>
+<circle cx="360" cy="580" r="27" fill="#334155" stroke="#fff" stroke-width="2.5"/>
+<text x="360" y="584" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" >Plant</text>
+<circle cx="452" cy="550" r="27" fill="#0369a1" stroke="#fff" stroke-width="2.5"/>
+<text x="452" y="554" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" >Line</text>
+<circle cx="565" cy="570" r="30" fill="#1736ef" stroke="#fff" stroke-width="2.5"/>
+<text x="565" y="574" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle" >Machine</text>
+<circle cx="470" cy="618" r="27" fill="#a16207" stroke="#fff" stroke-width="2.5"/>
+<text x="470" y="622" font-size="9" font-weight="700" fill="#fff" text-anchor="middle" >Component</text>
+<circle cx="700" cy="554" r="30" fill="#7c3aed" stroke="#fff" stroke-width="2.5"/>
+<text x="700" y="558" font-size="12.5" font-weight="700" fill="#fff" text-anchor="middle" >Ticket</text>
+<circle cx="708" cy="618" r="27" fill="#b42318" stroke="#fff" stroke-width="2.5"/>
+<text x="708" y="622" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" >Fault</text>
+<circle cx="808" cy="570" r="27" fill="#0e7490" stroke="#fff" stroke-width="2.5"/>
+<text x="808" y="574" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" >Fix</text>
+<circle cx="905" cy="544" r="27" fill="#067647" stroke="#fff" stroke-width="2.5"/>
+<text x="905" y="548" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" >Part</text>
+<circle cx="886" cy="618" r="27" fill="#be185d" stroke="#fff" stroke-width="2.5"/>
+<text x="886" y="622" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" >Step</text>
+<circle cx="990" cy="576" r="27" fill="#566174" stroke="#fff" stroke-width="2.5"/>
+<text x="990" y="580" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" >Bin</text>
+<circle cx="630" cy="618" r="27" fill="#b45309" stroke="#fff" stroke-width="2.5"/>
+<text x="630" y="622" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" >Person</text>
+<circle cx="582" cy="530" r="27" fill="#566174" stroke="#fff" stroke-width="2.5"/>
+<text x="582" y="534" font-size="10" font-weight="700" fill="#fff" text-anchor="middle" >Document</text>
+<rect x="1060" y="498" width="220" height="178" rx="14" fill="#fff" stroke="none" stroke-width="1" opacity="0.97"/>
+<text x="1078" y="526" font-size="16" font-weight="800" fill="#0b3fb8" text-anchor="start" >Hybrid retrieval</text>
+<rect x="1074" y="540" width="99" height="26" rx="13" fill="#e8f0ff" stroke="none" stroke-width="1.2" />
+<text x="1123.5" y="557.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Vector 768d</text>
+<rect x="1181" y="540" width="85" height="26" rx="13" fill="#e8f0ff" stroke="none" stroke-width="1.2" />
+<text x="1223.5" y="557.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Full-text</text>
+<rect x="1074" y="574" width="92" height="26" rx="13" fill="#e8f0ff" stroke="none" stroke-width="1.2" />
+<text x="1120.0" y="591.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Graph path</text>
+<text x="1078" y="640" font-size="12" font-weight="500" fill="#3a4a7a" text-anchor="start" >Evidence is cited with its source,</text>
+<text x="1078" y="658" font-size="12" font-weight="500" fill="#3a4a7a" text-anchor="start" >page and graph path.</text>
+<rect x="1296" y="498" width="224" height="178" rx="14" fill="#fff" stroke="none" stroke-width="1" opacity="0.97"/>
+<text x="1314" y="526" font-size="16" font-weight="800" fill="#0b3fb8" text-anchor="start" >Organisation graphs</text>
+<rect x="1310" y="540" width="71" height="26" rx="13" fill="#e8f0ff" stroke="none" stroke-width="1.2" />
+<text x="1345.5" y="557.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Default</text>
+<rect x="1389" y="540" width="99" height="26" rx="13" fill="#e8f0ff" stroke="none" stroke-width="1.2" />
+<text x="1438.5" y="557.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Engineering</text>
+<rect x="1310" y="574" width="71" height="26" rx="13" fill="#e8f0ff" stroke="none" stroke-width="1.2" />
+<text x="1345.5" y="591.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Finance</text>
+<rect x="1310" y="608" width="141" height="26" rx="13" fill="#fff" stroke="#6b7ac9" stroke-width="1.2" stroke-dasharray="4 3" />
+<text x="1380.5" y="625.5" font-size="12.5" font-weight="600" fill="#4b5aa8" text-anchor="middle" >Entity resolution</text>
+<rect x="1310" y="642" width="127" height="26" rx="13" fill="#fff" stroke="#6b7ac9" stroke-width="1.2" stroke-dasharray="4 3" />
+<text x="1373.5" y="659.5" font-size="12.5" font-weight="600" fill="#4b5aa8" text-anchor="middle" >Ontology editor</text>
+<line x1="800.0" y1="452" x2="800.0" y2="452" stroke="#8f9be0" stroke-width="1.5"/>
+<line x1="600.0" y1="456" x2="600.0" y2="480" stroke="#8f9be0" stroke-width="1.6"/>
+<text x="330" y="686" font-size="1" font-weight="500" fill="#0f172a" text-anchor="start" ></text>
+<rect x="40" y="722" width="1520" height="84" rx="16" fill="url(#protect)" stroke="none" stroke-width="1" filter="url(#sh)"/>
+<text x="72" y="758" font-size="22" font-weight="800" fill="#10209f" text-anchor="start" >RippleOps Protect</text>
+<text x="72" y="782" font-size="13.5" font-weight="500" fill="#33468f" text-anchor="start" >Safe by construction</text>
+<text x="372" y="758" font-size="15" font-weight="700" fill="#10209f" text-anchor="start" >Tenant isolation</text>
+<text x="372" y="780" font-size="12" font-weight="500" fill="#3a4c8e" text-anchor="start" >Per organisation, per graph</text>
+<text x="567" y="758" font-size="15" font-weight="700" fill="#10209f" text-anchor="start" >Graph roles</text>
+<text x="567" y="780" font-size="12" font-weight="500" fill="#3a4c8e" text-anchor="start" >Viewer · editor · admin</text>
+<text x="762" y="758" font-size="15" font-weight="700" fill="#10209f" text-anchor="start" >Evidence ACL</text>
+<text x="762" y="780" font-size="12" font-weight="500" fill="#3a4c8e" text-anchor="start" >Principals on every chunk</text>
+<text x="957" y="758" font-size="15" font-weight="700" fill="#10209f" text-anchor="start" >Confirm-first</text>
+<text x="957" y="780" font-size="12" font-weight="500" fill="#3a4c8e" text-anchor="start" >Exactly-once, idempotent</text>
+<text x="1152" y="758" font-size="15" font-weight="700" fill="#10209f" text-anchor="start" >Conflict gate</text>
+<text x="1152" y="780" font-size="12" font-weight="500" fill="#3a4c8e" text-anchor="start" >Blocks confirm until resolved</text>
+<text x="1347" y="758" font-size="15" font-weight="700" fill="#10209f" text-anchor="start" >Audit trail</text>
+<text x="1347" y="780" font-size="12" font-weight="500" fill="#3a4c8e" text-anchor="start" >Events and traces</text>
+<line x1="280.0" y1="806" x2="280.0" y2="850" stroke="#8f9be0" stroke-width="1.6"/>
+<text x="290.0" y="834" font-size="12" font-weight="600" fill="#5b678f" text-anchor="start" >Connectors</text>
+<line x1="920.0" y1="806" x2="920.0" y2="850" stroke="#8f9be0" stroke-width="1.6"/>
+<text x="930.0" y="834" font-size="12" font-weight="600" fill="#5b678f" text-anchor="start" >Actions</text>
+<rect x="40" y="856" width="700" height="146" rx="16" fill="#fff" stroke="none" stroke-width="1" filter="url(#sh)"/>
+<text x="390.0" y="888" font-size="18" font-weight="700" fill="#1c3fd8" text-anchor="middle" >Company data</text>
+<rect x="760" y="856" width="400" height="146" rx="16" fill="#fff" stroke="none" stroke-width="1" filter="url(#sh)"/>
+<text x="960.0" y="888" font-size="18" font-weight="700" fill="#1c3fd8" text-anchor="middle" >Platform</text>
+<rect x="1180" y="856" width="360" height="146" rx="16" fill="#fff" stroke="none" stroke-width="1" filter="url(#sh)"/>
+<text x="1360.0" y="888" font-size="18" font-weight="700" fill="#1c3fd8" text-anchor="middle" >Models</text>
+<rect x="60" y="906" width="106" height="26" rx="13" fill="#eef2ff" stroke="none" stroke-width="1.2" />
+<text x="113.0" y="923.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Google Drive</text>
+<rect x="174" y="906" width="92" height="26" rx="13" fill="#eef2ff" stroke="none" stroke-width="1.2" />
+<text x="220.0" y="923.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >SharePoint</text>
+<rect x="274" y="906" width="57" height="26" rx="13" fill="#eef2ff" stroke="none" stroke-width="1.2" />
+<text x="302.5" y="923.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Slack</text>
+<rect x="339" y="906" width="50" height="26" rx="13" fill="#eef2ff" stroke="none" stroke-width="1.2" />
+<text x="364.0" y="923.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Jira</text>
+<rect x="397" y="906" width="64" height="26" rx="13" fill="#eef2ff" stroke="none" stroke-width="1.2" />
+<text x="429.0" y="923.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >GitHub</text>
+<rect x="469" y="906" width="71" height="26" rx="13" fill="#eef2ff" stroke="none" stroke-width="1.2" />
+<text x="504.5" y="923.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Folders</text>
+<rect x="548" y="906" width="85" height="26" rx="13" fill="#eef2ff" stroke="none" stroke-width="1.2" />
+<text x="590.5" y="923.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >MCP hosts</text>
+<rect x="60" y="940" width="134" height="26" rx="13" fill="#eef2ff" stroke="none" stroke-width="1.2" />
+<text x="127.0" y="957.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Pushed documents</text>
+<rect x="202" y="940" width="120" height="26" rx="13" fill="#fff" stroke="#6b7ac9" stroke-width="1.2" stroke-dasharray="4 3" />
+<text x="262.0" y="957.5" font-size="12.5" font-weight="600" fill="#4b5aa8" text-anchor="middle" >Object storage</text>
+<rect x="780" y="906" width="99" height="26" rx="13" fill="#eef2ff" stroke="none" stroke-width="1.2" />
+<text x="829.5" y="923.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Go services</text>
+<rect x="887" y="906" width="113" height="26" rx="13" fill="#eef2ff" stroke="none" stroke-width="1.2" />
+<text x="943.5" y="923.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Python ingest</text>
+<rect x="1008" y="906" width="92" height="26" rx="13" fill="#eef2ff" stroke="none" stroke-width="1.2" />
+<text x="1054.0" y="923.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >PostgreSQL</text>
+<rect x="780" y="940" width="78" height="26" rx="13" fill="#eef2ff" stroke="none" stroke-width="1.2" />
+<text x="819.0" y="957.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Temporal</text>
+<rect x="866" y="940" width="120" height="26" rx="13" fill="#eef2ff" stroke="none" stroke-width="1.2" />
+<text x="926.0" y="957.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Docker Compose</text>
+<rect x="1200" y="906" width="155" height="26" rx="13" fill="#eef2ff" stroke="none" stroke-width="1.2" />
+<text x="1277.5" y="923.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Gemini Live (voice)</text>
+<rect x="1363" y="906" width="113" height="26" rx="13" fill="#eef2ff" stroke="none" stroke-width="1.2" />
+<text x="1419.5" y="923.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Gemini (text)</text>
+<rect x="1200" y="940" width="141" height="26" rx="13" fill="#eef2ff" stroke="none" stroke-width="1.2" />
+<text x="1270.5" y="957.5" font-size="12.5" font-weight="600" fill="#1e2a78" text-anchor="middle" >Gemini embeddings</text>
+<rect x="40" y="1012" width="22" height="12" rx="6" fill="#b9c6ff" stroke="none" stroke-width="1" />
+<text x="70" y="1022" font-size="12.5" font-weight="600" fill="#33415c" text-anchor="start" >Built and tested</text>
+<rect x="200" y="1012" width="22" height="12" rx="6" fill="#fff" stroke="#6b7ac9" stroke-width="1" stroke-dasharray="4 3" />
+<text x="230" y="1022" font-size="12.5" font-weight="600" fill="#33415c" text-anchor="start" >Planned, not built yet</text>
+<text x="1560" y="1022" font-size="12.5" font-weight="600" fill="#33415c" text-anchor="end" >Every write goes through propose, read back and confirm.</text>
+</svg>

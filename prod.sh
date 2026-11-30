@@ -22,6 +22,8 @@ shift || true
 
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-rippleops}"
 ENV_FILE="${RIPPLEOPS_ENV_FILE:-$ROOT/.env.production}"
+# A server-local file (see scripts/server-setup.sh) wins over the committed profile.
+[[ -z "${RIPPLEOPS_ENV_FILE:-}" && -f "$ROOT/.env.production.local" ]] && ENV_FILE="$ROOT/.env.production.local"
 WORKER_REPLICAS="${INGEST_WORKER_REPLICAS:-3}"
 
 COMPOSE=(
@@ -30,6 +32,10 @@ COMPOSE=(
   -f "$ROOT/docker-compose.yml"
   -f "$ROOT/docker-compose.prod.yml"
 )
+# On a server, keep every service port off the public interface (Docker bypasses ufw for published ports).
+if [[ "${RIPPLEOPS_SERVER:-}" == "1" || "$(grep -s '^RIPPLEOPS_SERVER=' "$ENV_FILE" | tail -1 | cut -d= -f2)" == "1" ]]; then
+  COMPOSE+=(-f "$ROOT/docker-compose.server.yml")
+fi
 
 case "$CMD" in
   up|start)

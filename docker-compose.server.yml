@@ -1,0 +1,26 @@
+# Server overlay. Docker publishes ports on every interface and bypasses ufw, so on a server every service port is
+# bound to localhost and only the web port is public (or localhost too when a reverse proxy such as Caddy serves HTTPS).
+# Applied by `./prod.sh` when RIPPLEOPS_SERVER=1, and by COMPOSE_FILE for `docker compose` (see scripts/server-setup.sh).
+# Needs Docker Compose 2.24 or newer (`!override`).
+services:
+  postgres:
+    ports: !override
+      - "127.0.0.1:5432:5432"
+  temporal:
+    ports: !override
+      - "127.0.0.1:7233:7233"
+  temporal-ui:
+    ports: !override
+      - "127.0.0.1:8088:8080"
+  mcp:
+    ports: !override
+      - "127.0.0.1:8086:8086"
+  fast:
+    ports: !override
+      - "127.0.0.1:8087:8087"
+  gateway:
+    ports: !override
+      - "127.0.0.1:8080:8080"
+  web:
+    ports: !override
+      - "${RIPPLEOPS_WEB_BIND:-127.0.0.1:5173}:80"
