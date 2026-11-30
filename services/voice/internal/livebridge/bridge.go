@@ -16,6 +16,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -26,8 +27,10 @@ import (
 
 	"github.com/gorilla/websocket"
 
+	"github.com/rippleops/rippleops/packages/go/agentpolicy"
 	"github.com/rippleops/rippleops/packages/go/authz"
 	"github.com/rippleops/rippleops/services/voice/internal/agent"
+	"github.com/rippleops/rippleops/services/voice/internal/agentclient"
 	"github.com/rippleops/rippleops/services/voice/internal/live"
 )
 
@@ -51,6 +54,12 @@ type Options struct {
 	MaxDuration    time.Duration
 	ConfirmTimeout time.Duration
 	Log            *slog.Logger
+
+	// Configured agents. Agents resolves the policy for the signed-in caller; Recorder reports each turn. Both may be nil
+	// (no agents configured): then only the default assistant can be used.
+	Agents     *agentclient.Resolver
+	Recorder   *agentclient.Recorder
+	LiveModels []string // models an agent may choose for voice; empty means only the configured model
 }
 
 type Bridge struct {
@@ -113,6 +122,28 @@ func (b *Bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"error": "live_not_configured", "missing": b.Config.Missing()})
 		return
 	}
+	// A configured agent is resolved before anything else, so a caller who may not use it gets a clear refusal,
+	// not a half-open voice session.
+	var policy *agentpolicy.Policy
+	if id := strings.TrimSpace(r.URL.Query().Get("agent")); id != "" {
+		if b.Agents == nil {
+			http.Error(w, "agents are not configured", http.StatusServiceUnavailable)
+			return
+		}
+		p, err := b.Agents.Policy(r.Context(), authz.BearerToken(r), id, r.Header.Get(authz.HeaderStoreKey))
+		switch {
+		case errors.Is(err, agentclient.ErrNotAvailable):
+			http.Error(w, "agent not available", http.StatusNotFound)
+			return
+		case errors.Is(err, agentclient.ErrWrongGraph):
+			http.Error(w, "this agent works on a different graph from the one selected", http.StatusConflict)
+			return
+		case err != nil:
+			http.Error(w, "agent service unavailable", http.StatusBadGateway)
+			return
+		}
+		policy = p
+	}
 	if int(b.active.Add(1)) > b.MaxSessions {
 		b.active.Add(-1)
 		http.Error(w, "too many live sessions", http.StatusTooManyRequests)
@@ -148,7 +179,9 @@ func (b *Bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s := &session{
 		b:         b,
 		conn:      conn,
-		tc:        agent.ToolContext{OrgID: r.Header.Get(authz.HeaderOrgID), StoreKey: r.Header.Get(authz.HeaderStoreKey), Language: lang},
+		tc:        agent.ToolContext{OrgID: r.Header.Get(authz.HeaderOrgID), StoreKey: r.Header.Get(authz.HeaderStoreKey), Language: lang, Policy: policy},
+		policy:    policy,
+		userID:    r.Header.Get(authz.HeaderUserID),
 		lang:      lang,
 		proposals: map[string]bool{},
 		confirms:  map[string]chan bool{},
@@ -165,6 +198,17 @@ type session struct {
 	tc   agent.ToolContext
 	lang string
 
+	policy *agentpolicy.Policy // nil is the default assistant
+	userID string
+
+	// What was said in the turn in progress, kept only to write one line of run history when it completes.
+	runMu        sync.Mutex
+	qBuf, aBuf   strings.Builder
+	toolsUsed    []string
+	runRefused   bool
+	runConfirmed bool
+	runStart     time.Time
+
 	wmu sync.Mutex
 	mu  sync.Mutex // guards the maps below
 
@@ -176,6 +220,78 @@ type session struct {
 
 	audioIn, audioOut int64
 	rate              int
+}
+
+// modelAllowed: an agent may only pick a voice model the operator listed (or the configured one).
+func (s *session) modelAllowed(m string) bool {
+	if m == s.b.Config.Model {
+		return true
+	}
+	for _, x := range s.b.LiveModels {
+		if x == m {
+			return true
+		}
+	}
+	return false
+}
+
+// noteText and flushRun keep a one-line history of each completed turn. Transcripts can arrive late, so this is
+// best effort: it is for review, never for deciding anything.
+func (s *session) noteText(in bool, t string) {
+	s.runMu.Lock()
+	defer s.runMu.Unlock()
+	if s.runStart.IsZero() {
+		s.runStart = time.Now()
+	}
+	if in {
+		s.qBuf.WriteString(t)
+	} else {
+		s.aBuf.WriteString(t)
+	}
+}
+
+func (s *session) noteTool(name string, res map[string]any) {
+	s.runMu.Lock()
+	defer s.runMu.Unlock()
+	if s.runStart.IsZero() {
+		s.runStart = time.Now()
+	}
+	s.toolsUsed = append(s.toolsUsed, name)
+	if msg, _ := res["error"].(string); strings.Contains(msg, "not set up") {
+		s.runRefused = true
+	}
+	if res["status"] == "created" {
+		s.runConfirmed = true
+	}
+}
+
+func (s *session) flushRun() {
+	s.runMu.Lock()
+	q, a, tools, refused, confirmed, start := strings.TrimSpace(s.qBuf.String()), strings.TrimSpace(s.aBuf.String()), s.toolsUsed, s.runRefused, s.runConfirmed, s.runStart
+	s.qBuf.Reset()
+	s.aBuf.Reset()
+	s.toolsUsed, s.runRefused, s.runConfirmed, s.runStart = nil, false, false, time.Time{}
+	s.runMu.Unlock()
+	if q == "" && a == "" && len(tools) == 0 {
+		return
+	}
+	outcome := "answered"
+	switch {
+	case refused:
+		outcome = "refused"
+	case confirmed:
+		outcome = "confirmed"
+	}
+	var ms int64
+	if !start.IsZero() {
+		ms = time.Since(start).Milliseconds()
+	}
+	agentID := ""
+	if s.policy != nil {
+		agentID = s.policy.AgentID
+	}
+	s.b.Recorder.Record(agentclient.Run{OrgID: s.tc.OrgID, GraphID: agentclient.GraphIDFromStoreKey(s.tc.StoreKey), AgentID: agentID, UserID: s.userID,
+		Channel: "voice", Question: q, Answer: a, ToolsUsed: tools, LatencyMS: ms, Outcome: outcome})
 }
 
 func (s *session) sendJSON(v map[string]any) {
@@ -199,7 +315,11 @@ func (s *session) run() {
 	defer s.conn.Close()
 	s.conn.SetReadLimit(maxAudioFrame)
 
-	up, err := live.Dial(ctx, s.b.Config, live.SetupOptions{SystemInstruction: SystemInstruction(s.lang), Functions: Declarations()})
+	cfg := s.b.Config
+	if s.policy != nil && s.policy.LiveModel != "" && s.modelAllowed(s.policy.LiveModel) {
+		cfg.Model = s.policy.LiveModel
+	}
+	up, err := live.Dial(ctx, cfg, live.SetupOptions{SystemInstruction: SystemInstructionFor(s.lang, s.policy), Functions: FilterDeclarations(Declarations(), s.policy)})
 	if err != nil {
 		log.Warn("live dial failed", "error", err)
 		s.sendJSON(map[string]any{"type": "error", "fatal": true, "message": "Could not reach Gemini Live. Check the API key and model, or use browser speech."})
@@ -320,9 +440,11 @@ func (s *session) pumpUpstream(ctx context.Context) {
 				}
 			}
 			if t := c.InputTranscription; t != nil && t.Text != "" {
+				s.noteText(true, t.Text)
 				s.sendJSON(map[string]any{"type": "transcript_in", "text": t.Text})
 			}
 			if t := c.OutputTranscription; t != nil && t.Text != "" {
+				s.noteText(false, t.Text)
 				s.sendJSON(map[string]any{"type": "transcript_out", "text": t.Text})
 			}
 			if c.Interrupted {
@@ -330,12 +452,15 @@ func (s *session) pumpUpstream(ctx context.Context) {
 			}
 			if c.TurnComplete {
 				s.sendJSON(map[string]any{"type": "turn_complete"})
+				s.flushRun()
 			}
 		}
 		if t := m.InputTranscription; t != nil && t.Text != "" {
+			s.noteText(true, t.Text)
 			s.sendJSON(map[string]any{"type": "transcript_in", "text": t.Text})
 		}
 		if t := m.OutputTranscription; t != nil && t.Text != "" {
+			s.noteText(false, t.Text)
 			s.sendJSON(map[string]any{"type": "transcript_out", "text": t.Text})
 		}
 		if m.ToolCall != nil {
@@ -374,7 +499,10 @@ func (s *session) handleToolCall(ctx context.Context, fc live.FunctionCall) {
 	s.sendJSON(map[string]any{"type": "tool_call", "id": fc.ID, "name": fc.Name, "args": fc.Args})
 	start := time.Now()
 	var result map[string]any
-	if fc.Name == "confirm_and_execute" {
+	if perm := agent.ToolPermission(fc.Name); !s.policy.Allows(perm) {
+		// The model was never shown this tool, so this is a made-up call. Refuse it before any confirmation flow starts.
+		result = map[string]any{"error": agentpolicy.Refusal(s.policy.Name, perm)}
+	} else if fc.Name == "confirm_and_execute" {
 		result = s.confirmFlow(callCtx, fc)
 	} else {
 		r, err := s.b.Tools.CallTool(fc.Name, fc.Args, s.tc)
@@ -386,6 +514,7 @@ func (s *session) handleToolCall(ctx context.Context, fc live.FunctionCall) {
 	if callCtx.Err() != nil && ctx.Err() == nil {
 		return // the model cancelled this call (user interrupted): it no longer expects a response
 	}
+	s.noteTool(fc.Name, result)
 	if fc.Name == "propose_action" {
 		if id, _ := result["proposal_id"].(string); id != "" {
 			s.mu.Lock()

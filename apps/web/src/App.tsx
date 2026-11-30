@@ -13,6 +13,7 @@ const Register = lazy(() => import("./pages/Register").then((m) => ({ default: m
 const Admin = lazy(() => import("./pages/Admin").then((m) => ({ default: m.Admin })));
 const GraphView = lazy(() => import("./pages/GraphView").then((m) => ({ default: m.GraphView })));
 const LineageView = lazy(() => import("./pages/LineageView").then((m) => ({ default: m.LineageView })));
+const Agents = lazy(() => import("./pages/Agents").then((m) => ({ default: m.Agents })));
 const Graphs = lazy(() => import("./pages/Graphs").then((m) => ({ default: m.Graphs })));
 const Relationships = lazy(() => import("./pages/Relationships").then((m) => ({ default: m.Relationships })));
 const SemanticsView = lazy(() => import("./pages/SemanticsView").then((m) => ({ default: m.SemanticsView })));
@@ -68,6 +69,7 @@ export function App() {
               <Route path="workflows" element={<Workflows />} />
               <Route path="workloads" element={<Navigate to="/app/knowledge/workflows" replace />} />
             </Route>
+            <Route path="agents" element={<Agents />} />
             <Route path="graphs" element={<Graphs />} />
             <Route path="admin" element={<Admin />} />
             <Route path="voice" element={<Navigate to="/app/ask" replace />} />

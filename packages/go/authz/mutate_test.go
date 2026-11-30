@@ -49,8 +49,9 @@ func TestStripClientTenantHeaders(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.Header.Set(HeaderOrgID, "spoof")
 	req.Header.Set(HeaderStoreKey, "spoof")
+	req.Header.Set(HeaderUserID, "spoof")
 	StripClientTenantHeaders(req)
-	if req.Header.Get(HeaderOrgID) != "" || req.Header.Get(HeaderStoreKey) != "" {
+	if req.Header.Get(HeaderOrgID) != "" || req.Header.Get(HeaderStoreKey) != "" || req.Header.Get(HeaderUserID) != "" {
 		t.Fatal("expected strip")
 	}
 

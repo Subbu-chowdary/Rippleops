@@ -36,7 +36,8 @@ export function AnswerCard({ turn, lang, isLast, feedback, selectedSource, onFee
   return (
     <article className="space-y-3 rounded-xl border border-line bg-surface p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-1.5">
-        <StatusChip>{intentLabel(turn.intent)}</StatusChip>
+        {turn.agent_name && <StatusChip tone="info">{turn.agent_name}</StatusChip>}
+        {turn.refused ? <StatusChip tone="warn">Not allowed for this agent</StatusChip> : <StatusChip>{intentLabel(turn.intent)}</StatusChip>}
         {turn.via === "live" && <StatusChip tone="ok">Gemini Live</StatusChip>}
         <StatusChip>{localeLabel(lang)}</StatusChip>
         {sources.length > 0 && <StatusChip>Sources in {sources.join(", ")}</StatusChip>}

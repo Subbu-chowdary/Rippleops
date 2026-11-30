@@ -38,3 +38,19 @@ func TestApply(t *testing.T) {
 		t.Fatal(req.Header)
 	}
 }
+
+func TestApplyAttributesTheVerifiedUserAndIgnoresSpoofs(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set(authz.HeaderUserID, "someone-else")
+	Apply(req, Tenant{OrgID: "o1", StoreKey: "s1", UserID: "u1"})
+	if got := req.Header.Get(authz.HeaderUserID); got != "u1" {
+		t.Fatalf("user header %q", got)
+	}
+	// No verified user (API key or default organisation): a client-sent value must not survive.
+	req = httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set(authz.HeaderUserID, "spoofed")
+	Apply(req, Tenant{OrgID: "o1", Source: "default"})
+	if got := req.Header.Get(authz.HeaderUserID); got != "" {
+		t.Fatalf("spoofed user header survived: %q", got)
+	}
+}

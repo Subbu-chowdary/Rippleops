@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"os"
@@ -13,10 +14,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/rippleops/rippleops/packages/go/agentpolicy"
 	"github.com/rippleops/rippleops/packages/go/authz"
 	"github.com/rippleops/rippleops/packages/go/logging"
 	"github.com/rippleops/rippleops/packages/go/otelx"
 	"github.com/rippleops/rippleops/services/voice/internal/agent"
+	"github.com/rippleops/rippleops/services/voice/internal/agentclient"
 	"github.com/rippleops/rippleops/services/voice/internal/live"
 	"github.com/rippleops/rippleops/services/voice/internal/livebridge"
 	"github.com/rippleops/rippleops/services/voice/internal/llm"
@@ -58,7 +61,15 @@ func main() {
 		UseLLM:       useLLM,
 	}
 
+	authURL := env("AUTH_SERVICE_URL", "http://127.0.0.1:8085")
+	resolver := agentclient.NewResolver(authURL)
+	recorder := agentclient.NewRecorder(authURL, env("RIPPLEOPS_SERVICE_TOKEN", ""), log)
+	allowedLive := agentpolicy.ParseList(env("RIPPLEOPS_LIVE_MODELS", ""))
+
 	bridge := livebridge.New(livebridge.Options{
+		Agents:      resolver,
+		Recorder:    recorder,
+		LiveModels:  allowedLive,
 		Config:      live.ConfigFromEnv(),
 		Tools:       runner,
 		ConfirmMode: env("RIPPLEOPS_LIVE_CONFIRM", "ui"),
@@ -104,8 +115,27 @@ func main() {
 		if req.StoreKey == "" {
 			req.StoreKey = req.OrgID
 		}
-		log.Info("voice_turn", "trace_id", req.TraceID, "interrupted", req.Interrupted, "text", req.Text, "mode", mode, "org_id", req.OrgID, "store_key", req.StoreKey)
+		// A configured agent: the auth service decides whether this caller may use it (with the caller's own token) and
+		// what it may do. The policy never comes from the request body.
+		if req.AgentID != "" {
+			pol, err := resolver.Policy(r.Context(), authz.BearerToken(r), req.AgentID, req.StoreKey)
+			switch {
+			case errors.Is(err, agentclient.ErrNotAvailable):
+				http.Error(w, "agent not available", http.StatusNotFound)
+				return
+			case errors.Is(err, agentclient.ErrWrongGraph):
+				http.Error(w, "this agent works on a different graph from the one selected", http.StatusConflict)
+				return
+			case err != nil:
+				log.Error("agent_policy_failed", "error", err)
+				http.Error(w, "agent service unavailable", http.StatusBadGateway)
+				return
+			}
+			req.Policy = pol
+		}
+		log.Info("voice_turn", "trace_id", req.TraceID, "interrupted", req.Interrupted, "text", req.Text, "mode", mode, "org_id", req.OrgID, "store_key", req.StoreKey, "agent", req.AgentID)
 		out, err := runner.Handle(req)
+		recordTurn(recorder, r, req, out, err)
 		if err != nil {
 			log.Error("voice_turn_failed", "error", err)
 			http.Error(w, err.Error(), http.StatusBadGateway)
@@ -294,4 +324,19 @@ func envInt(k string, def int) int {
 		}
 	}
 	return def
+}
+
+// recordTurn reports a typed turn to the run history. It never delays or fails the reply.
+func recordTurn(rec *agentclient.Recorder, r *http.Request, req agent.TurnRequest, out agent.TurnResponse, err error) {
+	var tools []string
+	if tool, ok := agentpolicy.ToolForIntent(out.Intent); ok && !out.Refused && err == nil {
+		tools = []string{tool}
+	}
+	trace, _ := json.Marshal(out.Trace)
+	rec.Record(agentclient.Run{
+		OrgID: req.OrgID, GraphID: agentclient.GraphIDFromStoreKey(req.StoreKey), AgentID: req.AgentID,
+		UserID: r.Header.Get(authz.HeaderUserID), Channel: "text", Question: req.Text, Answer: out.SpokenText, Intent: out.Intent,
+		ToolsUsed: tools, LatencyMS: out.LatencyMS, Trace: trace,
+		Outcome: agentclient.Outcome(out.Refused, out.Blocked, out.NeedsConfirm, out.Intent, err != nil),
+	})
 }

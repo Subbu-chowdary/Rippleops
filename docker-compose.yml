@@ -5,7 +5,7 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: rippleops
-      POSTGRES_PASSWORD: rippleops
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rippleops}
       POSTGRES_DB: rippleops
     ports:
       - "5432:5432"
@@ -26,7 +26,7 @@ services:
       DB: postgres12
       DB_PORT: 5432
       POSTGRES_USER: rippleops
-      POSTGRES_PWD: rippleops
+      POSTGRES_PWD: ${POSTGRES_PASSWORD:-rippleops}
       POSTGRES_SEEDS: postgres
       DYNAMIC_CONFIG_FILE_PATH: config/dynamicconfig/development-sql.yaml
     ports:
@@ -108,6 +108,8 @@ services:
       RIPPLEOPS_LIVE_MAX_SESSIONS: ${RIPPLEOPS_LIVE_MAX_SESSIONS:-8}
       RIPPLEOPS_LIVE_MAX_SECONDS: ${RIPPLEOPS_LIVE_MAX_SECONDS:-900}
       GEMINI_VOICE_LLM_MODEL: ${GEMINI_VOICE_LLM_MODEL:-gemini-2.0-flash}
+      AUTH_SERVICE_URL: http://auth:8085
+      RIPPLEOPS_LIVE_MODELS: ${RIPPLEOPS_LIVE_MODELS:-}
       RIPPLEOPS_VOICE_LLM: ${RIPPLEOPS_VOICE_LLM:-on}
       RIPPLEOPS_VOICE_LLM_SPEAK: ${RIPPLEOPS_VOICE_LLM_SPEAK:-off}
       # Voice budget for one graph search. 300 ms is too tight right after a restart or an ingest.
@@ -126,9 +128,14 @@ services:
     environment:
       RIPPLEOPS_LOG_FORMAT: json
       AUTH_HTTP_ADDR: :8085
-      DATABASE_URL: postgres://rippleops:rippleops@postgres:5432/rippleops?sslmode=disable
+      DATABASE_URL: postgres://rippleops:${POSTGRES_PASSWORD:-rippleops}@postgres:5432/rippleops?sslmode=disable
       RIPPLEOPS_JWT_SECRET: ${RIPPLEOPS_JWT_SECRET:-rippleops-jwt-dev-change-me}
       RIPPLEOPS_BOOTSTRAP_INVITE: ${RIPPLEOPS_BOOTSTRAP_INVITE:-RIPPLE-DEMO}
+      # Models an agent may choose (comma separated). Empty means only the configured model.
+      RIPPLEOPS_TEXT_MODELS: ${RIPPLEOPS_TEXT_MODELS:-}
+      RIPPLEOPS_LIVE_MODELS: ${RIPPLEOPS_LIVE_MODELS:-}
+      GEMINI_VOICE_LLM_MODEL: ${GEMINI_VOICE_LLM_MODEL:-gemini-2.0-flash}
+      GEMINI_LIVE_MODEL: ${GEMINI_LIVE_MODEL:-gemini-2.5-flash-native-audio-preview-09-2025}
       RIPPLEOPS_BOOTSTRAP_ORG_ID: ${RIPPLEOPS_BOOTSTRAP_ORG_ID:-demo}
       RIPPLEOPS_REFERRAL_CODE: ${RIPPLEOPS_REFERRAL_CODE:-LETMEIN}
       RIPPLEOPS_SERVICE_TOKEN: ${RIPPLEOPS_SERVICE_TOKEN:-rippleops-svc-dev}

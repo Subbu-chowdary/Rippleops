@@ -102,3 +102,23 @@ func (c *Client) ExtractSlots(ctx context.Context, text, language string) (SlotR
 	}
 	return slots, nil
 }
+
+// SpeakAsAgent writes the spoken reply the way a configured agent should: its instructions shape the tone and what
+// to emphasise, but the facts must come only from the evidence.
+func (c *Client) SpeakAsAgent(ctx context.Context, instructions, language string, evidence map[string]any, fallback string) (string, error) {
+	raw, _ := json.Marshal(evidence)
+	if len(raw) > 2500 {
+		raw = raw[:2500]
+	}
+	system := speakSystem + "\nYou are a configured agent. Follow these instructions about how to answer, but state only facts that are in the evidence; never add facts of your own:\n" + strings.TrimSpace(instructions)
+	user := fmt.Sprintf("language=%s\nfallback=%s\nevidence=%s", language, fallback, string(raw))
+	out, err := c.Generate(ctx, system, user, 160)
+	if err != nil {
+		return "", err
+	}
+	out = strings.TrimSpace(out)
+	if out == "" {
+		return "", fmt.Errorf("empty speak")
+	}
+	return out, nil
+}

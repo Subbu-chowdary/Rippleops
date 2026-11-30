@@ -94,9 +94,9 @@ func (g *graphResolver) Middleware(next http.Handler) http.Handler {
 		if id == "" {
 			id = strings.TrimSpace(r.URL.Query().Get("graph"))
 		}
-		// Managing graphs, and signing in or out, are about the user, not about one graph's data.
+		// Managing graphs and agents, and signing in or out, are about the organisation or the user, not about one graph's data.
 		managing := false
-		for _, p := range []string{"/api/graphs", "/v1/graphs", "/api/auth", "/v1/auth"} {
+		for _, p := range []string{"/api/graphs", "/v1/graphs", "/api/auth", "/v1/auth", "/api/agents", "/v1/agents", "/api/agent-runs", "/v1/agent-runs"} {
 			if strings.HasPrefix(r.URL.Path, p) {
 				managing = true
 			}

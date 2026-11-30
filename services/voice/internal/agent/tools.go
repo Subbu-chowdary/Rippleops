@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/rippleops/rippleops/packages/go/agentpolicy"
 	"github.com/rippleops/rippleops/services/voice/internal/llm"
 )
 
@@ -16,13 +17,27 @@ type ToolContext struct {
 	OrgID    string
 	StoreKey string
 	Language string
+	Policy   *agentpolicy.Policy // nil is the default assistant: every tool
+}
+
+// ToolPermission maps a Live tool name to the permission it needs. Confirming needs the work-order permission.
+func ToolPermission(name string) string {
+	switch name {
+	case "confirm_and_execute":
+		return agentpolicy.ToolPropose
+	}
+	return name
 }
 
 // CallTool runs one model-requested tool with the same graph and actions logic as typed turns.
 // Unlike the typed path it never fills in missing slots: a live model must ask the user instead of
 // guessing a machine, assignee or due date. Failures come back as {"error": ...} for the model to relay.
 func (r *Runner) CallTool(name string, args map[string]any, tc ToolContext) (map[string]any, error) {
-	req := TurnRequest{Language: tc.Language, OrgID: tc.OrgID, StoreKey: tc.StoreKey}
+	req := TurnRequest{Language: tc.Language, OrgID: tc.OrgID, StoreKey: tc.StoreKey, Policy: tc.Policy}
+	// The model was only shown the tools the agent may use, but never rely on that alone: check again where it matters.
+	if !tc.Policy.Allows(ToolPermission(name)) {
+		return toolError(agentpolicy.Refusal(tc.Policy.Name, ToolPermission(name))), nil
+	}
 	switch name {
 	case "search_knowledge":
 		q := strArg(args, "query")

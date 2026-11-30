@@ -7,6 +7,7 @@ import type { LiveTurn } from "./liveTurns";
 
 type Options = {
   language: string;
+  agentId?: string; // a configured agent for this session; empty is the default assistant
   onTurn: (t: LiveTurn) => void;
   onConfirmRequired: (proposalId: string) => void;
 };
@@ -47,7 +48,7 @@ export function useLiveVoice(o: Options) {
     setError(null);
     const { token, apiKey } = liveCredentials();
     const s = new LiveSession({
-      url: liveSocketUrl(API, opts.current.language, window.location, currentGraphId()),
+      url: liveSocketUrl(API, opts.current.language, window.location, currentGraphId(), opts.current.agentId ?? ""),
       token,
       apiKey,
       language: opts.current.language,

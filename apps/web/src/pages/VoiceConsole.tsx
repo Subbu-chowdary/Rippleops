@@ -18,6 +18,9 @@ import {
   type Conversation,
 } from "../lib/conversations";
 import { useSizeClass } from "../lib/useSizeClass";
+import { listAgents, pickableAgents, selectAgent, selectedAgentId, type Agent } from "../lib/agents";
+import { useAuth } from "../lib/auth";
+import { useGraph } from "../lib/graphContext";
 import { ActionCard } from "../components/ask/ActionCard";
 import { AnswerCard, type Feedback } from "../components/ask/AnswerCard";
 import { Composer } from "../components/ask/Composer";
@@ -56,6 +59,10 @@ export function VoiceConsole() {
   const [evidenceItem, setEvidenceItem] = useState<string>("");
   const [evidenceSource, setEvidenceSource] = useState<number | undefined>();
   const [historyOpen, setHistoryOpen] = useState(false);
+  const { current: graph } = useGraph();
+  const { isAdmin } = useAuth();
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [agentId, setAgentId] = useState(() => selectedAgentId(graph.id));
   const [schema, setSchema] = useState<Schema | null>(null);
   const [engine, setEngine] = useState<"live" | "browser">("live");
   const [waitingConfirm, setWaitingConfirm] = useState("");
@@ -80,12 +87,19 @@ export function VoiceConsole() {
 
   useEffect(() => {
     getSchema().then(setSchema).catch((e) => setSchemaError(String(e)));
+    // Agents are optional: if the list cannot load, Ask still works with the default assistant.
+    listAgents().then(setAgents).catch(() => setAgents([]));
   }, []);
+
+  const choices = useMemo(() => pickableAgents(agents, graph.id, isAdmin), [agents, graph.id, isAdmin]);
+  // A remembered agent that was unpublished or deleted quietly falls back to the default assistant.
+  const activeAgent = choices.find((a) => a.id === agentId);
+  const activeAgentId = activeAgent?.id ?? "";
 
   /** A turn finished by Gemini Live joins the same thread and action flow as a typed turn. */
   function onLiveTurn(lt: LiveTurn) {
     const id = newItemId();
-    setItems((prev) => [...prev, { id, query: lt.query, lang, at: Date.now(), turn: lt.turn }]);
+    setItems((prev) => [...prev, { id, query: lt.query, lang, at: Date.now(), turn: activeAgent ? { ...lt.turn, agent_id: activeAgent.id, agent_name: activeAgent.name } : lt.turn }]);
     const pending = pendingAction(lt.turn);
     if (pending) setProposalId(pending.proposal.id);
     else if (turnCompletedAction(lt.turn)) {
@@ -95,7 +109,7 @@ export function VoiceConsole() {
     }
   }
 
-  const live = useLiveVoice({ language: lang, onTurn: onLiveTurn, onConfirmRequired: setWaitingConfirm });
+  const live = useLiveVoice({ language: lang, agentId: activeAgentId, onTurn: onLiveTurn, onConfirmRequired: setWaitingConfirm });
   const liveMode = live.available && engine === "live";
 
   useEffect(() => {
@@ -148,6 +162,7 @@ export function VoiceConsole() {
         interrupted: !!opts.interrupted,
         confirm,
         proposal_id: confirm ? proposalId : undefined,
+        agent_id: activeAgentId || undefined,
       });
       setItems((prev) => prev.map((it) => (it.id === id ? { ...it, turn } : it)));
       const pending = pendingAction(turn);
@@ -327,6 +342,30 @@ export function VoiceConsole() {
               )}
             </p>
           </div>
+          {choices.length > 0 && (
+            <label className="flex items-center gap-2 text-sm text-muted">
+              <span className="sr-only sm:not-sr-only">Agent</span>
+              <select
+                aria-label="Agent"
+                value={activeAgentId}
+                disabled={live.active}
+                title={live.active ? "End the voice session to switch agent" : undefined}
+                onChange={(e) => {
+                  setAgentId(e.target.value);
+                  selectAgent(graph.id, e.target.value);
+                }}
+                className="touch max-w-[10rem] rounded-md border border-line bg-surface px-2 text-sm text-fg disabled:opacity-60 sm:max-w-[14rem]"
+              >
+                <option value="">Assistant</option>
+                {choices.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                    {a.status === "draft" ? " (draft)" : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {!showHistoryRail && (
             <IconButton label="History" onClick={() => setHistoryOpen(true)}>
               <History aria-hidden size={18} />

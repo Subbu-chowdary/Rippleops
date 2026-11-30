@@ -217,3 +217,20 @@ func TestSigningInIsNeverScopedToAGraph(t *testing.T) {
 		t.Fatal("no graph lookups for auth paths")
 	}
 }
+
+func TestManagingAgentsIsNotGraphScoped(t *testing.T) {
+	// A read-only graph must not stop an admin from managing agents: agents are an organisation-level setting.
+	var calls atomic.Int32
+	auth := fakeAuth(t, &calls, map[string]string{gid + "|tok": `{"store_key":"k","can_write":false}`})
+	defer auth.Close()
+	var seen http.Header
+	h := downstream(newGraphResolver(auth.URL), &seen, true)
+	for _, p := range []string{"/api/agents", "/api/agents/a1/publish", "/api/agent-runs", "/v1/agents/a1/policy"} {
+		if rec := call(h, "POST", p, "tok", map[string]string{authz.HeaderGraph: gid}, true); rec.Code != 200 {
+			t.Fatalf("%s: %d", p, rec.Code)
+		}
+	}
+	if calls.Load() != 0 {
+		t.Fatal("agent paths must not trigger graph lookups")
+	}
+}

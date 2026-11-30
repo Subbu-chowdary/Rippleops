@@ -63,6 +63,13 @@ function st(req) {
       { id: VIEW, name: "Finance (read only)", description: "Finance", is_default: false, role: "viewer", created_at: "2026-11-21T10:00:00Z" },
     ],
     members: [{ user_id: "usr-2", email: "sam@rippleops.dev", name: "Sam", role: "viewer" }],
+    role: "admin",
+    agents: [
+      { id: "a00000000001", graph_id: "default", name: "Stores and inventory", description: "Answers stock questions", instructions: "Give the bin first.", tools: ["check_inventory", "search_knowledge"], text_model: "", live_model: "", status: "published", updated_at: "2026-11-29T10:00:00Z" },
+      { id: "a00000000002", graph_id: "default", name: "Shift handover (draft)", description: "Summaries", instructions: "", tools: ["search_knowledge"], text_model: "", live_model: "", status: "draft", updated_at: "2026-11-29T11:00:00Z" },
+      { id: "a00000000003", graph_id: ENG, graph_name: "Engineering", name: "Engineering advisor", description: "", instructions: "", tools: ["search_knowledge"], text_model: "", live_model: "", status: "published", updated_at: "2026-11-29T12:00:00Z" },
+    ],
+    runs: [{ id: 1, agent_id: "a00000000001", agent_name: "Stores and inventory", user_id: "usr-2", channel: "text", question: "Is SEAL-DV-22 in stock?", answer: "3 in bin B-14", intent: "check_inventory", tools_used: ["check_inventory"], latency_ms: 84, outcome: "answered", trace: [{ name: "intent", ms: 3 }, { name: "inventory", ms: 20, detail: "3 in B-14" }], created_at: "2026-11-29T10:30:00Z" }],
   });
   return states.get(id);
 }
@@ -75,10 +82,11 @@ http.createServer((req, res) => {
   if (p === "/healthz") return json(res, { ok: true });
   if (p === "/api/seed") {
     const theme = u.searchParams.get("theme") || "light", to = u.searchParams.get("to") || "/app/ask", graph = u.searchParams.get("graph") || "";
+    if (u.searchParams.get("role")) S.role = u.searchParams.get("role");
     res.writeHead(200, { "content-type": "text/html" });
-    return res.end(`<script>localStorage.setItem("rippleops.theme","${theme}");${graph ? `localStorage.setItem("rippleops.graph","${graph}");` : ""}localStorage.setItem("rippleops.auth",JSON.stringify({token:"t",user:${JSON.stringify(user)},org:${JSON.stringify(org)}}));sessionStorage.clear();location.replace("${to}")</script>`);
+    return res.end(`<script>localStorage.setItem("rippleops.theme","${theme}");${graph ? `localStorage.setItem("rippleops.graph","${graph}");` : ""}localStorage.setItem("rippleops.auth",JSON.stringify({token:"t",user:${JSON.stringify({ ...user, role: S.role })},org:${JSON.stringify(org)}}));sessionStorage.clear();location.replace("${to}")</script>`);
   }
-  if (p === "/api/auth/me") return json(res, { user, org });
+  if (p === "/api/auth/me") return json(res, { user: { ...user, role: S.role }, org });
   if (p === "/api/schema") return json(res, { backend: "relate", chunk_count: 3, node_counts: { Machine: 1, Ticket: 1, Part: 1, Fix: 1, Person: 2, Bin: 1, Chunk: 3 }, edge_counts: { REPORTED_ON: 1, RESOLVED_BY: 1, USES_PART: 1 } });
   if (p === "/api/live/status") return json(res, { live_ready: false, missing: ["GEMINI_API_KEY"], mode: "text_turn" });
   if (p === "/api/claims/contradictions") return json(res, { conflicts: S.conflicts });
@@ -87,6 +95,42 @@ http.createServer((req, res) => {
     const seed = u.searchParams.get("seed") || "";
     if (!gnodes.some((n) => n.id.toLowerCase() === seed.toLowerCase())) return json(res, { seed, nodes: [], edges: [] });
     return json(res, { seed, hops: 2, nodes: gnodes, edges: gedges, truncated: false });
+  }
+  const TOOLS = [
+    { id: "search_knowledge", label: "Search knowledge", description: "Answer from the graph with cited sources.", writes: false },
+    { id: "check_inventory", label: "Check stock", description: "Look up a part's quantity and bin.", writes: false },
+    { id: "propose_action", label: "Create work orders", description: "Propose a work order. It is only created after the person confirms.", writes: true },
+    { id: "capture_fix", label: "Learn fixes", description: "Save a fix a technician describes into the graph.", writes: true },
+  ];
+  const TEMPLATES = [
+    { id: "maintenance-advisor", name: "Maintenance advisor", audience: "Technicians", description: "Diagnoses a fault from past tickets and can raise a work order after you confirm.", instructions: "You help maintenance technicians fix machine faults.", tools: ["search_knowledge", "check_inventory", "propose_action"] },
+    { id: "stores-inventory", name: "Stores and inventory", audience: "Stores team", description: "Answers stock questions. Read only.", instructions: "You answer questions about spare parts.", tools: ["check_inventory", "search_knowledge"] },
+    { id: "shift-handover", name: "Shift handover", audience: "Supervisors", description: "Summarises recent problems and fixes. Read only.", instructions: "You prepare shift handovers.", tools: ["search_knowledge"] },
+  ];
+  if (p === "/api/agents/options") return json(res, { tools: TOOLS, text_models: ["gemini-2.0-flash", "gemini-2.5-flash"], live_models: ["gemini-2.5-flash-native-audio-preview-09-2025"] });
+  if (p === "/api/agents/templates") return json(res, { templates: TEMPLATES });
+  if (p === "/api/agents" && req.method === "GET") return json(res, { agents: S.role === "admin" ? S.agents : S.agents.filter((a) => a.status === "published") });
+  if (p === "/api/agents" && req.method === "POST") return readBody(req).then((b) => {
+    if (S.role !== "admin") { res.writeHead(403, { "content-type": "text/plain" }); return res.end("only organisation admins can manage agents"); }
+    const t = TEMPLATES.find((x) => x.id === b.template_id);
+    const a = { id: "a" + String(S.agents.length + 10).padStart(11, "0"), graph_id: b.graph_id || "default", name: b.name || t?.name || "", description: b.description || t?.description || "", instructions: b.instructions || t?.instructions || "", tools: b.tools?.length ? b.tools : t?.tools || [], text_model: b.text_model || "", live_model: b.live_model || "", status: "draft", template_id: b.template_id || "", updated_at: new Date().toISOString() };
+    if (!a.tools.length) { res.writeHead(400, { "content-type": "text/plain" }); return res.end("choose at least one tool"); }
+    if (S.agents.some((x) => x.graph_id === a.graph_id && x.name.toLowerCase() === a.name.toLowerCase())) { res.writeHead(409, { "content-type": "text/plain" }); return res.end("an agent with that name already exists in this graph"); }
+    S.agents = [...S.agents, a]; res.writeHead(201, { "content-type": "application/json" }); return res.end(JSON.stringify(a));
+  });
+  const am = p.match(/^\/api\/agents\/([^/]+)(?:\/(publish|unpublish))?$/);
+  if (am && !["options", "templates"].includes(am[1])) {
+    const found = S.agents.find((x) => x.id === am[1]);
+    if (!found) { res.writeHead(404, { "content-type": "text/plain" }); return res.end("agent not found"); }
+    if (req.method === "DELETE") { S.agents = S.agents.filter((x) => x.id !== am[1]); res.writeHead(204); return res.end(); }
+    if (req.method === "POST" && am[2]) { found.status = am[2] === "publish" ? "published" : "draft"; return json(res, found); }
+    if (req.method === "PUT") return readBody(req).then((b) => { Object.assign(found, { name: b.name, description: b.description, instructions: b.instructions, tools: b.tools, text_model: b.text_model, live_model: b.live_model, graph_id: b.graph_id }); return json(res, found); });
+    return json(res, found);
+  }
+  if (p === "/api/agent-runs") {
+    if (S.role !== "admin") { res.writeHead(403, { "content-type": "text/plain" }); return res.end("admins only"); }
+    const a = u.searchParams.get("agent");
+    return json(res, { runs: S.runs.filter((r) => !a || r.agent_id === a) });
   }
   if (p === "/api/graphs" && req.method === "GET") return json(res, { graphs: S.graphs });
   if (p === "/api/graphs" && req.method === "POST") return readBody(req).then((b) => {
@@ -133,7 +177,18 @@ http.createServer((req, res) => {
     return json(res, { groups, total: groups.reduce((s, g) => s + g.count, 0) });
   }
   if (p === "/api/store/stats") return json(res, { mode: "relate", store: "demo", nodes: 7, edges: 6, chunks: 3, node_counts: { Machine: 1 }, edge_counts: { REPORTED_ON: 1 } });
-  if (p === "/api/turn") return readBody(req).then((b) => json(res, turnFor(b)));
+  if (p === "/api/turn") return readBody(req).then((b) => {
+    const t = turnFor(b);
+    if (!b.agent_id) return json(res, t);
+    const ag = S.agents.find((x) => x.id === b.agent_id);
+    if (!ag) { res.writeHead(404, { "content-type": "text/plain" }); return res.end("agent not available"); }
+    const need = { create_work_order: "propose_action", propose_work_order: "propose_action", confirm_action: "propose_action", check_inventory: "check_inventory", search_knowledge: "search_knowledge" }[t.intent];
+    const refused = need && !ag.tools.includes(need);
+    const out = refused ? { ...t, refused: true, spoken_text: `${ag.name} is not set up to create work orders. Use another agent, or ask an administrator to change this one.`, needs_confirm: false, action: undefined, citations: undefined, graph_path: undefined } : { ...t };
+    out.agent_id = ag.id; out.agent_name = ag.name;
+    S.runs = [{ id: S.runs.length + 1, agent_id: ag.id, agent_name: ag.name, user_id: "usr-1", channel: "text", question: b.text, answer: out.spoken_text, intent: out.intent, tools_used: refused ? [] : need ? [need] : [], latency_ms: out.latency_ms || 50, outcome: refused ? "refused" : "answered", trace: out.trace || [], created_at: new Date().toISOString() }, ...S.runs];
+    return json(res, out);
+  });
   if (p === "/api/search") return readBody(req).then((b) => (/nope/i.test(String(b.query)) ? json(res, { chunks: [], graph_path: [], latency_ms: 2 }) : json(res, { chunks, graph_path: path, latency_ms: 3 })));
   if (p === "/api/connectors/catalog") return json(res, { catalog: [
     { id: "gdrive", name: "Google Drive", kind: "gdrive", category: "Files", description: "Index documents from a Drive folder.", mode: "index", transport: "http", fields: ["folder_id"], capabilities: { indexing: true } },

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rippleops/rippleops/packages/go/agentpolicy"
 	"github.com/rippleops/rippleops/packages/go/authz"
 	"github.com/rippleops/rippleops/services/voice/internal/llm"
 )
@@ -25,6 +26,11 @@ type TurnRequest struct {
 	ProposalID  string `json:"proposal_id"`
 	OrgID       string `json:"org_id,omitempty"`    // tenant — set from X-RippleOps-Org
 	StoreKey    string `json:"store_key,omitempty"` // Relate dir — set from X-RippleOps-Store-Key
+	AgentID     string `json:"agent_id,omitempty"`  // the configured agent this turn is for; empty is the default assistant
+
+	// Policy is what that agent may do. It is filled in by the server after the auth service has approved the caller,
+	// never read from the request body.
+	Policy *agentpolicy.Policy `json:"-"`
 }
 
 // TurnResponse is the grounded agent reply + evidence/action payload.
@@ -51,6 +57,9 @@ type TurnResponse struct {
 	Trace        []TraceStep `json:"trace,omitempty"`
 	Conflicts    []any       `json:"conflicts,omitempty"` // unresolved claim contradictions on the subject
 	Blocked      bool        `json:"blocked,omitempty"`   // confirm refused until conflicts are resolved
+	AgentID      string      `json:"agent_id,omitempty"`
+	AgentName    string      `json:"agent_name,omitempty"`
+	Refused      bool        `json:"refused,omitempty"` // the agent is not set up for what was asked
 }
 
 // TraceStep is one measured step of a turn, shown in the console's agent trace.
@@ -143,6 +152,19 @@ func (r *Runner) Handle(req TurnRequest) (TurnResponse, error) {
 		Intent:       intent,
 		IntentSource: source,
 		IntentMS:     intentMS,
+	}
+
+	if req.Policy != nil {
+		out.AgentID, out.AgentName = req.Policy.AgentID, req.Policy.Name
+	}
+	// An agent only does what it was given tools for. Checking here, before any tool runs, means a refused request
+	// has no side effect at all. Confirming a work order needs the same permission as proposing one.
+	if tool, ok := agentpolicy.ToolForIntent(out.Intent); ok && !req.Policy.Allows(tool) {
+		out.Refused = true
+		out.SpokenText = agentpolicy.Refusal(req.Policy.Name, tool)
+		out.LatencyMS = elapsedMS(start)
+		out.Trace = buildTrace(req, out)
+		return out, nil
 	}
 
 	var err error
@@ -272,11 +294,20 @@ func (r *Runner) search(out *TurnResponse, req TurnRequest) error {
 	speakStart := time.Now()
 	fallback := speakFromEvidence(req.Language, evidence)
 	out.SpokenText = fallback
-	// Default: template speak (honest latency). Opt-in Flash polish with RIPPLEOPS_VOICE_LLM_SPEAK=on.
-	if r.UseLLM && r.LLM != nil && r.LLM.Enabled() && os.Getenv("RIPPLEOPS_VOICE_LLM_SPEAK") == "on" {
+	// Default: template speak (honest latency). Opt-in Flash polish with RIPPLEOPS_VOICE_LLM_SPEAK=on. An agent with
+	// instructions always asks the model to answer the way it was told to (and falls back to the template if that fails).
+	agentSpeaks := req.Policy != nil && strings.TrimSpace(req.Policy.Instructions) != ""
+	if r.UseLLM && r.LLM != nil && r.LLM.Enabled() && (agentSpeaks || os.Getenv("RIPPLEOPS_VOICE_LLM_SPEAK") == "on") {
 		sctx, scancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer scancel()
-		if polished, err := r.LLM.SpeakFromEvidenceLLM(sctx, req.Language, evidence, fallback); err == nil {
+		var polished string
+		var err error
+		if agentSpeaks {
+			polished, err = r.LLM.WithModel(req.Policy.TextModel).SpeakAsAgent(sctx, req.Policy.Instructions, req.Language, evidence, fallback)
+		} else {
+			polished, err = r.LLM.SpeakFromEvidenceLLM(sctx, req.Language, evidence, fallback)
+		}
+		if err == nil {
 			out.SpokenText = polished
 			out.LLMUsed = true
 		}

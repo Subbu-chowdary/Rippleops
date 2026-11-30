@@ -70,6 +70,9 @@ export type Turn = {
   trace_id?: string;
   mode?: string; // the voice service's mode, not how this turn was produced
   via?: "live"; // set only on turns produced by a Gemini Live conversation
+  agent_id?: string; // the configured agent that answered; absent for the default assistant
+  agent_name?: string;
+  refused?: boolean; // the agent is not set up for what was asked, so nothing was done
   interrupted?: boolean;
   needs_confirm?: boolean;
   blocked?: boolean;
@@ -156,6 +159,7 @@ export async function postTurn(body: {
   interrupted?: boolean;
   confirm?: boolean;
   proposal_id?: string;
+  agent_id?: string;
 }): Promise<Turn> {
   const r = await fetch(`${API}/api/turn`, {
     method: "POST",

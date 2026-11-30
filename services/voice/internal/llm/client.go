@@ -58,6 +58,15 @@ func NewFromEnv() *Client {
 	}
 }
 
+// WithModel returns a client for the same service using another model. It has its own cache, since a cached answer
+// from one model must not be served as another's. An empty or unchanged model returns the client itself.
+func (c *Client) WithModel(model string) *Client {
+	if c == nil || model == "" || model == c.Model {
+		return c
+	}
+	return &Client{APIKey: c.APIKey, Base: c.Base, Model: model, HTTP: c.HTTP, Timeout: c.Timeout, cache: map[string]cacheEntry{}}
+}
+
 func (c *Client) Enabled() bool {
 	return c != nil && c.APIKey != ""
 }

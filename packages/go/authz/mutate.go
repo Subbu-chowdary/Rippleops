@@ -51,4 +51,5 @@ func StripClientTenantHeaders(r *http.Request) {
 	}
 	r.Header.Del(HeaderOrgID)
 	r.Header.Del(HeaderStoreKey)
+	r.Header.Del(HeaderUserID)
 }

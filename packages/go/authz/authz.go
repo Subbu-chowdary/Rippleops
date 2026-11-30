@@ -11,6 +11,7 @@ const (
 	HeaderAPIKey       = "X-API-Key"
 	HeaderServiceToken = "X-RippleOps-Service-Token"
 	HeaderOrgID        = "X-RippleOps-Org"
+	HeaderUserID       = "X-RippleOps-User" // set by the gateway from the verified token; used to attribute agent runs
 	HeaderStoreKey     = "X-RippleOps-Store-Key"
 	// HeaderGraph is how a client asks for one of its organisation's graphs. The gateway checks access and then
 	// replaces the store key; the header itself is never trusted by upstream services.

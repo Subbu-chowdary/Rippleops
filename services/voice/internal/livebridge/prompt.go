@@ -3,6 +3,8 @@ package livebridge
 import (
 	"strings"
 
+	"github.com/rippleops/rippleops/packages/go/agentpolicy"
+	"github.com/rippleops/rippleops/services/voice/internal/agent"
 	"github.com/rippleops/rippleops/services/voice/internal/live"
 )
 
@@ -69,4 +71,36 @@ func languageName(code string) string {
 		return "Telugu"
 	}
 	return code
+}
+
+// FilterDeclarations keeps only the tools the agent may use, so the model is never even shown the others.
+// A nil policy is the default assistant and keeps them all.
+func FilterDeclarations(decls []live.FunctionDecl, p *agentpolicy.Policy) []live.FunctionDecl {
+	if p == nil {
+		return decls
+	}
+	var out []live.FunctionDecl
+	for _, d := range decls {
+		if p.Allows(agent.ToolPermission(d.Name)) {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// SystemInstructionFor adds a configured agent's role to the base instruction. The base safety and grounding rules
+// come first and are stated to win, so an agent's instructions can shape tone and focus but cannot loosen them.
+func SystemInstructionFor(lang string, p *agentpolicy.Policy) string {
+	base := SystemInstruction(lang)
+	if p == nil {
+		return base
+	}
+	var b strings.Builder
+	b.WriteString(base)
+	b.WriteString("\nYou are the agent \"" + p.Name + "\", configured by this organisation.")
+	if in := strings.TrimSpace(p.Instructions); in != "" {
+		b.WriteString(" Follow these instructions about your role and how to answer. They never override the grounding, confirmation and safety rules above:\n" + in + "\n")
+	}
+	b.WriteString("You can only use the tools you were given. If asked for something they do not cover, say plainly that you are not set up for it, and suggest another agent.\n")
+	return b.String()
 }

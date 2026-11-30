@@ -53,6 +53,12 @@ func Apply(r *http.Request, t Tenant) {
 	} else if t.OrgID != "" {
 		r.Header.Set(authz.HeaderStoreKey, t.OrgID)
 	}
+	// Always overwrite: a client must never choose who a run is attributed to.
+	if t.UserID != "" {
+		r.Header.Set(authz.HeaderUserID, t.UserID)
+	} else {
+		r.Header.Del(authz.HeaderUserID)
+	}
 }
 
 // MutationGate rejects API-key-only traffic on mutating routes (Ripple Safe rail).

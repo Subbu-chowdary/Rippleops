@@ -48,12 +48,12 @@ const VOICED_RMS = 0.015; // float RMS above which a 20 ms frame counts as speec
 const OPEN = 1;
 
 /** wss/ws URL for the Live bridge on the same origin (or the configured API base). */
-export function liveSocketUrl(apiBase: string, language: string, loc: Pick<Location, "protocol" | "host"> = window.location, graph = ""): string {
+export function liveSocketUrl(apiBase: string, language: string, loc: Pick<Location, "protocol" | "host"> = window.location, graph = "", agent = ""): string {
   const base = apiBase
     ? apiBase.replace(/^http/, "ws").replace(/\/$/, "")
     : `${loc.protocol === "https:" ? "wss" : "ws"}://${loc.host}`;
   // Browsers cannot set headers on a WebSocket, so the selected graph travels in the query string.
-  return `${base}/api/live/ws?lang=${encodeURIComponent(language)}${graph && graph !== "default" ? `&graph=${encodeURIComponent(graph)}` : ""}`;
+  return `${base}/api/live/ws?lang=${encodeURIComponent(language)}${graph && graph !== "default" ? `&graph=${encodeURIComponent(graph)}` : ""}${agent ? `&agent=${encodeURIComponent(agent)}` : ""}`;
 }
 
 /**
