@@ -112,3 +112,40 @@ func TestAgentsAgainstPostgres(t *testing.T) {
 		t.Fatalf("a deleted agent's name can be reused: %v", err)
 	}
 }
+
+func TestRunExportAndRetentionAgainstPostgres(t *testing.T) {
+	dsn := os.Getenv("DATABASE_URL")
+	if dsn == "" {
+		t.Skip("DATABASE_URL not set")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	st, err := Open(ctx, dsn)
+	if err != nil {
+		t.Skipf("postgres unavailable: %v", err)
+	}
+	defer st.Close()
+	orgA, _ := register(t, ctx, st, "expA")
+	orgB, _ := register(t, ctx, st, "expB")
+	for _, q := range []string{"first", "second"} {
+		if err := st.RecordRun(ctx, AgentRun{OrgID: orgA, GraphID: "default", Channel: "text", Question: q, Outcome: "answered"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = st.RecordRun(ctx, AgentRun{OrgID: orgB, GraphID: "default", Channel: "text", Question: "other org", Outcome: "answered"})
+	now := time.Now()
+	got, err := st.ExportRuns(ctx, orgA, now.Add(-time.Hour), now.Add(time.Hour), 100)
+	if err != nil || len(got) != 2 || got[0].Question != "first" || got[1].Question != "second" {
+		t.Fatalf("export oldest first, own organisation only: %+v %v", got, err)
+	}
+	if none, _ := st.ExportRuns(ctx, orgA, now.Add(time.Hour), now.Add(2*time.Hour), 100); len(none) != 0 {
+		t.Fatal("a range with no runs must be empty")
+	}
+	n, err := st.PurgeRunsBefore(ctx, now.Add(time.Hour))
+	if err != nil || n < 3 {
+		t.Fatalf("purge removed %d: %v", n, err)
+	}
+	if left, _ := st.ExportRuns(ctx, orgA, now.Add(-time.Hour), now.Add(time.Hour), 100); len(left) != 0 {
+		t.Fatal("purged runs must be gone")
+	}
+}
