@@ -1,0 +1,69 @@
+# AGENTS.md
+
+Guidance for any coding agent (and any new person) working in this repository. Read this first, then [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). What is known to be missing is in [`docs/AUDIT.md`](docs/AUDIT.md).
+
+## What this is
+
+RippleOps: a voice-first knowledge and decision platform for plant maintenance. Go services behind a gateway, a Python ingest service, an embedded Relate graph database (one store per organisation and graph), Postgres for the control plane, Gemini for voice and text, and a React console. Anything that writes to a system is proposed, read back and confirmed by a person first.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `apps/web` | React console, Playwright tests, mock API (`e2e/mock-api.mjs`) |
+| `services/gateway` `graph` `actions` `voice` `auth` | Go services (each its own module) |
+| `services/ingest`, `services/mcp` | Python services |
+| `packages/go/*` | Shared Go: `authz`, `safe`, `agentpolicy`, `connector`, `trace`, `otelx` |
+| `packages/rust/rippleops-fast` | Optional fast path |
+| `data/rippleops-store/demo` | Committed demo Relate store (rebuild: `make seed`) |
+| `scripts/` | `accept.sh`, `server-setup.sh`, `inspect.sh`, `live-check.sh`, `live-e2e/` |
+| `docs/` | Architecture, audit, parity, tenancy, branching, ADRs |
+
+## Commands (none need Docker)
+
+```bash
+make accept                 # one command: PASS / FAIL / NOT RUN for every check. FULL=1 adds the browser suite (about 8 minutes)
+# Web
+cd apps/web && npm run typecheck && npm test && npm run build && npm run check:bundle
+cd apps/web && npx playwright test e2e/<file>.spec.ts --project=laptop --project=phone   # one spec, two sizes
+# Go (per module; CI uses Go 1.22)
+cd services/<name> && OTEL_SDK_DISABLED=true go vet ./... && OTEL_SDK_DISABLED=true go test ./... -count=1
+cd services/graph && ../../scripts/test.sh --relate      # tests that need the native Relate library (-tags relate)
+# Python
+cd services/ingest && RIPPLEOPS_EMBEDDING_MODE=mock python3 -m pytest -q
+make inspect Q='"MATCH (n) RETURN labels(n), count(*)"'   # read the Relate store
+make live-check             # real Gemini Live check; needs GEMINI_API_KEY in .env
+```
+
+Postgres-backed tests are skipped unless `DATABASE_URL` is set. CI does not set it yet (see the audit). Do not start Docker, `docker compose` or database containers unless the user asks; this machine cannot run them heavily. Say plainly in your summary which checks you therefore did not run.
+
+## Rules that must not be broken
+
+1. **Writes are propose, read back, confirm.** Never add a path that changes a system without that. Confirming needs the same permission as proposing. Confirm is exactly-once and blocked while claims conflict.
+2. **The tenant comes from the verified token, never from the client.** The gateway sets `X-RippleOps-Org`, `-Store-Key` and `-User`. Every new endpoint needs a cross-organisation test. A graph or agent the caller may not see answers 404, not 403.
+3. **Graph access is decided in one place** (`authz.GraphAccess`, auth service). Do not re-implement role checks.
+4. **No secrets in git.** `.env` is ignored. Never print, log or echo keys. Never put a key in a command line you will leave in shell history.
+5. **Go 1.22 compatibility.** CI builds with it. No `t.Context()`, no APIs newer than 1.22. Check with `GOTOOLCHAIN=go1.22.12 go test ./...`.
+6. **Relate rules.** One writer per store. Keep `.cypherlite.lock` and `.writer` files. A store cannot be inside another store's directory (graphs are sibling directories). Do not delete store files to "fix" an open error.
+7. **Be honest about verification.** Say what you ran and what you did not. Never quote latency or quality numbers measured against the simulator (`fakelive`) as Gemini's. A feature is not "done" because it compiles.
+8. **Agents (configured assistants) are enforced in the voice service**, twice for tools. If you add a tool, add it to `agentpolicy` and write a refusal test that proves a refused call touches no service.
+
+## Conventions
+
+- Go: standard layout, `gofmt`, errors wrapped with context, handlers tested with fakes behind small interfaces (see `services/auth/cmd/auth/graphs_test.go`), table-driven tests for rules, `-race` for anything concurrent.
+- Web: semantic colour tokens only (`styles/tokens.css`), the six-step type scale (no `text-[Npx]`), three radii, lucide icons, no new fonts. A test bans the old patterns. Touch targets are 44px or more on phones. Every page works at the seven test viewports in light and dark and has zero serious axe violations. Use the shared primitives in `components/ui`.
+- Commits: imperative subject, a body that says why, no AI attribution trailers. One logical change each. Do not push to `main`, `dev` or `prod` unless asked; `dev` and `prod` deploy.
+- Docs: update `docs/AUDIT.md` or `docs/PLATFORM_PARITY.md` when you close or open a gap. Do not leave stale claims.
+
+## Definition of done
+
+Typecheck, vet and unit tests pass; tests for the new behaviour exist and fail without the change; cross-tenant test for any new endpoint; browser spec for any new UI at all viewports with axe in both themes; no secrets, no generated binaries committed; docs updated; summary lists what was not verified.
+
+## Traps already hit (save yourself the time)
+
+- macOS `sed -i` needs `-i ''`. In zsh, quote globs like `--include='*_test.go'` or the command fails.
+- A heredoc that contains its own `EOF` ends early; use a different delimiter for the outer one.
+- Playwright: match accessible names with `exact: true` when another item shares the prefix ("Graph" and "Graphs"); wait for the page to settle before the first `Tab`; the phone layout renders a list where desktop renders a table, so locate "table or list". Browser launch timeouts under load are not test failures, so re-run that test alone.
+- The mock API keeps state per test through the `x-test-id` header. Tests that change data must not share state.
+- `go build` with no `-o` in a directory with a `main` package can leave a binary behind. Do not commit it.
+- A first request can fail while services start; do not mistake it for a bug.

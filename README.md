@@ -165,7 +165,7 @@ See [`docs/DEMO_VIDEO.md`](docs/DEMO_VIDEO.md).
 
 ![RippleOps platform: surfaces, agents, the Relate knowledge graph, protection, data](docs/diagrams/rippleops-platform.svg)
 
-Solid chips are built and tested; dashed chips are planned. The diagram source is the SVG itself ([docs/diagrams/rippleops-platform.svg](docs/diagrams/rippleops-platform.svg)).
+For a written walkthrough see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); for what is missing see [docs/AUDIT.md](docs/AUDIT.md); for coding agents and new contributors see [AGENTS.md](AGENTS.md). Solid chips are built and tested; dashed chips are planned. The diagram source is the SVG itself ([docs/diagrams/rippleops-platform.svg](docs/diagrams/rippleops-platform.svg)).
 
 ```text
 apps/web                      Operator console (React, :5173)
