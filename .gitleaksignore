@@ -1,0 +1,7 @@
+# Findings reviewed and accepted. Each line is one gitleaks fingerprint: commit:file:rule:line.
+# All four are false positives in history that cannot change without rewriting it:
+# three are made-up signing values in tests, since renamed; one is an empty GEMINI_API_KEY= line in an environment template.
+b97659f1b6edae22d82a699f4e17068eafef6336:services/gateway/cmd/gateway/edge_test.go:generic-api-key:77
+b97659f1b6edae22d82a699f4e17068eafef6336:packages/go/authz/production_test.go:generic-api-key:81
+b97659f1b6edae22d82a699f4e17068eafef6336:packages/go/authz/production_test.go:generic-api-key:82
+b44b307e32d97ef574b79b18e5f28178b437c8ec:.env.dev.example:generic-api-key:65
