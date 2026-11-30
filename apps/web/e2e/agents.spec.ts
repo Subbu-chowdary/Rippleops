@@ -88,7 +88,7 @@ test.describe("agents", () => {
     const d = page.getByRole("dialog", { name: "Stores and inventory" });
     await expect(d.getByRole("button", { name: "Ask this agent" })).toBeVisible();
     await expect(d.getByRole("button", { name: "Edit" })).toHaveCount(0);
-    await expect(d.getByRole("region", { name: "Runs" })).toHaveCount(0);
+    await expect(d.getByRole("region", { name: "Runs", exact: true })).toHaveCount(0);
   });
 
   test("run history shows what an agent was asked and what it did", async ({ page }) => {
@@ -98,7 +98,7 @@ test.describe("agents", () => {
     await expect(page.getByText("Not allowed for this agent")).toBeVisible();
     await page.goto("/app/agents");
     await page.getByRole("button", { name: /Stores and inventory/ }).filter({ visible: true }).first().click();
-    const runs = page.getByRole("dialog", { name: "Stores and inventory" }).getByRole("region", { name: "Runs" });
+    const runs = page.getByRole("dialog", { name: "Stores and inventory" }).getByRole("region", { name: "Runs", exact: true });
     const list = runs.getByRole("table", { name: "Agent runs" }).or(runs.getByRole("list", { name: "Agent runs" }));
     await expect(runs.getByRole("region", { name: "Run summary" }).getByText("Median time")).toBeVisible();
     const chart = runs.getByRole("region", { name: "Runs per day" });
@@ -158,7 +158,7 @@ test.describe("agents", () => {
       await check();
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: /Stores and inventory/ }).filter({ visible: true }).first().click();
-      await expect(page.getByRole("dialog", { name: "Stores and inventory" }).getByRole("region", { name: "Runs" })).toBeVisible();
+      await expect(page.getByRole("dialog", { name: "Stores and inventory" }).getByRole("region", { name: "Runs", exact: true })).toBeVisible();
       await check();
     });
   }
