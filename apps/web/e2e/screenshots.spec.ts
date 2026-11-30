@@ -21,4 +21,29 @@ test("README screenshots", async ({ page }, info) => {
   await page.getByTestId("graph-canvas").waitFor();
   await page.waitForTimeout(400);
   await page.screenshot({ path: out("graph") });
+
+  // Agents: run history with the per-day chart
+  await openApp(page, "/app/agents");
+  await page.getByRole("button", { name: /Stores and inventory/ }).filter({ visible: true }).first().click();
+  const runs = page.getByRole("dialog", { name: "Stores and inventory" }).getByRole("region", { name: "Runs" });
+  await runs.getByRole("region", { name: "Runs per day" }).scrollIntoViewIfNeeded();
+  await runs.getByRole("img", { name: /Nov 27:/ }).first().focus();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: out("agent-runs") });
+
+  // Personal memory
+  await openApp(page, "/app/memory");
+  await page.getByRole("switch", { name: "Use personal memory" }).check();
+  for (const t of ["Keep answers to one or two sentences", "Use metric units"]) {
+    await page.getByLabel("Remember this").fill(t);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("region", { name: "Saved memories" }).getByText(t).waitFor();
+  }
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: out("memory") });
+
+  // API keys
+  await openApp(page, "/app/api-keys");
+  await page.getByText("Plant dashboard").filter({ visible: true }).first().waitFor();
+  await page.screenshot({ path: out("api-keys") });
 });

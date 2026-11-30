@@ -34,6 +34,11 @@
   --ok: #05603a;
   --warn: #92400e;
 
+  /* Run chart series: blue, amber, red, validated together for colour-blind separation (see docs/CHARTS.md) */
+  --chart-answered: #257de0;
+  --chart-refused: #f2a600;
+  --chart-error: #dc3c3d;
+
   /* Graph node kinds (distinct, used by graph views) */
   --kind-machine: #1736ef;
   --kind-ticket: #7c3aed;
@@ -78,6 +83,10 @@
   --danger: #f87171;
   --ok: #34d399;
   --warn: #fbbf24;
+
+  --chart-answered: #338ced;
+  --chart-refused: #d28e05;
+  --chart-error: #dc3c3d;
 
   --kind-machine: #8ea2ff;
   --kind-ticket: #c4a5ff;

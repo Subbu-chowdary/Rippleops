@@ -16,11 +16,11 @@ export function RunStatsStrip({ runs }: { runs: AgentRun[] }) {
   ];
   return (
     <section aria-label="Run summary" className="space-y-2">
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(104px,1fr))] gap-2">
         {items.map((i) => (
           <div key={i.label} className="rounded-md border border-line p-3">
             <dt className="text-xs text-subtle">{i.label}</dt>
-            <dd className="text-lg font-semibold tabular-nums text-fg">{i.value}</dd>
+            <dd className="whitespace-nowrap text-lg font-semibold tabular-nums text-fg">{i.value}</dd>
           </div>
         ))}
       </dl>

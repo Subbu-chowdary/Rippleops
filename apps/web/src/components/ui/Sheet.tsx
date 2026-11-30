@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { cx } from "./cx";
 import { IconButton } from "./IconButton";
 import { useFocusTrap } from "./useFocusTrap";
@@ -22,8 +23,10 @@ export function Sheet({ open, onClose, title, side = "bottom", children }: Props
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
-  if (!open) return null;
-  return (
+  if (!open || typeof document === "undefined") return null;
+  // Rendered into <body>: an ancestor with a filter or transform (the page transition has one) would otherwise become
+  // the "screen" for a fixed element, and the drawer would be as tall as the page content instead of the viewport.
+  return createPortal(
     <div className="fixed inset-0 z-50">
       <button type="button" aria-label="Close" tabIndex={-1} className="absolute inset-0 bg-black/50" onClick={onClose} />
       <div
@@ -45,6 +48,7 @@ export function Sheet({ open, onClose, title, side = "bottom", children }: Props
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

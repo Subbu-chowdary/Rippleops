@@ -101,6 +101,15 @@ test.describe("agents", () => {
     const runs = page.getByRole("dialog", { name: "Stores and inventory" }).getByRole("region", { name: "Runs" });
     const list = runs.getByRole("table", { name: "Agent runs" }).or(runs.getByRole("list", { name: "Agent runs" }));
     await expect(runs.getByRole("region", { name: "Run summary" }).getByText("Median time")).toBeVisible();
+    const chart = runs.getByRole("region", { name: "Runs per day" });
+    await expect(chart.getByRole("group", { name: /Runs per day, \d+ days/ })).toBeVisible();
+    await expect(chart.getByRole("list", { name: "Legend" })).toContainText("Answered");
+    await expect(chart.getByRole("list", { name: "Legend" })).toContainText("Errors");
+    await chart.getByRole("img", { name: /Nov 2[78]:/ }).first().focus(); // keyboard reaches a column and shows its numbers
+    await expect(chart.getByRole("status")).toContainText("answered");
+    await chart.getByRole("button", { name: "Show as table" }).click();
+    await expect(chart.getByRole("table", { name: "Runs per day by outcome" })).toBeVisible();
+    await chart.getByRole("button", { name: "Show chart" }).click();
     await expect(list.getByText("Create a work order for Ravi")).toBeVisible();
     await expect(list.getByText("refused", { exact: true })).toBeVisible();
     await expect(list.getByText("Is SEAL-DV-22 in stock?")).toBeVisible();

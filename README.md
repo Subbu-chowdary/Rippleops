@@ -70,6 +70,13 @@ Five size classes are designed and tested equally: phone, tablet portrait, table
 ![Ask at 1440 wide](docs/screenshots/ask-1440.png)
 ![Ask on a phone](docs/screenshots/ask-390.png)
 
+Agent run history with the runs-per-day chart, personal memory, and API keys:
+
+![Agent runs at 1440 wide](docs/screenshots/agent-runs-1440.png)
+![Agent runs on a phone](docs/screenshots/agent-runs-390.png)
+![Personal memory](docs/screenshots/memory-1440.png)
+![API keys](docs/screenshots/api-keys-1440.png)
+
 The screenshots are rendered by `npm run screenshots` from fixture data (the same demo domain as the committed Relate store), not from a live stack.
 
 ```bash
