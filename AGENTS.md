@@ -53,7 +53,7 @@ Postgres-backed tests are skipped unless `DATABASE_URL` is set. CI does not set 
 
 - Go: standard layout, `gofmt`, errors wrapped with context, handlers tested with fakes behind small interfaces (see `services/auth/cmd/auth/graphs_test.go`), table-driven tests for rules, `-race` for anything concurrent.
 - Web: semantic colour tokens only (`styles/tokens.css`), the six-step type scale (no `text-[Npx]`), three radii, lucide icons, no new fonts. A test bans the old patterns. Touch targets are 44px or more on phones. Every page works at the seven test viewports in light and dark and has zero serious axe violations. Use the shared primitives in `components/ui`.
-- Commits: imperative subject, a body that says why, no AI attribution trailers. One logical change each. Do not push to `main`, `dev` or `prod` unless asked; `dev` and `prod` deploy.
+- Commits: imperative subject, a body that says why, no AI attribution trailers. One logical change each. Every change goes on a branch and lands through a pull request: branch, push, open a PR into `main`, merge when the checks pass, then PR `main` into `dev`, then `dev` into `prod` (`dev` and `prod` deploy). Never push to `main`, `dev` or `prod` directly. Do not merge a PR the user has not asked you to merge.
 - Docs: update `docs/AUDIT.md` or `docs/PLATFORM_PARITY.md` when you close or open a gap. Do not leave stale claims.
 
 ## Definition of done
