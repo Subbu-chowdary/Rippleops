@@ -87,6 +87,10 @@ func main() {
 	mux.Handle("/api/agents/", proxy(authURL, "/api/agents", "/v1/agents", ""))
 	mux.Handle("/api/agent-runs", proxy(authURL, "/api/agent-runs", "/v1/agent-runs", ""))
 	mux.Handle("/api/agent-runs/", proxy(authURL, "/api/agent-runs", "/v1/agent-runs", ""))
+	mux.Handle("/v1/api-clients", proxy(authURL, "", "", ""))
+	mux.Handle("/v1/api-clients/", proxy(authURL, "", "", ""))
+	mux.Handle("/api/api-clients", proxy(authURL, "/api/api-clients", "/v1/api-clients", ""))
+	mux.Handle("/api/api-clients/", proxy(authURL, "/api/api-clients", "/v1/api-clients", ""))
 	mux.Handle("/v1/me/", proxy(authURL, "", "", ""))
 	mux.Handle("/api/me/", proxy(authURL, "/api/me", "/v1/me", ""))
 	mux.Handle("/api/graphs", proxy(authURL, "/api/graphs", "/v1/graphs", ""))
@@ -210,7 +214,8 @@ func main() {
 
 	graphs := newGraphResolver(authURL)
 	trusted, _ := strconv.Atoi(env("RIPPLEOPS_TRUSTED_PROXIES", "0"))
-	handler := rateLimit(trusted, wsAuth(corsOrigins, edgeGate(apiKey, jwtSecret, serviceToken)(authz.CORS(corsOrigins)(graphs.Middleware(mux)))))
+	pub := newPublicAPI(authURL, graphURL, voiceURL, jwtSecret, serviceToken, trusted)
+	handler := rateLimit(trusted, pub.Middleware(wsAuth(corsOrigins, edgeGate(apiKey, jwtSecret, serviceToken)(authz.CORS(corsOrigins)(graphs.Middleware(mux))))))
 	httpServer := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

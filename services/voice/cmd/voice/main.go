@@ -139,6 +139,9 @@ func main() {
 			}
 			req.Policy = pol
 		}
+		if r.Header.Get(authz.HeaderReadOnly) == "1" {
+			req.Policy = agentpolicy.ReadOnly(req.Policy)
+		}
 		req.Memory = memory.Preferences(r.Context(), authz.BearerToken(r))
 		log.Info("voice_turn", "trace_id", req.TraceID, "interrupted", req.Interrupted, "text", req.Text, "mode", mode, "org_id", req.OrgID, "store_key", req.StoreKey, "agent", req.AgentID)
 		out, err := runner.Handle(req)

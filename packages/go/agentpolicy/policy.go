@@ -86,6 +86,27 @@ func (p *Policy) Allows(tool string) bool {
 	return false
 }
 
+// ReadOnly returns a policy that can only read: the tools that change data (proposing work orders, capturing fixes)
+// are removed. A nil policy becomes the default assistant restricted to reading. It never widens anything.
+func ReadOnly(p *Policy) *Policy {
+	out := &Policy{Name: "Read-only access"}
+	if p != nil {
+		cp := *p
+		out = &cp
+	}
+	out.Tools = nil
+	if p == nil {
+		out.Tools = []string{ToolSearch, ToolInventory}
+	} else {
+		for _, t := range p.Tools {
+			if t == ToolSearch || t == ToolInventory {
+				out.Tools = append(out.Tools, t)
+			}
+		}
+	}
+	return out
+}
+
 // AllowedTools returns the allowed tools in a stable order; a nil policy allows all of them.
 func (p *Policy) AllowedTools() []string {
 	if p == nil {

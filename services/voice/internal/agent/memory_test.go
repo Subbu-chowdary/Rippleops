@@ -88,3 +88,20 @@ func TestPreferencesDoNotUnlockTools(t *testing.T) {
 func policyOf(name string, tools ...string) *agentpolicy.Policy {
 	return &agentpolicy.Policy{AgentID: "a", Name: name, Tools: tools}
 }
+
+func TestReadOnlyAccessRefusesWritesAndTouchesNothing(t *testing.T) {
+	r, calls, stop := policyBackend(t)
+	defer stop()
+	p := agentpolicy.ReadOnly(nil)
+	for _, text := range []string{"Create a work order for Ravi to replace the seal", "Learn this: we fixed it by replacing the seal"} {
+		if out, _ := r.Handle(TurnRequest{Text: text, Language: "en-IN", OrgID: "org-a", StoreKey: "org-a", Policy: p}); !out.Refused {
+			t.Fatalf("%q was not refused: %+v", text, out)
+		}
+	}
+	if out, _ := r.Handle(TurnRequest{Text: "yes", Confirm: true, ProposalID: "prop-1", Language: "en-IN", OrgID: "org-a", StoreKey: "org-a", Policy: p}); !out.Refused {
+		t.Fatalf("a read-only caller must not confirm: %+v", out)
+	}
+	if total(calls) != 0 {
+		t.Fatalf("calls: %v", calls)
+	}
+}

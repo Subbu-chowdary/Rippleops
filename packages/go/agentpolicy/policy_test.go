@@ -99,3 +99,21 @@ func TestParseList(t *testing.T) {
 		t.Fatal("empty list")
 	}
 }
+
+func TestReadOnlyOnlyEverRemovesAbilities(t *testing.T) {
+	d := ReadOnly(nil)
+	if !d.Allows(ToolSearch) || !d.Allows(ToolInventory) || d.Allows(ToolPropose) || d.Allows(ToolCaptureFix) {
+		t.Fatalf("default assistant, read-only: %v", d.Tools)
+	}
+	full := &Policy{AgentID: "a", Name: "Ops", Instructions: "x", Tools: []string{ToolSearch, ToolPropose, ToolCaptureFix}}
+	r := ReadOnly(full)
+	if r.Allows(ToolPropose) || r.Allows(ToolCaptureFix) || r.Allows(ToolInventory) || !r.Allows(ToolSearch) || r.AgentID != "a" || r.Instructions != "x" {
+		t.Fatalf("%+v", r)
+	}
+	if !full.Allows(ToolPropose) {
+		t.Fatal("the original policy must not be changed")
+	}
+	if len(ReadOnly(&Policy{Tools: []string{ToolPropose}}).Tools) != 0 {
+		t.Fatal("a write-only agent becomes an agent that can do nothing")
+	}
+}

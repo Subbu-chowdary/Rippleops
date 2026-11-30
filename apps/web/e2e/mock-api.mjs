@@ -69,6 +69,7 @@ function st(req) {
       { id: "a00000000002", graph_id: "default", name: "Shift handover (draft)", description: "Summaries", instructions: "", tools: ["search_knowledge"], text_model: "", live_model: "", status: "draft", updated_at: "2026-11-29T11:00:00Z" },
       { id: "a00000000003", graph_id: ENG, graph_name: "Engineering", name: "Engineering advisor", description: "", instructions: "", tools: ["search_knowledge"], text_model: "", live_model: "", status: "published", updated_at: "2026-11-29T12:00:00Z" },
     ],
+    apiClients: [{ id: "k0000000001", name: "Plant dashboard", key_prefix: "rop_3f9a2c", graph_id: "default", scopes: ["search"], created_at: "2026-11-25T10:00:00Z", last_used_at: "2026-11-29T08:00:00Z" }],
     memory: { enabled: false, consented_at: null, items: [] },
     runs: [{ id: 1, agent_id: "a00000000001", agent_name: "Stores and inventory", user_id: "usr-2", channel: "text", question: "Is SEAL-DV-22 in stock?", answer: "3 in bin B-14", intent: "check_inventory", tools_used: ["check_inventory"], latency_ms: 84, outcome: "answered", trace: [{ name: "intent", ms: 3 }, { name: "inventory", ms: 20, detail: "3 in B-14" }], created_at: "2026-11-29T10:30:00Z" }],
   });
@@ -145,6 +146,17 @@ http.createServer((req, res) => {
       if (p === "/api/me/memory") { const n = M.items.length; M.items = []; return json(res, { deleted: n }); }
       const id = p.split("/").pop(); M.items = M.items.filter((x) => x.id !== id); res.writeHead(204); return res.end();
     }
+  }
+  if (p === "/api/api-clients" || p.startsWith("/api/api-clients/")) {
+    if (S.role !== "admin") { res.writeHead(403, { "content-type": "text/plain" }); return res.end("only organisation admins can manage API keys"); }
+    if (p === "/api/api-clients" && req.method === "GET") return json(res, { clients: S.apiClients });
+    if (p === "/api/api-clients" && req.method === "POST") return readBody(req).then((b) => {
+      if (!b.name || !String(b.name).trim()) { res.writeHead(400, { "content-type": "text/plain" }); return res.end("name is required"); }
+      const c = { id: "k" + String(S.apiClients.length + 1).padStart(10, "0"), name: String(b.name).trim(), key_prefix: "rop_7d41e0", graph_id: b.graph_id || "default", agent_id: b.agent_id || undefined, scopes: b.scopes, created_at: new Date().toISOString() };
+      S.apiClients.unshift(c); res.writeHead(201, { "content-type": "application/json" });
+      return res.end(JSON.stringify({ client: c, key: "rop_7d41e0" + "a1b2c3d4".repeat(7) + "e5f6a7b8" }));
+    });
+    if (req.method === "DELETE") { const c = S.apiClients.find((x) => x.id === p.split("/").pop()); if (c) c.revoked_at = new Date().toISOString(); res.writeHead(204); return res.end(); }
   }
   if (p === "/api/agent-runs") {
     if (S.role !== "admin") { res.writeHead(403, { "content-type": "text/plain" }); return res.end("admins only"); }

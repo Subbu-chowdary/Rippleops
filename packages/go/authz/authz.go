@@ -13,6 +13,9 @@ const (
 	HeaderOrgID        = "X-RippleOps-Org"
 	HeaderUserID       = "X-RippleOps-User" // set by the gateway from the verified token; used to attribute agent runs
 	HeaderStoreKey     = "X-RippleOps-Store-Key"
+	// HeaderReadOnly asks the voice service to refuse anything that changes data for this request. It can only
+	// restrict, so a client setting it on its own request gains nothing. The public API always sets it.
+	HeaderReadOnly = "X-RippleOps-Read-Only"
 	// HeaderGraph is how a client asks for one of its organisation's graphs. The gateway checks access and then
 	// replaces the store key; the header itself is never trusted by upstream services.
 	HeaderGraph = "X-RippleOps-Graph"
