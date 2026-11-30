@@ -1,4 +1,4 @@
-import { AlertTriangle, Bot, Layers, Share2, FileText, GitBranch, Home, ListChecks, MessageSquare, Network, Plug, Shapes, Shield, Workflow, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Bot, Brain, Layers, Share2, FileText, GitBranch, Home, ListChecks, MessageSquare, Network, Plug, Shapes, Shield, Workflow, type LucideIcon } from "lucide-react";
 
 export type NavItem = {
   to: string;
@@ -28,6 +28,7 @@ export const EXPLORE: NavItem[] = [
 export const MANAGE: NavItem[] = [
   { to: "/app/agents", label: "Agents", icon: Bot },
   { to: "/app/graphs", label: "Graphs", icon: Layers },
+  { to: "/app/memory", label: "Memory", icon: Brain },
   { to: "/app/knowledge/docs", label: "Documents", icon: FileText },
   { to: "/app/knowledge/workflows", label: "Ingest runs", icon: Workflow },
   { to: "/app/admin", label: "Admin", icon: Shield, adminOnly: true },

@@ -69,6 +69,7 @@ function st(req) {
       { id: "a00000000002", graph_id: "default", name: "Shift handover (draft)", description: "Summaries", instructions: "", tools: ["search_knowledge"], text_model: "", live_model: "", status: "draft", updated_at: "2026-11-29T11:00:00Z" },
       { id: "a00000000003", graph_id: ENG, graph_name: "Engineering", name: "Engineering advisor", description: "", instructions: "", tools: ["search_knowledge"], text_model: "", live_model: "", status: "published", updated_at: "2026-11-29T12:00:00Z" },
     ],
+    memory: { enabled: false, consented_at: null, items: [] },
     runs: [{ id: 1, agent_id: "a00000000001", agent_name: "Stores and inventory", user_id: "usr-2", channel: "text", question: "Is SEAL-DV-22 in stock?", answer: "3 in bin B-14", intent: "check_inventory", tools_used: ["check_inventory"], latency_ms: 84, outcome: "answered", trace: [{ name: "intent", ms: 3 }, { name: "inventory", ms: 20, detail: "3 in B-14" }], created_at: "2026-11-29T10:30:00Z" }],
   });
   return states.get(id);
@@ -126,6 +127,24 @@ http.createServer((req, res) => {
     if (req.method === "POST" && am[2]) { found.status = am[2] === "publish" ? "published" : "draft"; return json(res, found); }
     if (req.method === "PUT") return readBody(req).then((b) => { Object.assign(found, { name: b.name, description: b.description, instructions: b.instructions, tools: b.tools, text_model: b.text_model, live_model: b.live_model, graph_id: b.graph_id }); return json(res, found); });
     return json(res, found);
+  }
+  if (p === "/api/me/memory" || p.startsWith("/api/me/memory/")) {
+    const M = S.memory;
+    if (p === "/api/me/memory" && req.method === "GET") return json(res, { ...M, max_items: 3, max_chars: 300 });
+    if (p === "/api/me/memory/settings" && req.method === "PUT") return readBody(req).then((b) => { if (b.enabled && !M.enabled) M.consented_at = new Date().toISOString(); M.enabled = !!b.enabled; return json(res, { enabled: M.enabled }); });
+    if (p === "/api/me/memory" && req.method === "POST") return readBody(req).then((b) => {
+      const bad = (c, m) => { res.writeHead(c, { "content-type": "text/plain" }); return res.end(m); };
+      const text = String(b.text || "").trim().replace(/\s+/g, " ");
+      if (!M.enabled) return bad(409, "turn on personal memory first");
+      if (/@/.test(text)) return bad(400, "that looks like it contains a email; personal memory is for preferences, not personal data or secrets");
+      if (M.items.length >= 3) return bad(409, "personal memory is full; delete something first");
+      const it = { id: "m" + String(M.items.length + 1).padStart(3, "0") + Date.now() % 1000, kind: b.kind || "preference", text, created_at: new Date().toISOString() };
+      M.items.push(it); res.writeHead(201, { "content-type": "application/json" }); return res.end(JSON.stringify(it));
+    });
+    if (req.method === "DELETE") {
+      if (p === "/api/me/memory") { const n = M.items.length; M.items = []; return json(res, { deleted: n }); }
+      const id = p.split("/").pop(); M.items = M.items.filter((x) => x.id !== id); res.writeHead(204); return res.end();
+    }
   }
   if (p === "/api/agent-runs") {
     if (S.role !== "admin") { res.writeHead(403, { "content-type": "text/plain" }); return res.end("admins only"); }

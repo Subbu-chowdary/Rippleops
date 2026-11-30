@@ -58,6 +58,7 @@ type Options struct {
 	// Configured agents. Agents resolves the policy for the signed-in caller; Recorder reports each turn. Both may be nil
 	// (no agents configured): then only the default assistant can be used.
 	Agents     *agentclient.Resolver
+	Memory     *agentclient.MemoryClient // optional: the person's saved preferences
 	Recorder   *agentclient.Recorder
 	LiveModels []string // models an agent may choose for voice; empty means only the configured model
 }
@@ -181,6 +182,7 @@ func (b *Bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		conn:      conn,
 		tc:        agent.ToolContext{OrgID: r.Header.Get(authz.HeaderOrgID), StoreKey: r.Header.Get(authz.HeaderStoreKey), Language: lang, Policy: policy},
 		policy:    policy,
+		memory:    b.Memory.Preferences(r.Context(), authz.BearerToken(r)),
 		userID:    r.Header.Get(authz.HeaderUserID),
 		lang:      lang,
 		proposals: map[string]bool{},
@@ -199,6 +201,7 @@ type session struct {
 	lang string
 
 	policy *agentpolicy.Policy // nil is the default assistant
+	memory []string            // the person's saved preferences, empty unless they turned memory on
 	userID string
 
 	// What was said in the turn in progress, kept only to write one line of run history when it completes.
@@ -319,7 +322,7 @@ func (s *session) run() {
 	if s.policy != nil && s.policy.LiveModel != "" && s.modelAllowed(s.policy.LiveModel) {
 		cfg.Model = s.policy.LiveModel
 	}
-	up, err := live.Dial(ctx, cfg, live.SetupOptions{SystemInstruction: SystemInstructionFor(s.lang, s.policy), Functions: FilterDeclarations(Declarations(), s.policy)})
+	up, err := live.Dial(ctx, cfg, live.SetupOptions{SystemInstruction: SystemInstructionWithMemory(s.lang, s.policy, s.memory), Functions: FilterDeclarations(Declarations(), s.policy)})
 	if err != nil {
 		log.Warn("live dial failed", "error", err)
 		s.sendJSON(map[string]any{"type": "error", "fatal": true, "message": "Could not reach Gemini Live. Check the API key and model, or use browser speech."})

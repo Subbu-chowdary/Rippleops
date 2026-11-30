@@ -67,11 +67,13 @@ func main() {
 
 	authURL := env("AUTH_SERVICE_URL", "http://127.0.0.1:8085")
 	resolver := agentclient.NewResolver(authURL)
+	memory := agentclient.NewMemoryClient(authURL)
 	recorder := agentclient.NewRecorder(authURL, env("RIPPLEOPS_SERVICE_TOKEN", ""), log)
 	allowedLive := agentpolicy.ParseList(env("RIPPLEOPS_LIVE_MODELS", ""))
 
 	bridge := livebridge.New(livebridge.Options{
 		Agents:      resolver,
+		Memory:      memory,
 		Recorder:    recorder,
 		LiveModels:  allowedLive,
 		Config:      live.ConfigFromEnv(),
@@ -137,6 +139,7 @@ func main() {
 			}
 			req.Policy = pol
 		}
+		req.Memory = memory.Preferences(r.Context(), authz.BearerToken(r))
 		log.Info("voice_turn", "trace_id", req.TraceID, "interrupted", req.Interrupted, "text", req.Text, "mode", mode, "org_id", req.OrgID, "store_key", req.StoreKey, "agent", req.AgentID)
 		out, err := runner.Handle(req)
 		recordTurn(recorder, r, req, out, err)

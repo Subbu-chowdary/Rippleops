@@ -15,6 +15,7 @@ const GraphView = lazy(() => import("./pages/GraphView").then((m) => ({ default:
 const LineageView = lazy(() => import("./pages/LineageView").then((m) => ({ default: m.LineageView })));
 const Agents = lazy(() => import("./pages/Agents").then((m) => ({ default: m.Agents })));
 const Graphs = lazy(() => import("./pages/Graphs").then((m) => ({ default: m.Graphs })));
+const Memory = lazy(() => import("./pages/Memory").then((m) => ({ default: m.Memory })));
 const Relationships = lazy(() => import("./pages/Relationships").then((m) => ({ default: m.Relationships })));
 const SemanticsView = lazy(() => import("./pages/SemanticsView").then((m) => ({ default: m.SemanticsView })));
 const DocsUpload = lazy(() => import("./pages/DocsUpload").then((m) => ({ default: m.DocsUpload })));
@@ -71,6 +72,7 @@ export function App() {
             </Route>
             <Route path="agents" element={<Agents />} />
             <Route path="graphs" element={<Graphs />} />
+            <Route path="memory" element={<Memory />} />
             <Route path="admin" element={<Admin />} />
             <Route path="voice" element={<Navigate to="/app/ask" replace />} />
             <Route path="graph" element={<Navigate to="/app/knowledge/graph" replace />} />

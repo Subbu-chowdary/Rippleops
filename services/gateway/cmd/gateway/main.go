@@ -87,6 +87,8 @@ func main() {
 	mux.Handle("/api/agents/", proxy(authURL, "/api/agents", "/v1/agents", ""))
 	mux.Handle("/api/agent-runs", proxy(authURL, "/api/agent-runs", "/v1/agent-runs", ""))
 	mux.Handle("/api/agent-runs/", proxy(authURL, "/api/agent-runs", "/v1/agent-runs", ""))
+	mux.Handle("/v1/me/", proxy(authURL, "", "", ""))
+	mux.Handle("/api/me/", proxy(authURL, "/api/me", "/v1/me", ""))
 	mux.Handle("/api/graphs", proxy(authURL, "/api/graphs", "/v1/graphs", ""))
 	mux.Handle("/api/graphs/", proxy(authURL, "/api/graphs", "/v1/graphs", ""))
 	mux.Handle("/v1/admin/", proxy(authURL, "", "", ""))

@@ -7,7 +7,7 @@ Status: **Built** (works and is tested), **Partial** (a real piece exists, the b
 | Glean block | What it does there | RippleOps today | Status |
 |---|---|---|---|
 | Assistant: search and chat | Ask questions, get cited answers | Ask page, typed and spoken (Gemini Live), citations, evidence panel, history | Built |
-| Assistant: personal agents | A user makes their own agent | None | Missing |
+| Assistant: personal agents | A user makes their own agent | Not built. Personal memory (below) covers preferences only; users still cannot build their own agents | Missing |
 | Business agents | Ready-made agents per team (engineering, support, finance...) | Four ready-made maintenance agents in the library (maintenance advisor, stores and inventory, shift handover, knowledge capture). Other teams: none yet | Partial |
 | Agents in other tools | The agent lives in Slack, Teams, Zoom, GitHub, Jira | None. Slack and Jira are only data sources | Missing |
 | 3rd-party agents, MCP, APIs | Other agents call search, chat and agents over APIs; MCP server | `services/mcp` lets other tools push documents. No public search, chat or agent API; one shared API key, no per-client keys | Partial |
@@ -17,7 +17,7 @@ Status: **Built** (works and is tested), **Partial** (a real piece exists, the b
 | Agent library | Browse and enable shared agents | Library tab with ready-made agents to copy into your organisation | Built |
 | Model hub, universal model key | Choose among many models with one key | Per-agent text and voice model, limited to ids an operator lists in the environment. Gemini only | Partial |
 | Knowledge graph (enterprise graph) | People, teams, projects, processes and data, connected | Relate graph: machines, faults, tickets, fixes, parts, people, documents, claims; multiple graphs per organisation | Built (smaller ontology) |
-| Personal graphs | Each person's working style, habits, memory | None. Conversation history lives in the browser only | Missing |
+| Personal graphs | Each person's working style, habits, memory | Personal memory: a person turns it on (consent is recorded), saves up to 50 short preferences and working-style notes, and deletes one or all. Used by typed and Live answers to shape tone, length, language and units; never as facts, and it cannot widen an agent's tools. Only that person can read it (not admins); emails, cards, ID numbers, phone numbers and keys are refused. Stored in Postgres as a list, not as nodes in Relate, so it is not a graph and learns nothing on its own: no automatic capture, no "remember that" by voice, no habits inferred from use | Partial |
 | Search | Hybrid search, learns from use | Vector plus full-text plus graph path, cited. No learning from feedback (thumbs are stored in the browser only) | Partial |
 | Protect: sensitive content | Find and protect sensitive data | `packages/go/redact` finds emails, card numbers (Luhn), Aadhaar, PAN, SSN, phone numbers and API keys, and run history is redacted before it is stored (voice service and again in auth). Not done: scanning documents at ingest, redacting answers shown to users, names and free-text secrets | Partial |
 | Protect: AI security | Defend against prompt injection and misuse | Prompt rule that documents are data; evidence ACL; an injection suite (6 hostile passages, with and without full tool access) proves retrieved text cannot reach a write path, and a test pins the prompt rules. It cannot prove what a language model does with hostile text; no real-model red team | Partial |
@@ -46,3 +46,5 @@ Step 2 (observability and evals) is partly built: the run summary and the guardr
 Each step ships with tests, and with an honest note in this file on what still does not match the reference.
 
 Step 3 (Protect) is partly built: redaction of run history, an injection suite, run export and retention. Still missing: document scanning at ingest, redaction of answers, per-organisation retention, `audit_events` export and retention, a real-model red team.
+
+Step 4 (personal graph) is built as personal memory: opt-in, listed, deletable, and used in answers. Not built: capturing memory from conversation, inferring habits, a real per-person graph, memory that follows a person across organisations, and personal agents. The SQL (consent time, duplicates, per-user delete) has a Postgres test that is skipped without `DATABASE_URL`, so it has not been run against a real database. The model-side effect was tested with a fake Gemini endpoint, not the real one.

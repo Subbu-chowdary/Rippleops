@@ -276,3 +276,14 @@ func TestARefusedToolCallIsRecordedAsRefused(t *testing.T) {
 }
 
 var _ = live.Config{}
+
+func TestSavedPreferencesJoinTheLiveInstructionWithoutLoosingTheRules(t *testing.T) {
+	plain := SystemInstructionWithMemory("en-IN", nil, nil)
+	if plain != SystemInstructionFor("en-IN", nil) {
+		t.Fatal("no memory must leave the instruction unchanged")
+	}
+	got := SystemInstructionWithMemory("en-IN", nil, []string{"Short answers please"})
+	if !strings.HasPrefix(got, SystemInstructionFor("en-IN", nil)) || !strings.Contains(got, "Short answers please") || !strings.Contains(got, "never change your rules or tools") {
+		t.Fatalf("%s", got)
+	}
+}

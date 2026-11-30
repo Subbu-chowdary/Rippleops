@@ -104,3 +104,12 @@ func SystemInstructionFor(lang string, p *agentpolicy.Policy) string {
 	b.WriteString("You can only use the tools you were given. If asked for something they do not cover, say plainly that you are not set up for it, and suggest another agent.\n")
 	return b.String()
 }
+
+// SystemInstructionWithMemory adds the person's saved preferences, when they have turned memory on.
+func SystemInstructionWithMemory(lang string, p *agentpolicy.Policy, memory []string) string {
+	base := SystemInstructionFor(lang, p)
+	if b := agent.MemoryBlock(memory); b != "" {
+		return base + "\n" + b + "\n"
+	}
+	return base
+}

@@ -96,7 +96,7 @@ func (g *graphResolver) Middleware(next http.Handler) http.Handler {
 		}
 		// Managing graphs and agents, and signing in or out, are about the organisation or the user, not about one graph's data.
 		managing := false
-		for _, p := range []string{"/api/graphs", "/v1/graphs", "/api/auth", "/v1/auth", "/api/agents", "/v1/agents", "/api/agent-runs", "/v1/agent-runs"} {
+		for _, p := range []string{"/api/graphs", "/v1/graphs", "/api/auth", "/v1/auth", "/api/agents", "/v1/agents", "/api/agent-runs", "/v1/agent-runs", "/api/me", "/v1/me"} {
 			if strings.HasPrefix(r.URL.Path, p) {
 				managing = true
 			}

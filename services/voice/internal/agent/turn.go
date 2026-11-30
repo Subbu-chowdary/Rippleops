@@ -31,6 +31,8 @@ type TurnRequest struct {
 	// Policy is what that agent may do. It is filled in by the server after the auth service has approved the caller,
 	// never read from the request body.
 	Policy *agentpolicy.Policy `json:"-"`
+	// Memory is what the person chose to let the assistant remember (their preferences). Filled in by the server.
+	Memory []string `json:"-"`
 }
 
 // TurnResponse is the grounded agent reply + evidence/action payload.
@@ -296,14 +298,23 @@ func (r *Runner) search(out *TurnResponse, req TurnRequest) error {
 	out.SpokenText = fallback
 	// Default: template speak (honest latency). Opt-in Flash polish with RIPPLEOPS_VOICE_LLM_SPEAK=on. An agent with
 	// instructions always asks the model to answer the way it was told to (and falls back to the template if that fails).
-	agentSpeaks := req.Policy != nil && strings.TrimSpace(req.Policy.Instructions) != ""
+	instructions := ""
+	if req.Policy != nil {
+		instructions = strings.TrimSpace(req.Policy.Instructions)
+	}
+	instructions = withMemory(instructions, req.Memory)
+	agentSpeaks := instructions != ""
 	if r.UseLLM && r.LLM != nil && r.LLM.Enabled() && (agentSpeaks || os.Getenv("RIPPLEOPS_VOICE_LLM_SPEAK") == "on") {
 		sctx, scancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer scancel()
 		var polished string
 		var err error
 		if agentSpeaks {
-			polished, err = r.LLM.WithModel(req.Policy.TextModel).SpeakAsAgent(sctx, req.Policy.Instructions, req.Language, evidence, fallback)
+			c := r.LLM
+			if req.Policy != nil {
+				c = c.WithModel(req.Policy.TextModel)
+			}
+			polished, err = c.SpeakAsAgent(sctx, instructions, req.Language, evidence, fallback)
 		} else {
 			polished, err = r.LLM.SpeakFromEvidenceLLM(sctx, req.Language, evidence, fallback)
 		}
