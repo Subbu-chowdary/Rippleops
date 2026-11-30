@@ -100,6 +100,7 @@ test.describe("agents", () => {
     await page.getByRole("button", { name: /Stores and inventory/ }).filter({ visible: true }).first().click();
     const runs = page.getByRole("dialog", { name: "Stores and inventory" }).getByRole("region", { name: "Runs" });
     const list = runs.getByRole("table", { name: "Agent runs" }).or(runs.getByRole("list", { name: "Agent runs" }));
+    await expect(runs.getByRole("region", { name: "Run summary" }).getByText("Median time")).toBeVisible();
     await expect(list.getByText("Create a work order for Ravi")).toBeVisible();
     await expect(list.getByText("refused", { exact: true })).toBeVisible();
     await expect(list.getByText("Is SEAL-DV-22 in stock?")).toBeVisible();

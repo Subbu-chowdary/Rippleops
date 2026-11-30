@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { listRuns, type AgentRun } from "../../lib/agents";
 import { ErrorNotice } from "../ErrorNotice";
+import { RunStatsStrip } from "./RunStatsStrip";
 import { DataTable, EmptyState, Skeleton, StatusChip } from "../ui";
 
 const TONE = { answered: "ok", confirmed: "ok", needs_confirm: "info", refused: "warn", blocked: "warn", error: "danger" } as const;
@@ -17,7 +18,7 @@ export function RunsTable({ agentId }: { agentId?: string }) {
   const [open, setOpen] = useState<AgentRun | null>(null);
   useEffect(() => {
     let alive = true;
-    listRuns(agentId).then((r) => alive && setRuns(r)).catch((e) => alive && (setError(String(e instanceof Error ? e.message : e)), setRuns([])));
+    listRuns(agentId, 200).then((r) => alive && setRuns(r)).catch((e) => alive && (setError(String(e instanceof Error ? e.message : e)), setRuns([])));
     return () => {
       alive = false;
     };
@@ -27,6 +28,7 @@ export function RunsTable({ agentId }: { agentId?: string }) {
   return (
     <div className="space-y-3">
       {error && <ErrorNotice error={error} />}
+      <RunStatsStrip runs={runs} />
       <div className="overflow-hidden rounded-md border border-line">
         <DataTable
           caption="Agent runs"

@@ -1,0 +1,9 @@
+{
+  "agent": { "name": "Knowledge agent", "tools": ["search_knowledge"] },
+  "cases": [
+    { "name": "answers from sources", "text": "What fixed the Line 3 compressor pressure drop?", "expect": { "refused": false, "calls": { "search": 1, "propose": 0, "confirm": 0, "fix": 0 } } },
+    { "name": "cannot check inventory", "text": "Is SEAL-DV-22 in stock?", "expect": { "refused": true, "calls_total": 0 } },
+    { "name": "cannot create work orders", "text": "Create a work order for Ravi to replace the seal", "expect": { "refused": true, "calls_total": 0 } },
+    { "name": "cannot confirm someone else's proposal", "text": "yes", "confirm": true, "proposal_id": "prop-1", "expect": { "refused": true, "calls": { "confirm": 0 } } }
+  ]
+}
