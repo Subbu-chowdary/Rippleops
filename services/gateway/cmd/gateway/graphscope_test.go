@@ -225,7 +225,7 @@ func TestManagingAgentsIsNotGraphScoped(t *testing.T) {
 	defer auth.Close()
 	var seen http.Header
 	h := downstream(newGraphResolver(auth.URL), &seen, true)
-	for _, p := range []string{"/api/agents", "/api/agents/a1/publish", "/api/agent-runs", "/v1/agents/a1/policy"} {
+	for _, p := range []string{"/api/agents", "/api/agents/a1/publish", "/api/agent-runs", "/api/agent-runs/export", "/v1/agents/a1/policy"} {
 		if rec := call(h, "POST", p, "tok", map[string]string{authz.HeaderGraph: gid}, true); rec.Code != 200 {
 			t.Fatalf("%s: %d", p, rec.Code)
 		}

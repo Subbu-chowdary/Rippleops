@@ -142,3 +142,17 @@ export async function listRuns(agentId?: string, limit = 50): Promise<AgentRun[]
   if (agentId) qs.set("agent", agentId);
   return (await json<{ runs: AgentRun[] }>(await fetch(`${API}/api/agent-runs?${qs}`, { headers: authHeaders() }))).runs ?? [];
 }
+
+/** Download the organisation's agent runs (last 30 days) as a CSV file. Admins only. */
+export async function downloadRunsCsv(): Promise<void> {
+  const r = await fetch(`${API}/api/agent-runs/export`, { headers: authHeaders() });
+  if (!r.ok) throw new Error((await r.text()).trim() || `HTTP ${r.status}`);
+  const url = URL.createObjectURL(await r.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "agent-runs.csv";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

@@ -199,6 +199,38 @@ func (s *Store) RecordRun(ctx context.Context, r AgentRun) error {
 	return err
 }
 
+// PurgeRunsBefore deletes runs older than the cutoff across all organisations and returns how many went.
+func (s *Store) PurgeRunsBefore(ctx context.Context, before time.Time) (int64, error) {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM agent_runs WHERE created_at < $1`, before)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}
+
+// ExportRuns returns an organisation's runs in a time range, oldest first, up to limit (at most 10000).
+func (s *Store) ExportRuns(ctx context.Context, orgID string, from, to time.Time, limit int) ([]AgentRun, error) {
+	if limit <= 0 || limit > 10000 {
+		limit = 10000
+	}
+	rows, err := s.pool.Query(ctx, `SELECT r.id, r.org_id, r.graph_id, COALESCE(r.agent_id,''), COALESCE(a.name,''), COALESCE(r.user_id,''), r.channel, r.question, r.answer, r.intent, r.tools_used, r.latency_ms, r.outcome, r.trace, r.created_at
+		FROM agent_runs r LEFT JOIN agents a ON a.id = r.agent_id
+		WHERE r.org_id=$1 AND r.created_at >= $2 AND r.created_at < $3 ORDER BY r.created_at, r.id LIMIT $4`, orgID, from, to, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []AgentRun{}
+	for rows.Next() {
+		var r AgentRun
+		if err := rows.Scan(&r.ID, &r.OrgID, &r.GraphID, &r.AgentID, &r.AgentName, &r.UserID, &r.Channel, &r.Question, &r.Answer, &r.Intent, &r.ToolsUsed, &r.LatencyMS, &r.Outcome, &r.Trace, &r.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 // ListRuns returns an organisation's most recent runs, optionally for one agent.
 func (s *Store) ListRuns(ctx context.Context, orgID, agentID string, limit int) ([]AgentRun, error) {
 	if limit <= 0 || limit > 200 {

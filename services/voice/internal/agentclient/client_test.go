@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -130,4 +131,17 @@ func TestRecordingNeverBlocksAndSendsTheServiceToken(t *testing.T) {
 	NewRecorder("http://127.0.0.1:1", "svc", nil).Record(Run{OrgID: "org-a"})
 	(*Recorder)(nil).Record(Run{OrgID: "org-a"})
 	NewRecorder(srv.URL, "", nil).Record(Run{OrgID: "org-a"})
+}
+
+func TestRunsAreRedactedBeforeTheyLeaveTheVoiceService(t *testing.T) {
+	got := Redacted(Run{OrgID: "o", Question: "mail ravi@plant.example", Answer: "card 4111 1111 1111 1111", Trace: json.RawMessage(`[{"name":"x","detail":"9876543210"}]`)})
+	all := got.Question + got.Answer + string(got.Trace)
+	for _, leak := range []string{"ravi@plant.example", "4111", "9876543210"} {
+		if strings.Contains(all, leak) {
+			t.Fatalf("still holds %q: %s", leak, all)
+		}
+	}
+	if !json.Valid(got.Trace) {
+		t.Fatalf("redaction broke the trace JSON: %s", got.Trace)
+	}
 }

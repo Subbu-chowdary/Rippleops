@@ -61,6 +61,9 @@ func main() {
 		os.Exit(1)
 	}
 	defer st.Close()
+	if days := intEnv("RIPPLEOPS_RUN_RETENTION_DAYS", 90); days > 0 && os.Getenv("RIPPLEOPS_RUN_RETENTION_DAYS") != "0" {
+		go retainRuns(ctx, st, time.Duration(days)*24*time.Hour)
+	}
 	if err := st.BootstrapInvite(ctx, bootstrapInvite, bootstrapOrg); err != nil {
 		log.Error("bootstrap invite failed", "error", err)
 		os.Exit(1)
@@ -848,4 +851,25 @@ func intEnv(k string, def int) int {
 		return n
 	}
 	return def
+}
+
+// retainRuns deletes agent run history older than the retention period, now and every six hours.
+// RIPPLEOPS_RUN_RETENTION_DAYS=0 keeps history forever. The period is the same for every organisation.
+func retainRuns(ctx context.Context, st interface {
+	PurgeRunsBefore(context.Context, time.Time) (int64, error)
+}, keep time.Duration) {
+	tick := time.NewTicker(6 * time.Hour)
+	defer tick.Stop()
+	for {
+		if n, err := st.PurgeRunsBefore(ctx, time.Now().Add(-keep)); err != nil {
+			slog.Warn("run retention failed", "error", err)
+		} else if n > 0 {
+			slog.Info("run history purged", "rows", n, "older_than", keep.String())
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
 }

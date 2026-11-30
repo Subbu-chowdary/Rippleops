@@ -19,6 +19,7 @@ import (
 
 	"github.com/rippleops/rippleops/packages/go/agentpolicy"
 	"github.com/rippleops/rippleops/packages/go/authz"
+	"github.com/rippleops/rippleops/packages/go/redact"
 )
 
 var (
@@ -132,11 +133,24 @@ func NewRecorder(authURL, serviceToken string, log *slog.Logger) *Recorder {
 	return &Recorder{AuthURL: strings.TrimRight(authURL, "/"), ServiceToken: serviceToken, Client: &http.Client{Timeout: 3 * time.Second}, Log: log}
 }
 
+// Redacted returns the run with sensitive values (emails, card and ID numbers, phone numbers, keys) replaced, so
+// run history never stores them. The people asking and answering are not changed, only what they said.
+func Redacted(run Run) Run {
+	run.Question, _ = redact.Text(run.Question)
+	run.Answer, _ = redact.Text(run.Answer)
+	if len(run.Trace) > 0 {
+		t, _ := redact.Text(string(run.Trace))
+		run.Trace = json.RawMessage(t)
+	}
+	return run
+}
+
 // Record reports a run in the background. It never blocks or fails the conversation: a lost record is logged and dropped.
 func (rc *Recorder) Record(run Run) {
 	if rc == nil || rc.AuthURL == "" || rc.ServiceToken == "" || run.OrgID == "" {
 		return
 	}
+	run = Redacted(run)
 	go func() {
 		raw, err := json.Marshal(run)
 		if err != nil {

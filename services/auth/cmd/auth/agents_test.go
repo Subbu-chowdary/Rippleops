@@ -88,6 +88,17 @@ func (f *fakeAgents) RecordRun(_ context.Context, r store.AgentRun) error {
 	f.runs = append(f.runs, r)
 	return nil
 }
+func (f *fakeAgents) ExportRuns(_ context.Context, org string, from, to time.Time, limit int) ([]store.AgentRun, error) {
+	f.amu.Lock()
+	defer f.amu.Unlock()
+	out := []store.AgentRun{}
+	for _, r := range f.runs {
+		if r.OrgID == org && !r.CreatedAt.Before(from) && r.CreatedAt.Before(to) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
 func (f *fakeAgents) ListRuns(_ context.Context, org, agentID string, limit int) ([]store.AgentRun, error) {
 	f.amu.Lock()
 	defer f.amu.Unlock()
@@ -382,5 +393,55 @@ func TestDeletedAgentIsGone(t *testing.T) {
 	}
 	if c := e.do("GET", "/v1/agents/"+id+"/policy", admin, nil).Code; c != http.StatusNotFound {
 		t.Fatalf("deleted agent policy: %d", c)
+	}
+}
+
+func TestRunHistoryNeverStoresSensitiveValues(t *testing.T) {
+	e := newAgentHarness(t)
+	admin := token(t, "admin-a", "org-a", "admin")
+	run := map[string]any{"org_id": "org-a", "channel": "text", "question": "email ravi@plant.example about card 4111 1111 1111 1111", "answer": "Called 9876543210", "outcome": "answered", "trace": []map[string]any{{"name": "x", "ms": 1, "detail": "ravi@plant.example"}}}
+	if c := e.do("POST", "/v1/internal/agent-runs", "", run, authz.HeaderServiceToken, "svc-tok").Code; c != http.StatusAccepted {
+		t.Fatalf("record: %d", c)
+	}
+	body := e.do("GET", "/v1/agent-runs", admin, nil).Body.String()
+	for _, leak := range []string{"ravi@plant.example", "4111 1111 1111 1111", "9876543210"} {
+		if strings.Contains(body, leak) {
+			t.Fatalf("history holds %q: %s", leak, body)
+		}
+	}
+	if !strings.Contains(body, "[redacted:email]") || !strings.Contains(body, "[redacted:card]") {
+		t.Fatalf("expected markers: %s", body)
+	}
+}
+
+func TestAuditExportIsAdminOnlyScopedAndSpreadsheetSafe(t *testing.T) {
+	e := newAgentHarness(t)
+	admin := token(t, "admin-a", "org-a", "admin")
+	now := time.Now().UTC()
+	for _, r := range []map[string]any{
+		{"org_id": "org-a", "channel": "text", "question": "=HYPERLINK(\"http://evil\")", "answer": "ok", "outcome": "answered"},
+		{"org_id": "org-b", "channel": "text", "question": "other org", "answer": "x", "outcome": "answered"},
+	} {
+		e.do("POST", "/v1/internal/agent-runs", "", r, authz.HeaderServiceToken, "svc-tok")
+	}
+	for i := range e.st.runs {
+		e.st.runs[i].CreatedAt = now
+	}
+	if c := e.do("GET", "/v1/agent-runs/export", token(t, "op-a", "org-a", "operator"), nil).Code; c != http.StatusForbidden {
+		t.Fatalf("operators must not export: %d", c)
+	}
+	if c := e.do("GET", "/v1/agent-runs/export?from=yesterday", admin, nil).Code; c != http.StatusBadRequest {
+		t.Fatalf("bad date: %d", c)
+	}
+	w := e.do("GET", "/v1/agent-runs/export", admin, nil)
+	if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/csv") {
+		t.Fatalf("%d %s", w.Code, w.Header().Get("Content-Type"))
+	}
+	body := w.Body.String()
+	if strings.Contains(body, "other org") {
+		t.Fatal("export leaked another organisation's run")
+	}
+	if !strings.Contains(body, "'=HYPERLINK") || strings.Contains(body, ",=HYPERLINK") || strings.Contains(body, ",\"=HYPERLINK") {
+		t.Fatalf("formula not neutralised: %s", body)
 	}
 }

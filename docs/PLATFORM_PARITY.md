@@ -19,10 +19,10 @@ Status: **Built** (works and is tested), **Partial** (a real piece exists, the b
 | Knowledge graph (enterprise graph) | People, teams, projects, processes and data, connected | Relate graph: machines, faults, tickets, fixes, parts, people, documents, claims; multiple graphs per organisation | Built (smaller ontology) |
 | Personal graphs | Each person's working style, habits, memory | None. Conversation history lives in the browser only | Missing |
 | Search | Hybrid search, learns from use | Vector plus full-text plus graph path, cited. No learning from feedback (thumbs are stored in the browser only) | Partial |
-| Protect: sensitive content | Find and protect sensitive data | None (no PII detection or redaction) | Missing |
-| Protect: AI security | Defend against prompt injection and misuse | Prompt rule that documents are data; evidence ACL; no systematic injection tests | Partial |
-| Protect: agent guardrails | Limit what agents may do | Confirm-first, exactly-once actions, conflict gate, graph roles. No per-agent policy | Partial |
-| Protect: compliance | Retention, audit, regulation | `audit_events` table exists; no retention rules, no export | Partial |
+| Protect: sensitive content | Find and protect sensitive data | `packages/go/redact` finds emails, card numbers (Luhn), Aadhaar, PAN, SSN, phone numbers and API keys, and run history is redacted before it is stored (voice service and again in auth). Not done: scanning documents at ingest, redacting answers shown to users, names and free-text secrets | Partial |
+| Protect: AI security | Defend against prompt injection and misuse | Prompt rule that documents are data; evidence ACL; an injection suite (6 hostile passages, with and without full tool access) proves retrieved text cannot reach a write path, and a test pins the prompt rules. It cannot prove what a language model does with hostile text; no real-model red team | Partial |
+| Protect: agent guardrails | Limit what agents may do | Confirm-first, exactly-once actions, conflict gate, graph roles, per-agent tool allow list enforced twice, and eval sets that fail when a permission changes | Built |
+| Protect: compliance | Retention, audit, regulation | Agent run history: admin CSV export (spreadsheet-safe, scoped to the organisation) and a retention period (90 days default, `RIPPLEOPS_RUN_RETENTION_DAYS`, 0 keeps forever; the same for every organisation, purge SQL not run against a real Postgres). `audit_events` still has no export or retention | Partial |
 | Connectors (100+) | Index company data | Drive, SharePoint, Slack, Jira, GitHub, folders, MCP: 7 | Partial |
 | Actions (100+) | Do things in other systems | Create work order, check inventory: 2 | Partial |
 | Indexing API | Push data in | `connectors/documents` and MCP push | Partial |
@@ -44,3 +44,5 @@ Step 2 (observability and evals) is partly built: the run summary and the guardr
 6. **Agents in other tools and breadth.** A Slack and Teams agent; more connectors and actions.
 
 Each step ships with tests, and with an honest note in this file on what still does not match the reference.
+
+Step 3 (Protect) is partly built: redaction of run history, an injection suite, run export and retention. Still missing: document scanning at ingest, redaction of answers, per-organisation retention, `audit_events` export and retention, a real-model red team.

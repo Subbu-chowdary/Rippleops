@@ -2,15 +2,18 @@ package main
 
 import (
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rippleops/rippleops/packages/go/agentpolicy"
 	"github.com/rippleops/rippleops/packages/go/authz"
+	"github.com/rippleops/rippleops/packages/go/redact"
 	"github.com/rippleops/rippleops/services/auth/internal/store"
 )
 
@@ -25,6 +28,7 @@ type agentStore interface {
 	DeleteAgent(ctx context.Context, id string) error
 	RecordRun(ctx context.Context, r store.AgentRun) error
 	ListRuns(ctx context.Context, orgID, agentID string, limit int) ([]store.AgentRun, error)
+	ExportRuns(ctx context.Context, orgID string, from, to time.Time, limit int) ([]store.AgentRun, error)
 }
 
 // agentModels are the model ids an agent may choose. They come from the environment, so an operator decides what is allowed.
@@ -334,6 +338,46 @@ func registerAgentRoutes(mux *http.ServeMux, st agentStore, jwtSecret string, mo
 		writeJSON(w, map[string]any{"runs": runs})
 	})
 
+	// Audit export: an admin downloads their organisation's runs as CSV for a date range (default: last 30 days).
+	// Cells that start with = + - @ are prefixed so a spreadsheet will not run them as formulas.
+	mux.HandleFunc("GET /v1/agent-runs/export", func(w http.ResponseWriter, r *http.Request) {
+		c := admin(w, r)
+		if c == nil {
+			return
+		}
+		to := time.Now().UTC().Add(time.Minute)
+		from := to.AddDate(0, 0, -30)
+		if v := r.URL.Query().Get("from"); v != "" {
+			t, err := time.Parse("2006-01-02", v)
+			if err != nil {
+				http.Error(w, "from must be YYYY-MM-DD", http.StatusBadRequest)
+				return
+			}
+			from = t
+		}
+		if v := r.URL.Query().Get("to"); v != "" {
+			t, err := time.Parse("2006-01-02", v)
+			if err != nil {
+				http.Error(w, "to must be YYYY-MM-DD", http.StatusBadRequest)
+				return
+			}
+			to = t.AddDate(0, 0, 1)
+		}
+		runs, err := st.ExportRuns(r.Context(), c.OrgID, from, to, 10000)
+		if err != nil {
+			agentErr(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="agent-runs.csv"`)
+		cw := csv.NewWriter(w)
+		_ = cw.Write([]string{"time", "agent", "user", "channel", "intent", "outcome", "latency_ms", "tools", "question", "answer"})
+		for _, x := range runs {
+			_ = cw.Write([]string{x.CreatedAt.UTC().Format(time.RFC3339), csvSafe(x.AgentName), csvSafe(x.UserID), x.Channel, x.Intent, x.Outcome, strconv.Itoa(x.LatencyMS), strings.Join(x.ToolsUsed, " "), csvSafe(x.Question), csvSafe(x.Answer)})
+		}
+		cw.Flush()
+	})
+
 	// The voice service reports each turn here with the internal service token. A run is only stored against an agent of the same organisation.
 	mux.HandleFunc("POST /v1/internal/agent-runs", func(w http.ResponseWriter, r *http.Request) {
 		svc := env("RIPPLEOPS_SERVICE_TOKEN", "")
@@ -349,6 +393,13 @@ func registerAgentRoutes(mux *http.ServeMux, st agentStore, jwtSecret string, mo
 		if run.GraphID == "" || !authz.ValidGraphID(run.GraphID) {
 			run.GraphID = authz.DefaultGraphID
 		}
+		// Defence in depth: the voice service redacts too, but history must never hold these values.
+		run.Question, _ = redact.Text(run.Question)
+		run.Answer, _ = redact.Text(run.Answer)
+		if len(run.Trace) > 0 {
+			t, _ := redact.Text(string(run.Trace))
+			run.Trace = json.RawMessage(t)
+		}
 		if run.AgentID != "" {
 			a, err := st.GetAgent(r.Context(), run.AgentID)
 			if err != nil || a.OrgID != run.OrgID {
@@ -362,4 +413,12 @@ func registerAgentRoutes(mux *http.ServeMux, st agentStore, jwtSecret string, mo
 		}
 		w.WriteHeader(http.StatusAccepted)
 	})
+}
+
+// csvSafe stops a spreadsheet treating a cell as a formula.
+func csvSafe(s string) string {
+	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+		return "'" + s
+	}
+	return s
 }

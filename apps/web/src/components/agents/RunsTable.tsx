@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { listRuns, type AgentRun } from "../../lib/agents";
+import { downloadRunsCsv, listRuns, type AgentRun } from "../../lib/agents";
 import { ErrorNotice } from "../ErrorNotice";
 import { RunStatsStrip } from "./RunStatsStrip";
-import { DataTable, EmptyState, Skeleton, StatusChip } from "../ui";
+import { Button, DataTable, EmptyState, Skeleton, StatusChip } from "../ui";
 
 const TONE = { answered: "ok", confirmed: "ok", needs_confirm: "info", refused: "warn", blocked: "warn", error: "danger" } as const;
 
@@ -29,6 +29,12 @@ export function RunsTable({ agentId }: { agentId?: string }) {
     <div className="space-y-3">
       {error && <ErrorNotice error={error} />}
       <RunStatsStrip runs={runs} />
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs text-subtle">Emails, card and ID numbers, phone numbers and keys are replaced before a run is stored. History is kept 90 days by default.</p>
+        <Button variant="secondary" onClick={() => void downloadRunsCsv().catch((e) => setError(String(e instanceof Error ? e.message : e)))}>
+          Export CSV
+        </Button>
+      </div>
       <div className="overflow-hidden rounded-md border border-line">
         <DataTable
           caption="Agent runs"
