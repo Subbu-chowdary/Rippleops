@@ -25,7 +25,7 @@ test("README screenshots", async ({ page }, info) => {
   // Agents: run history with the per-day chart
   await openApp(page, "/app/agents");
   await page.getByRole("button", { name: /Stores and inventory/ }).filter({ visible: true }).first().click();
-  const runs = page.getByRole("dialog", { name: "Stores and inventory" }).getByRole("region", { name: "Runs" });
+  const runs = page.getByRole("dialog", { name: "Stores and inventory" }).getByRole("region", { name: "Runs", exact: true });
   await runs.getByRole("region", { name: "Runs per day" }).scrollIntoViewIfNeeded();
   await runs.getByRole("img", { name: /Nov 27:/ }).first().focus();
   await page.waitForTimeout(300);
