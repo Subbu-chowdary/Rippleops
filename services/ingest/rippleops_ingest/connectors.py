@@ -240,6 +240,17 @@ def catalog_templates() -> list[dict[str, Any]]:
             "capabilities": {"indexing": True, "tools": False, "delta": True},
         },
         {
+            "id": "confluence",
+            "name": "Confluence",
+            "kind": "confluence",
+            "category": "Docs",
+            "description": "Delta-sync pages via Confluence Cloud REST (last-modified watermark). Set base_url, email, space, secret_ref.",
+            "mode": "mcp_pull",
+            "transport": "manual",
+            "fields": ["base_url", "email", "space", "secret_ref"],
+            "capabilities": {"indexing": True, "tools": False, "delta": True},
+        },
+        {
             "id": "github",
             "name": "GitHub",
             "kind": "github",

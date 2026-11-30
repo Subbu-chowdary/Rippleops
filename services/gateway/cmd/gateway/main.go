@@ -215,7 +215,8 @@ func main() {
 	graphs := newGraphResolver(authURL)
 	trusted, _ := strconv.Atoi(env("RIPPLEOPS_TRUSTED_PROXIES", "0"))
 	pub := newPublicAPI(authURL, graphURL, voiceURL, jwtSecret, serviceToken, trusted)
-	handler := rateLimit(trusted, pub.Middleware(wsAuth(corsOrigins, edgeGate(apiKey, jwtSecret, serviceToken)(authz.CORS(corsOrigins)(graphs.Middleware(mux))))))
+	apps := newChatApps(pub, os.Getenv("RIPPLEOPS_CHAT_KEY"), os.Getenv("RIPPLEOPS_SLACK_SIGNING_SECRET"), os.Getenv("RIPPLEOPS_SLACK_BOT_TOKEN"), os.Getenv("RIPPLEOPS_TEAMS_SECURITY_TOKEN"))
+	handler := rateLimit(trusted, pub.Middleware(apps.Middleware(wsAuth(corsOrigins, edgeGate(apiKey, jwtSecret, serviceToken)(authz.CORS(corsOrigins)(graphs.Middleware(mux)))))))
 	httpServer := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

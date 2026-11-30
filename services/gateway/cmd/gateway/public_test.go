@@ -46,6 +46,7 @@ type pubEnv struct {
 	graph, voice *seen
 	keys         map[string]string // key -> principal JSON
 	authCalls    int
+	voiceDelay   time.Duration
 	mu           sync.Mutex
 }
 
@@ -86,6 +87,7 @@ func newPubEnv(t *testing.T) *pubEnv {
 	}))
 	voice := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		e.voice.record(r)
+		time.Sleep(e.voiceDelay)
 		_, _ = w.Write([]byte(`{"spoken_text":"Replace the seal.","citations":[{"doc_id":"sop-1","page":4}]}`))
 	}))
 	t.Cleanup(func() { auth.Close(); graph.Close(); voice.Close() })

@@ -332,6 +332,10 @@ def sync_connector(connector_id: str, org_id: str | None = None) -> dict[str, An
             from rippleops_ingest.jira_sync import sync_jira
 
             stats = sync_jira(conn, org_id, job_id=job_id)
+        elif kind == "confluence" or template == "confluence":
+            from rippleops_ingest.confluence_sync import sync_confluence
+
+            stats = sync_confluence(conn, org_id, job_id=job_id)
         elif kind == "slack" or template == "slack":
             from rippleops_ingest.slack_sync import sync_slack
 

@@ -40,6 +40,18 @@ Client configuration (Claude Desktop, Cursor and similar):
 - Revoking a key takes effect within about 10 seconds (the gateway caches answers that long). Keys for a deleted graph, or whose agent was unpublished, stop working.
 - Keys can only be made for an agent on the default graph for now.
 
+## Slack and Microsoft Teams
+
+People can ask RippleOps from chat and get the same cited, read-only answer. One workspace or team per deployment. Calls are verified with each platform's own signature, so they need no RippleOps sign-in, and they answer as the API key in `RIPPLEOPS_CHAT_KEY` (a key with the `chat` scope; its graph and agent decide what is used, and revoking it switches the chat apps off).
+
+**Slack** (create a Slack app):
+1. Slash command `/rippleops`, request URL `https://YOUR-HOST/v1/integrations/slack/commands`. The reply is private to the person who asked. Set `RIPPLEOPS_SLACK_SIGNING_SECRET` from the app's Basic Information page.
+2. Optional @mentions: enable Event Subscriptions with request URL `https://YOUR-HOST/v1/integrations/slack/events`, subscribe to `app_mention`, add the `chat:write` scope, and set `RIPPLEOPS_SLACK_BOT_TOKEN`. Replies go in the thread.
+
+**Teams** (create an Outgoing webhook in a team): callback URL `https://YOUR-HOST/v1/integrations/teams/webhook`. Copy the security token Teams shows into `RIPPLEOPS_TEAMS_SECURITY_TOKEN`. Teams waits only a few seconds, so a slow answer gets a short "try the console" reply.
+
+Protections: Slack requests must carry a valid signature and a timestamp within 5 minutes (no replay); the slash command's reply URL must be Slack's own `https://hooks.slack.com` host (so a forged request cannot make the gateway call another address); bot messages and edits are ignored (no loops); redelivered events are answered once; Teams requests are checked with HMAC-SHA256 over the exact body. Nothing in chat can create or confirm a work order.
+
 ## Not covered
 
-Per-user permissions inside a graph (the key sees what its graph holds, like a member of the whole organisation), usage reporting per key beyond "last used", per-key quotas beyond the rate limit, streaming responses, an OpenAPI file, and Postgres-backed tests for key storage (they are skipped without `DATABASE_URL`).
+A Slack or Teams user is not mapped to a RippleOps user, so everyone in the workspace sees what the chat key sees; several workspaces per deployment; Teams bots using the Bot Framework (only the outgoing webhook is built); Slack interactive buttons; per-user permissions inside a graph (the key sees what its graph holds, like a member of the whole organisation), usage reporting per key beyond "last used", per-key quotas beyond the rate limit, streaming responses, an OpenAPI file, and Postgres-backed tests for key storage (they are skipped without `DATABASE_URL`).
