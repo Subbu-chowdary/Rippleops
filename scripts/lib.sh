@@ -59,7 +59,7 @@ log() { echo "{\"event\":\"$1\",\"msg\":\"${2:-}\",\"ts\":\"$(date -u +%Y-%m-%dT
 # load_env [dev|production|path]
 #   ./dev.sh  → load_env dev          (.env.dev)
 #   ./prod.sh → load_env production   (.env.production)
-# Falls back to .env, then .env.dev, then copies .env.example → .env.dev.
+# Only the *.example templates are committed. Falls back to .env, then .env.dev, then creates .env.dev from a template.
 load_env() {
   local profile="${1:-}"
   local file=""
@@ -95,9 +95,9 @@ load_env() {
   fi
 
   if [[ -z "$file" || ! -f "$file" ]]; then
-    if [[ ! -f "$ROOT/.env.dev" && -f "$ROOT/.env.example" ]]; then
-      cp "$ROOT/.env.example" "$ROOT/.env.dev"
-      log env_bootstrapped "copied .env.example -> .env.dev"
+    if [[ ! -f "$ROOT/.env.dev" && ( -f "$ROOT/.env.dev.example" || -f "$ROOT/.env.example" ) ]]; then
+      cp "$(ls "$ROOT/.env.dev.example" "$ROOT/.env.example" 2>/dev/null | head -1)" "$ROOT/.env.dev"
+      log env_bootstrapped "created .env.dev from its template (never committed)"
       file="$ROOT/.env.dev"
     elif [[ -f "$ROOT/.env" ]]; then
       file="$ROOT/.env"

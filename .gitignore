@@ -3,9 +3,9 @@
 .env.local
 .env.*.local
 !.env.example
-# Committed profiles (no live secrets — rotate .env.production before real deploy)
-!.env.dev
-!.env.production
+# Only templates are committed. Real profiles (.env.dev, .env.production, *.local) stay on the machine.
+.env.*
+!.env.*.example
 
 *.pem
 *.key

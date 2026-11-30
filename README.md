@@ -195,7 +195,7 @@ Writes need confirmation. The gateway requires `X-API-Key`; graph mutations requ
 <details>
 <summary>Environment, MCP, Rust fast path, voice LLM APIs, scripts</summary>
 
-**Environment:** [`.env.example`](.env.example) is the committed template. `.env` is git-ignored. `.env.dev` and `.env.production` are committed profiles with development defaults; rotate every secret before a real deployment. Set `RIPPLEOPS_VOICE_MODE=live_audio` and `GEMINI_API_KEY` for the Gemini Live client; the default `text_turn` mode works without a key.
+**Environment:** [`.env.example`](.env.example), [`.env.dev.example`](.env.dev.example) and [`.env.production.example`](.env.production.example) are the committed templates. Your real `.env`, `.env.dev`, `.env.production` and `*.local` files are git-ignored and never committed; `./dev.sh` creates `.env.dev` from its template, and on a server `scripts/server-setup.sh` writes real secrets.
 
 **Registering:** the referral code `LETMEIN` (`RIPPLEOPS_REFERRAL_CODE`) and the bootstrap invite `RIPPLE-DEMO` are development defaults. The first account of an organisation is its admin and receives an invite code to share.
 

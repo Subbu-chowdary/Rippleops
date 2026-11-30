@@ -74,7 +74,7 @@ func TestModelRoutesHaveTheirOwnBudget(t *testing.T) {
 
 func TestEdgeIsStrictInProduction(t *testing.T) {
 	t.Setenv("RIPPLEOPS_ENV", "production")
-	h := edgeGate("key", "a-long-enough-jwt-secret-0123456789", "svc")(ok())
+	h := edgeGate("key", "fixture-jwt-signing-value-for-tests-only", "svc")(ok())
 	if w := hit(h, "GET", "/api/schema", "10.0.0.4"); w.Code != http.StatusUnauthorized {
 		t.Fatalf("anonymous read in production: %d", w.Code)
 	}

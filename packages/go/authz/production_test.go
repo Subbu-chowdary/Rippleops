@@ -78,8 +78,8 @@ func TestRequireLoginSwitch(t *testing.T) {
 }
 
 const (
-	testKey    = "the-api-key-0123456789"
-	testSecret = "jwt-secret-0123456789-0123456789-xx"
+	testKey    = "fixture-api-key-not-a-secret"
+	testSecret = "fixture-jwt-signing-value-for-tests-only"
 	testSvc    = "service-token-0123456789"
 )
 
@@ -134,7 +134,7 @@ func TestStrictEdgeRejectsBadTokens(t *testing.T) {
 	hdr := func(tok string) map[string]string {
 		return map[string]string{"X-API-Key": testKey, "Authorization": "Bearer " + tok}
 	}
-	other, _ := IssueJWT("a-different-secret-0123456789-0123456789", Claims{UserID: "u", OrgID: "o"}, time.Hour)
+	other, _ := IssueJWT("another-fixture-signing-value-for-tests", Claims{UserID: "u", OrgID: "o"}, time.Hour)
 	for name, tok := range map[string]string{"garbage": "not.a.jwt", "expired": token(t, "org-a", -time.Minute), "wrong secret": other, "no organisation": token(t, "", time.Hour)} {
 		if c := call(h, "GET", "/api/schema", hdr(tok)); c != http.StatusUnauthorized {
 			t.Errorf("%s: %d", name, c)
