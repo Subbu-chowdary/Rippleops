@@ -104,6 +104,13 @@ packages/rust/**/target/
 apps/web/test-results/
 apps/web/playwright-report/
 
+# Built service binaries: `go build` with no -o in a service folder can leave one behind
+/services/gateway/gateway
+/services/auth/auth
+/services/voice/voice
+/services/graph/graph
+/services/actions/actions
+
 # Presentation files
 *.pptx
 *.ppt
