@@ -1,0 +1,116 @@
+{
+  "schema": "https://neo4j.com/docs/ontology-graph-spec/1.1.0/schema.json",
+  "version": "1.0.0",
+  "id": "plant-maintenance",
+  "name": "Plant maintenance",
+  "description": "The types the RippleOps demo graph uses today (services/graph/internal/graph/demo.go), written in the Neo4j Ontology Graph Specification format. A starting point for per-organisation ontologies; see docs/ONTOLOGY_DESIGN.md.",
+  "nodes": {
+    "plant": {
+      "label": "Plant",
+      "description": "A site.",
+      "properties": { "name": { "type": "STRING", "must_exist": true } }
+    },
+    "line": {
+      "label": "Line",
+      "description": "A production line in a plant.",
+      "properties": { "name": { "type": "STRING", "must_exist": true } }
+    },
+    "machine": {
+      "label": "Machine",
+      "description": "A machine on a line.",
+      "aliases": ["Equipment", "Asset"],
+      "properties": {
+        "code": { "type": "STRING", "must_exist": true, "unique": true, "description": "Short code, for example LINE3-COMP." },
+        "name": { "type": "STRING", "must_exist": true },
+        "type": { "type": "STRING" }
+      }
+    },
+    "component": {
+      "label": "Component",
+      "description": "A part of a machine that can fail or be replaced in place.",
+      "properties": { "name": { "type": "STRING", "must_exist": true }, "code": { "type": "STRING" } }
+    },
+    "fault": {
+      "label": "Fault",
+      "description": "A kind of failure.",
+      "aliases": ["Failure", "Symptom"],
+      "properties": { "name": { "type": "STRING", "must_exist": true }, "code": { "type": "STRING" } }
+    },
+    "ticket": {
+      "label": "Ticket",
+      "description": "A maintenance ticket from the maintenance system.",
+      "aliases": ["Work request", "Incident"],
+      "properties": {
+        "id": { "type": "STRING", "must_exist": true, "unique": true },
+        "summary": { "type": "STRING" },
+        "resolved": { "type": "BOOLEAN" }
+      }
+    },
+    "fix": {
+      "label": "Fix",
+      "description": "What was done to resolve a ticket.",
+      "properties": { "description": { "type": "STRING", "must_exist": true }, "sop_step": { "type": "INTEGER" } }
+    },
+    "step": {
+      "label": "Step",
+      "description": "A step in a procedure.",
+      "properties": { "name": { "type": "STRING", "must_exist": true }, "order": { "type": "INTEGER" } }
+    },
+    "part": {
+      "label": "Part",
+      "description": "A spare part.",
+      "aliases": ["Spare"],
+      "properties": {
+        "code": { "type": "STRING", "must_exist": true, "unique": true, "description": "Part code, for example SEAL-DV-22." },
+        "name": { "type": "STRING" }
+      }
+    },
+    "bin": {
+      "label": "Bin",
+      "description": "A stores location.",
+      "properties": { "code": { "type": "STRING", "must_exist": true, "unique": true }, "location": { "type": "STRING" } }
+    },
+    "person": {
+      "label": "Person",
+      "description": "A technician, supervisor or other colleague.",
+      "properties": { "name": { "type": "STRING", "must_exist": true }, "role": { "type": "STRING", "one_of": ["technician", "supervisor", "engineer", "operator"] } }
+    },
+    "work-order": {
+      "label": "WorkOrder",
+      "description": "A confirmed work order created through RippleOps.",
+      "properties": { "id": { "type": "STRING", "must_exist": true, "unique": true } }
+    },
+    "document": {
+      "label": "Document",
+      "description": "A source document that chunks come from.",
+      "properties": { "title": { "type": "STRING", "must_exist": true }, "language": { "type": "STRING" } }
+    },
+    "chunk": {
+      "label": "Chunk",
+      "description": "An excerpt of a document that answers are cited from.",
+      "properties": {
+        "id": { "type": "STRING", "must_exist": true, "unique": true },
+        "text": { "type": "STRING", "must_exist": true },
+        "embedding": { "type": "VECTOR<FLOAT>", "dimension": 768 }
+      }
+    }
+  },
+  "relationships": {
+    "line-in-plant": { "type": "PART_OF", "from": { "node": "line" }, "to": { "node": "plant", "min_count": 1, "max_count": 1 } },
+    "machine-on-line": { "type": "ON_LINE", "from": { "node": "machine" }, "to": { "node": "line", "max_count": 1 } },
+    "component-of-machine": { "type": "PART_OF", "from": { "node": "component" }, "to": { "node": "machine", "max_count": 1 } },
+    "ticket-on-machine": { "type": "REPORTED_ON", "from": { "node": "ticket" }, "to": { "node": "machine", "min_count": 1, "max_count": 1 } },
+    "ticket-of-type": { "type": "OF_TYPE", "from": { "node": "ticket" }, "to": { "node": "fault" } },
+    "ticket-resolved-by": { "type": "RESOLVED_BY", "from": { "node": "ticket" }, "to": { "node": "fix", "max_count": 1 } },
+    "fix-uses-part": { "type": "USES_PART", "from": { "node": "fix" }, "to": { "node": "part" } },
+    "fix-follows-step": { "type": "FOLLOWS", "from": { "node": "fix" }, "to": { "node": "step" } },
+    "part-stocked-in": {
+      "type": "STOCKED_IN",
+      "from": { "node": "part" },
+      "to": { "node": "bin" },
+      "properties": { "qty": { "type": "INTEGER" } }
+    },
+    "machine-owned-by": { "type": "OWNED_BY", "from": { "node": "machine" }, "to": { "node": "person", "max_count": 1 } },
+    "ticket-handled-by": { "type": "HANDLED_BY", "from": { "node": "ticket" }, "to": { "node": "person" } }
+  }
+}
