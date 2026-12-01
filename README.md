@@ -42,6 +42,8 @@ A vector search alone finds similar text. The graph answers the follow-ups that 
 
 **Prerequisites:** Docker for the full product. For `make inspect` only: Go 1.22, `curl` and a C compiler (the Relate Go client uses cgo).
 
+**No Docker on your machine?** Open the repository in a GitHub Codespace and run `./scripts/codespace-up.sh`; see [docs/CODESPACES.md](docs/CODESPACES.md) (written, not yet run in a real Codespace).
+
 ### See the graph (no stack needed)
 
 ```bash
