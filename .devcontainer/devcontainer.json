@@ -1,0 +1,23 @@
+{
+  // Opens RippleOps in a GitHub Codespace with Docker, then `./scripts/codespace-up.sh` starts the whole stack.
+  // See docs/CODESPACES.md. The stack needs about 8 GB of memory, so the smallest standard machine (2 cores, 8 GB) is the floor.
+  "name": "RippleOps",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "hostRequirements": {
+    "cpus": 2,
+    "memory": "8gb",
+    "storage": "32gb"
+  },
+  "forwardPorts": [5173],
+  "portsAttributes": {
+    "5173": { "label": "RippleOps console", "onAutoForward": "notify" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": ["golang.go", "ms-python.python", "dbaeumer.vscode-eslint"]
+    }
+  }
+}
