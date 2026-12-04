@@ -16,6 +16,21 @@ permissions:
 jobs:
   go-and-python:
     runs-on: ubuntu-latest
+    # A throwaway database for the tests that need one (the auth store: registration, graphs, agents, API keys,
+    # personal memory, run export and retention). Test-only values; nothing here is a real credential.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: rippleops_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@v4
 
@@ -41,6 +56,26 @@ jobs:
           cd ../actions && go test ./... -count=1
           cd ../voice && go test ./... -count=1
           cd ../auth && go test ./... -count=1
+
+      # These tests skip themselves when no database answers, which would let a broken service container pass unnoticed.
+      # So this step fails unless every test named *AgainstPostgres actually ran and passed, and none was skipped.
+      - name: Postgres-backed tests (auth store)
+        working-directory: services/auth
+        env:
+          OTEL_SDK_DISABLED: "true"
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/rippleops_test?sslmode=disable
+        run: |
+          set -o pipefail
+          out="$RUNNER_TEMP/postgres-tests.txt"
+          go test ./internal/store -run 'AgainstPostgres' -count=1 -v | tee "$out"
+          expected=$(go test ./internal/store -list 'AgainstPostgres' | grep -c '^Test')
+          passed=$(grep -c -- '--- PASS: Test.*AgainstPostgres' "$out" || true)
+          skipped=$(grep -c -- '--- SKIP' "$out" || true)
+          echo "database tests: expected=$expected passed=$passed skipped=$skipped"
+          if [ "$expected" -lt 6 ] || [ "$passed" -ne "$expected" ] || [ "$skipped" -ne 0 ]; then
+            echo "::error::The Postgres-backed tests did not all run and pass (expected at least 6, none skipped)."
+            exit 1
+          fi
 
       - name: Multilingual intent eval
         env:
