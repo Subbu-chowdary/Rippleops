@@ -206,7 +206,7 @@ Writes need confirmation. The gateway requires `X-API-Key`; graph mutations requ
 
 **Environment:** [`.env.example`](.env.example), [`.env.dev.example`](.env.dev.example) and [`.env.production.example`](.env.production.example) are the committed templates. Your real `.env`, `.env.dev`, `.env.production` and `*.local` files are git-ignored and never committed; `./dev.sh` creates `.env.dev` from its template, and on a server `scripts/server-setup.sh` writes real secrets.
 
-**Registering:** the referral code `LETMEIN` (`RIPPLEOPS_REFERRAL_CODE`) and the bootstrap invite `RIPPLE-DEMO` are development defaults. The first account of an organisation is its admin and receives an invite code to share.
+**Registering:** the referral code `LETMEIN` (`RIPPLEOPS_REFERRAL_CODE`) and the bootstrap invite `RIPPLE-DEMO` are development defaults, and both are admin invites. With `RIPPLEOPS_ENV=production` the service ignores the default referral code, refuses to start with the default or a short bootstrap invite, and closes any open code left in the database by an earlier run. The first account of an organisation is its admin and receives an invite code to share.
 
 **MCP:** connect Cursor, Claude or automation to register apps and push documents into the graph. See [`services/mcp/README.md`](services/mcp/README.md).
 

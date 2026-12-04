@@ -112,7 +112,7 @@ make_env() {
   fi
 
   local db_password api_key invite
-  db_password="$(rand_hex 16)"; api_key="$(rand_hex 16)"; invite="RIPPLE-$(rand_hex 4 | tr 'a-f' 'A-F')"
+  db_password="$(rand_hex 16)"; api_key="$(rand_hex 16)"; invite="RIPPLE-$(rand_hex 8 | tr 'a-f' 'A-F')"
   ( umask 077; cp "$src" "$target" )
   sed -i "s/CHANGE_ME_DB_PASSWORD/$db_password/g" "$target"
   set_var "$target" POSTGRES_PASSWORD "$db_password"
@@ -123,6 +123,7 @@ make_env() {
   set_var "$target" RIPPLEOPS_API_KEY "$api_key"
   set_var "$target" VITE_API_KEY "$api_key"
   set_var "$target" RIPPLEOPS_BOOTSTRAP_INVITE "$invite"
+  set_var "$target" RIPPLEOPS_REFERRAL_CODE off # the published open admin invite stays off on a server
   set_var "$target" RIPPLEOPS_SERVER 1
   if [[ -n "$DOMAIN" ]]; then web_bind="127.0.0.1:5173"; else web_bind="0.0.0.0:80"; fi
   set_var "$target" RIPPLEOPS_WEB_BIND "$web_bind"
