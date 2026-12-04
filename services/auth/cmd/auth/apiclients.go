@@ -125,6 +125,8 @@ func registerAPIClientRoutes(mux *http.ServeMux, st apiClientStore, jwtSecret st
 			http.Error(w, "could not create key", http.StatusInternalServerError)
 			return
 		}
+		// The event records the key's name, scopes and target, never the key or its hash.
+		audit(r.Context(), st, c, "apikey.create", client.ID, map[string]string{"name": client.Name, "scopes": strings.Join(client.Scopes, " "), "graph_id": client.GraphID, "agent_id": client.AgentID})
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusCreated)
 		writeJSON(w, map[string]any{"client": client, "key": key, "note": "Copy the key now. It is not shown again."})
@@ -143,6 +145,7 @@ func registerAPIClientRoutes(mux *http.ServeMux, st apiClientStore, jwtSecret st
 			http.Error(w, "could not revoke key", http.StatusInternalServerError)
 			return
 		}
+		audit(r.Context(), st, c, "apikey.revoke", r.PathValue("id"), nil)
 		w.WriteHeader(http.StatusNoContent)
 	})
 

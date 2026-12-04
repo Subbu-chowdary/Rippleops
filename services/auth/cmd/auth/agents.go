@@ -206,6 +206,7 @@ func registerAgentRoutes(mux *http.ServeMux, st agentStore, jwtSecret string, mo
 			agentErr(w, err)
 			return
 		}
+		audit(r.Context(), st, c, "agent.create", a.ID, map[string]string{"name": a.Name, "graph_id": a.GraphID, "tools": strings.Join(a.Tools, " ")})
 		w.WriteHeader(http.StatusCreated)
 		writeJSON(w, a)
 	})
@@ -276,6 +277,7 @@ func registerAgentRoutes(mux *http.ServeMux, st agentStore, jwtSecret string, mo
 			agentErr(w, err)
 			return
 		}
+		audit(r.Context(), st, c, "agent.update", out.ID, map[string]string{"name": out.Name, "graph_id": out.GraphID, "tools": strings.Join(out.Tools, " ")})
 		writeJSON(w, out)
 	})
 
@@ -294,6 +296,11 @@ func registerAgentRoutes(mux *http.ServeMux, st agentStore, jwtSecret string, mo
 				agentErr(w, err)
 				return
 			}
+			action := "agent.publish"
+			if status != "published" {
+				action = "agent.unpublish"
+			}
+			audit(r.Context(), st, c, action, out.ID, map[string]string{"name": out.Name})
 			writeJSON(w, out)
 		}
 	}
@@ -305,7 +312,8 @@ func registerAgentRoutes(mux *http.ServeMux, st agentStore, jwtSecret string, mo
 		if c == nil {
 			return
 		}
-		if _, err := usable(r.Context(), c, r.PathValue("id")); err != nil {
+		gone, err := usable(r.Context(), c, r.PathValue("id"))
+		if err != nil {
 			agentErr(w, err)
 			return
 		}
@@ -313,6 +321,7 @@ func registerAgentRoutes(mux *http.ServeMux, st agentStore, jwtSecret string, mo
 			agentErr(w, err)
 			return
 		}
+		audit(r.Context(), st, c, "agent.delete", gone.ID, map[string]string{"name": gone.Name})
 		w.WriteHeader(http.StatusNoContent)
 	})
 
