@@ -100,10 +100,12 @@ set_var() {
 # make_env: build the server's environment file from the committed profile, replacing every secret.
 make_env() {
   local src target web_bind
+  # Only the *.example templates are committed (the real profiles are ignored by git), so a fresh clone has these and
+  # nothing else. Reading the ignored names here made the script stop on every fresh clone.
   if [[ "$ENVIRONMENT" == "production" ]]; then
-    src="$DIR/.env.production"; target="$DIR/.env.production.local"
+    src="$DIR/.env.production.example"; target="$DIR/.env.production.local"
   else
-    src="$DIR/.env.dev"; target="$DIR/.env"
+    src="$DIR/.env.dev.example"; target="$DIR/.env"
   fi
   [[ -f "$src" ]] || die "$src not found: is $DIR a RippleOps checkout?"
   if [[ -f "$target" ]]; then
@@ -114,7 +116,8 @@ make_env() {
   local db_password api_key invite
   db_password="$(rand_hex 16)"; api_key="$(rand_hex 16)"; invite="RIPPLE-$(rand_hex 8 | tr 'a-f' 'A-F')"
   ( umask 077; cp "$src" "$target" )
-  sed -i "s/CHANGE_ME_DB_PASSWORD/$db_password/g" "$target"
+  # (not `sed -i`: its argument differs between GNU and BSD sed, and the value is hex so it is safe in the expression)
+  sed "s/CHANGE_ME_DB_PASSWORD/$db_password/g" "$target" > "$target.tmp" && cat "$target.tmp" > "$target" && rm -f "$target.tmp"
   set_var "$target" POSTGRES_PASSWORD "$db_password"
   set_var "$target" RIPPLEOPS_ENV production
   set_var "$target" RIPPLEOPS_TRUSTED_PROXIES 2
