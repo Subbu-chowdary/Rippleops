@@ -22,6 +22,7 @@ from rippleops_ingest.control_plane import (
 )
 from rippleops_ingest.logging_setup import get_logger
 from rippleops_ingest.stage_queue import claim, complete, enqueue, fail
+from rippleops_ingest.tenant_context import STORE_KEY, key_belongs_to_org
 
 log = get_logger("ingest.stage_worker")
 
@@ -36,6 +37,21 @@ _NEXT = {
     STAGE_EXTRACT: STAGE_VALIDATE,
     STAGE_VALIDATE: STAGE_GRAPH_WRITE,
 }
+
+
+def _job_store_key(run: dict[str, Any]) -> str | None:
+    """The graph a queued run was created for, or None for runs queued before graphs were recorded (default graph).
+
+    The key must be one of the run's own organisation's stores. A run that names anyone else's store is refused before
+    any handler runs, so nothing can be written there, whatever the payload says.
+    """
+    key = str(_payload(run).get("store_key") or "").strip()
+    if not key:
+        return None
+    org = str(run.get("org_id") or "").strip()
+    if not key_belongs_to_org(key, org):
+        raise ValueError("this job targets a graph outside its organisation")
+    return key
 
 
 def _payload(run: dict[str, Any]) -> dict[str, Any]:
@@ -134,11 +150,8 @@ def _handle_graph_write(run: dict[str, Any]) -> dict[str, Any]:
     org_id = str(run.get("org_id") or "")
     if text and connector_id:
         from rippleops_ingest.document_ingest import ingest_text_document
-        from rippleops_ingest.staged_pipeline import STORE_KEY
 
-        # A queued run keeps its target graph in the payload (the request that created it is long gone).
-        STORE_KEY.set(str(payload.get("store_key") or "").strip() or None)
-
+        # The target graph was bound for this run in process_once (from the key recorded when it was queued).
         result = ingest_text_document(
             connector_id=connector_id,
             title=str(payload.get("title") or run.get("external_id") or "queued-doc"),
@@ -199,7 +212,11 @@ def process_once(stage: str, *, owner: str = "ingest-worker", limit: int = 5) ->
         rid = int(run.get("id") or 0)
         if not rid:
             continue
+        token = None
         try:
+            # Bind this run's graph for the handler and for the next stage it queues, and always release it, so one
+            # run's graph can never leak into the next run handled by the same process.
+            token = STORE_KEY.set(_job_store_key(run))
             if handler is None:
                 complete(rid, {"skipped": True, "reason": f"no handler for {stage}"})
             else:
@@ -209,6 +226,9 @@ def process_once(stage: str, *, owner: str = "ingest-worker", limit: int = 5) ->
         except Exception as e:  # noqa: BLE001
             log.warning("stage_handler_failed", stage=stage, id=rid, error=str(e))
             fail(rid, str(e), detail={"stage": stage})
+        finally:
+            if token is not None:
+                STORE_KEY.reset(token)
     return processed
 
 

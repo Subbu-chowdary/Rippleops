@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-from contextvars import ContextVar
 from pathlib import Path
 from typing import Any, Callable
 
@@ -18,16 +17,11 @@ from rippleops_ingest.ontology import map_ontology
 from rippleops_ingest.parse import parse_corpus
 from rippleops_ingest.relevance import filter_batch
 from rippleops_ingest.semantics import enrich_semantics
+from rippleops_ingest.tenant_context import STORE_KEY  # noqa: F401  (also imported from here by the app and tests)
 
 log = get_logger("ingest.staged")
 
 StageCallback = Callable[[str, dict[str, Any]], None]
-
-
-# Which graph of the organisation this request writes to. The gateway has already checked that the signed-in user may
-# write to it and sends the graph's store key; this carries it to the graph service without threading a new argument
-# through every function. It is per request (and per queued stage run), never global.
-STORE_KEY: ContextVar[str | None] = ContextVar("rippleops_store_key", default=None)
 
 
 def _headers(org_id: str | None = None) -> dict[str, str]:

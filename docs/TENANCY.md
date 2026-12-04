@@ -97,5 +97,5 @@ Limits and caveats:
 - At most `RIPPLEOPS_MAX_GRAPHS_PER_ORG` (default 10) graphs per organisation, because each is a separate embedded store held in memory.
 - Deleting a graph hides it and its memberships; its directory is kept so an operator can restore it.
 - Connectors and work-order proposals belong to the organisation, not to a graph. A connector syncs into whichever graph is selected when you sync.
-- A queued stage run writes to `payload.store_key` if present; nothing sets it on the queue path yet, so queued runs write to the default graph.
+- A queued stage run writes to `payload.store_key`. `stage_queue.enqueue` records it from the request's store key (a key inside the caller's payload is ignored), the worker checks it belongs to the run's own organisation before doing anything, binds it for that run only, and the graph is part of the queue key. Runs queued before this was recorded have no key and write to the default graph.
 - Access answers are cached for 15 seconds, so a revoked member can keep access for up to that long.
