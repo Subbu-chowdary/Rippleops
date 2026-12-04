@@ -33,6 +33,20 @@ func (s *Store) IsAlwaysAllowedInvite(code string) bool {
 	return strings.EqualFold(strings.TrimSpace(code), want)
 }
 
+// RevokeOpenReferrals closes every unlimited invite code in the database except keep (which may be empty), and returns
+// how many it closed. Production calls it at start-up: an open code written by an earlier run, such as the published
+// default created while developing, would otherwise still work after the service stops offering it, because
+// registration looks the code up in the database. Ordinary invites (a limited number of uses) are never touched.
+func (s *Store) RevokeOpenReferrals(ctx context.Context, keep string) (int64, error) {
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE invite_codes SET max_uses=0, expires_at=now()
+		WHERE max_uses >= $1 AND ($2 = '' OR upper(code) <> upper($2))`, alwaysAllowedMaxUses, keep)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}
+
 // EnsureAlwaysAllowedReferral guarantees the env referral code exists and is unlimited.
 func (s *Store) EnsureAlwaysAllowedReferral(ctx context.Context, orgName string) error {
 	code := s.AlwaysAllowedInvite()

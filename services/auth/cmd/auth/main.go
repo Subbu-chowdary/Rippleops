@@ -39,13 +39,27 @@ func main() {
 	attempts := newLockout(intEnv("RIPPLEOPS_LOGIN_MAX_FAILS", 5), 15*time.Minute, durationEnv("RIPPLEOPS_LOGIN_LOCK", 15*time.Minute))
 	bootstrapInvite := env("RIPPLEOPS_BOOTSTRAP_INVITE", "RIPPLE-DEMO")
 	bootstrapOrg := env("RIPPLEOPS_BOOTSTRAP_ORG", "Workspace")
-	referralCode := env("RIPPLEOPS_REFERRAL_CODE", store.DefaultReferralCode) // LETMEIN from env
 
 	log := logging.New(logging.Config{
 		Level:  env("RIPPLEOPS_LOG_LEVEL", "info"),
 		Format: env("RIPPLEOPS_LOG_FORMAT", "json"),
 	})
 	slog.SetDefault(log)
+
+	// The demo invite codes are published, so a real server must not accept them (see invites.go).
+	production := authz.IsProduction()
+	if err := checkBootstrapInvite(bootstrapInvite, production); err != nil {
+		log.Error(err.Error())
+		os.Exit(1)
+	}
+	referralCode, referralNotice, err := referralFor(os.Getenv("RIPPLEOPS_REFERRAL_CODE"), production)
+	if err != nil {
+		log.Error(err.Error())
+		os.Exit(1)
+	}
+	if referralNotice != "" {
+		log.Warn(referralNotice)
+	}
 
 	if err := authz.CheckSecrets(map[string]string{"RIPPLEOPS_JWT_SECRET": jwtSecret, "RIPPLEOPS_SERVICE_TOKEN": os.Getenv("RIPPLEOPS_SERVICE_TOKEN")}, map[string]int{"RIPPLEOPS_JWT_SECRET": 32}); err != nil {
 		log.Error(err.Error())
@@ -69,11 +83,21 @@ func main() {
 		os.Exit(1)
 	}
 	st.SetAlwaysAllowedInvite(referralCode)
+	if production {
+		// Close any unlimited code a previous run left in the database (the published default, or an older custom one).
+		if n, err := st.RevokeOpenReferrals(ctx, referralCode); err != nil {
+			log.Error("could not close old open invite codes", "error", err)
+			os.Exit(1)
+		} else if n > 0 {
+			log.Warn("closed open invite codes left by an earlier run", "count", n)
+		}
+	}
 	if err := st.EnsureAlwaysAllowedReferral(ctx, bootstrapOrg); err != nil {
-		log.Error("always-allowed referral failed", "error", err, "code", referralCode)
+		log.Error("open referral setup failed", "error", err)
 		os.Exit(1)
 	}
-	log.Info("auth bootstrap invite ready", "code", bootstrapInvite, "referral", referralCode)
+	// Never log the codes themselves: they are how people join the organisation.
+	log.Info("auth invites ready", "referral_enabled", referralCode != "", "production", production)
 
 	var oauthPendingMu sync.Mutex
 	oauthPendingByState := map[string]oauthPending{}
