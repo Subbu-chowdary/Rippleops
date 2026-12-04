@@ -81,6 +81,14 @@ jobs:
       - name: Server setup script (fresh clone)
         run: bash scripts/tests/server_setup_env_test.sh
 
+      # The browser tests use a mock API, so they cannot tell whether the gateway really reaches the right route on the auth
+      # service. This builds the real gateway and auth service, starts them against the same database and drives the routes
+      # the console uses, with real tokens. It found a routing bug and several access problems that nothing else could see.
+      - name: Control plane end to end (real gateway, auth service and Postgres)
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/rippleops_test?sslmode=disable
+        run: python3 scripts/smoke_control_plane.py
+
       - name: Multilingual intent eval
         env:
           OTEL_SDK_DISABLED: "true"
