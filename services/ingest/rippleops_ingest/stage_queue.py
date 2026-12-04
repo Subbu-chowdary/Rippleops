@@ -9,6 +9,7 @@ from typing import Any
 import httpx
 
 from rippleops_ingest.logging_setup import get_logger
+from rippleops_ingest.tenant_context import STORE_KEY
 
 log = get_logger("ingest.stage_queue")
 
@@ -37,7 +38,24 @@ def enqueue(
     next_stage: str = "",
     max_attempts: int = 5,
     payload: dict[str, Any] | None = None,
+    store_key: str | None = None,
 ) -> dict[str, Any] | None:
+    """Queue one stage run.
+
+    The run records which graph it writes to, because the request that created it is gone by the time a worker picks it
+    up. store_key=None (the usual call) means the graph the current request or stage run is bound to; "" means the
+    organisation's default graph on purpose. A store key already inside the payload is ignored: the payload is data,
+    it never chooses the graph.
+
+    The graph is also part of the queue key. The queue treats a repeated key as the same job and replaces its payload, so
+    without it a second sync of the same document into another graph of the same organisation would silently redirect
+    the first job. Jobs without a graph keep their old key, so jobs queued before this change still deduplicate.
+    """
+    key = ((STORE_KEY.get() if store_key is None else store_key) or "").strip()
+    payload = {k: v for k, v in (payload or {}).items() if k != "store_key"}
+    if key:
+        payload["store_key"] = key
+        idempotency_key = f"{idempotency_key}|graph={key}"
     body = {
         "job_id": job_id,
         "org_id": org_id,
@@ -48,7 +66,7 @@ def enqueue(
         "idempotency_key": idempotency_key,
         "next_stage": next_stage,
         "max_attempts": max_attempts,
-        "payload": payload or {},
+        "payload": payload,
     }
     try:
         r = httpx.post(
