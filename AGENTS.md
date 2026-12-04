@@ -35,7 +35,7 @@ make inspect Q='"MATCH (n) RETURN labels(n), count(*)"'   # read the Relate stor
 make live-check             # real Gemini Live check; needs GEMINI_API_KEY in .env
 ```
 
-Postgres-backed tests are skipped unless `DATABASE_URL` is set. CI does not set it yet (see the audit). Do not start Docker, `docker compose` or database containers unless the user asks; this machine cannot run them heavily. Say plainly in your summary which checks you therefore did not run.
+Postgres-backed tests are skipped unless `DATABASE_URL` is set. CI sets it (a Postgres service in the `go-and-python` job) and fails if a test named `*AgainstPostgres` is skipped, so name new database tests that way. Do not start Docker, `docker compose` or database containers unless the user asks; this machine cannot run them heavily. Say plainly in your summary which checks you therefore did not run.
 
 ## Rules that must not be broken
 
