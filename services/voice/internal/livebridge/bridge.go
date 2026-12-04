@@ -145,6 +145,12 @@ func (b *Bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		policy = p
 	}
+	// A member who may only read (marked by the gateway) can talk to the assistant but never change anything through it:
+	// the same restriction a typed turn gets. Without a write tool a proposal cannot exist, so the console's Confirm button
+	// has nothing to confirm either.
+	if r.Header.Get(authz.HeaderReadOnly) == "1" {
+		policy = agentpolicy.ReadOnly(policy)
+	}
 	if int(b.active.Add(1)) > b.MaxSessions {
 		b.active.Add(-1)
 		http.Error(w, "too many live sessions", http.StatusTooManyRequests)
