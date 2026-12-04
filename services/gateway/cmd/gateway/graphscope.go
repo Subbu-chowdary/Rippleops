@@ -85,11 +85,30 @@ func isRead(method string) bool {
 	return method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions
 }
 
+// readPosts are POST routes that only read: searching, asking a question and the language helpers. A member who may
+// only read a graph can use them. Asking can still lead to a change (a work order is proposed and confirmed through
+// it), so every request from a read-only member is also marked read-only for the voice service, which then refuses any
+// tool that changes data.
+var readPosts = map[string]bool{
+	"/api/search": true, "/api/search/prefetch": true, "/v1/search": true, "/v1/search/prefetch": true,
+	"/api/turn": true, "/v1/turn": true,
+	"/api/llm/intent": true, "/api/llm/speak": true, "/api/llm/slots": true,
+}
+
+// onlyReads reports whether the request cannot change data by itself.
+func onlyReads(r *http.Request) bool {
+	if isRead(r.Method) {
+		return true
+	}
+	return r.Method == http.MethodPost && readPosts[strings.TrimSuffix(r.URL.Path, "/")]
+}
+
 // Middleware must run after the JWT has been parsed into the request context.
 func (g *graphResolver) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Whatever a client sends, the internal header is the gateway's alone.
+		// Whatever a client sends, the internal headers are the gateway's alone.
 		r.Header.Del(authz.HeaderGraphKey)
+		r.Header.Del(authz.HeaderReadOnly)
 		id := strings.TrimSpace(r.Header.Get(authz.HeaderGraph))
 		if id == "" {
 			id = strings.TrimSpace(r.URL.Query().Get("graph"))
@@ -101,7 +120,22 @@ func (g *graphResolver) Middleware(next http.Handler) http.Handler {
 				managing = true
 			}
 		}
-		if id == "" || id == authz.DefaultGraphID || managing {
+		if managing {
+			next.ServeHTTP(w, r)
+			return
+		}
+		if id == "" || id == authz.DefaultGraphID {
+			// The default graph is open to the whole organisation: admins and operators write, everyone else reads.
+			// (Requests with no signed-in user, such as service traffic, are not decided here.)
+			if c, ok := authz.ClaimsFromContext(r.Context()); ok && c.OrgID != "" {
+				if !authz.GraphAccess(c.OrgID, c.Role, c.OrgID, authz.DefaultGraphID, authz.GraphNone).CanWrite() {
+					if !onlyReads(r) {
+						http.Error(w, "this graph is read-only for you", http.StatusForbidden)
+						return
+					}
+					r.Header.Set(authz.HeaderReadOnly, "1")
+				}
+			}
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -123,9 +157,12 @@ func (g *graphResolver) Middleware(next http.Handler) http.Handler {
 			http.Error(w, "graph not found", http.StatusNotFound)
 			return
 		}
-		if !isRead(r.Method) && !a.canWrite {
-			http.Error(w, "this graph is read-only for you", http.StatusForbidden)
-			return
+		if !a.canWrite {
+			if !onlyReads(r) {
+				http.Error(w, "this graph is read-only for you", http.StatusForbidden)
+				return
+			}
+			r.Header.Set(authz.HeaderReadOnly, "1")
 		}
 		r.Header.Set(authz.HeaderGraphKey, a.key)
 		next.ServeHTTP(w, r)

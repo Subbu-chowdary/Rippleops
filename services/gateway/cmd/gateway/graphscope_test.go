@@ -234,3 +234,150 @@ func TestManagingAgentsIsNotGraphScoped(t *testing.T) {
 		t.Fatal("agent paths must not trigger graph lookups")
 	}
 }
+
+// --- members who may only read -----------------------------------------------------------------------------------------------
+
+func callAs(h http.Handler, method, path, token string, hdr map[string]string, role string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, path, nil)
+	if token != "" {
+		r.Header.Set("Authorization", "Bearer "+token)
+	}
+	for k, v := range hdr {
+		r.Header.Set(k, v)
+	}
+	if role != "-" { // "-" is traffic with no signed-in user
+		r = r.WithContext(authz.WithClaims(r.Context(), &authz.Claims{UserID: "u1", OrgID: "org-a", StoreKey: "org-a", Role: role}))
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	return rec
+}
+
+func viewerGraph(t *testing.T) (http.Handler, *http.Header) {
+	t.Helper()
+	var calls atomic.Int32
+	auth := fakeAuth(t, &calls, map[string]string{gid + "|tok": `{"store_key":"org-a--` + gid + `","can_write":false,"role":"viewer"}`})
+	t.Cleanup(auth.Close)
+	seen := new(http.Header)
+	return downstream(newGraphResolver(auth.URL), seen, true), seen
+}
+
+func TestAViewerCanSearchAndAskButStillCannotWrite(t *testing.T) {
+	h, seen := viewerGraph(t)
+	scope := map[string]string{authz.HeaderGraph: gid}
+	for _, p := range []string{"/api/search", "/api/search/prefetch", "/v1/search", "/v1/search/prefetch", "/api/turn", "/v1/turn", "/api/llm/intent", "/api/llm/speak", "/api/llm/slots", "/api/search/"} {
+		*seen = nil
+		if rec := callAs(h, "POST", p, "tok", scope, "operator"); rec.Code != 200 {
+			t.Errorf("a viewer must be able to POST %s (it only reads): %d", p, rec.Code)
+			continue
+		}
+		if seen.Get(authz.HeaderReadOnly) != "1" {
+			t.Errorf("%s: a request from a viewer must be marked read-only for the voice service", p)
+		}
+	}
+	for _, p := range []string{"/api/work-orders", "/api/actions/propose", "/api/connectors", "/api/claims/conflicts/resolve", "/api/searching", "/api/search/other", "/v1/ingest/batch", "/api/turnstile"} {
+		*seen = nil
+		if rec := callAs(h, "POST", p, "tok", scope, "operator"); rec.Code != 403 {
+			t.Errorf("a viewer must not POST %s: %d", p, rec.Code)
+		}
+		if *seen != nil {
+			t.Errorf("%s: a refused write must not reach the service", p)
+		}
+	}
+	for _, m := range []string{"PUT", "PATCH", "DELETE"} {
+		if rec := callAs(h, m, "/api/search", "tok", scope, "operator"); rec.Code != 403 {
+			t.Errorf("only POST is exempt: %s /api/search gave %d", m, rec.Code)
+		}
+	}
+}
+
+func TestEverythingFromAViewerIsMarkedReadOnlyIncludingLiveVoice(t *testing.T) {
+	h, seen := viewerGraph(t)
+	for _, p := range []string{"/api/live/ws", "/api/graph/overview", "/api/schema"} {
+		*seen = nil
+		if rec := callAs(h, "GET", p, "tok", map[string]string{authz.HeaderGraph: gid}, "operator"); rec.Code != 200 {
+			t.Fatalf("%s: %d", p, rec.Code)
+		}
+		if seen.Get(authz.HeaderReadOnly) != "1" {
+			t.Errorf("%s: the Live voice session and every other read must carry the mark, or a viewer could write through voice", p)
+		}
+	}
+}
+
+func TestAnEditorIsNotMarkedReadOnly(t *testing.T) {
+	var calls atomic.Int32
+	auth := fakeAuth(t, &calls, map[string]string{gid + "|tok": `{"store_key":"org-a--` + gid + `","can_write":true,"role":"editor"}`})
+	defer auth.Close()
+	var seen http.Header
+	h := downstream(newGraphResolver(auth.URL), &seen, true)
+	for _, c := range [][2]string{{"POST", "/api/turn"}, {"POST", "/api/work-orders"}, {"GET", "/api/live/ws"}} {
+		seen = nil
+		if rec := callAs(h, c[0], c[1], "tok", map[string]string{authz.HeaderGraph: gid}, "operator"); rec.Code != 200 {
+			t.Fatalf("%v: %d", c, rec.Code)
+		}
+		if seen.Get(authz.HeaderReadOnly) != "" {
+			t.Errorf("%v: someone who may write must not be marked read-only", c)
+		}
+	}
+}
+
+func TestAClientCannotSetOrClearTheReadOnlyMark(t *testing.T) {
+	// The mark is the gateway's alone: a viewer cannot clear it, and a writer's own copy is dropped, not trusted.
+	h, seen := viewerGraph(t)
+	callAs(h, "POST", "/api/turn", "tok", map[string]string{authz.HeaderGraph: gid, authz.HeaderReadOnly: "0"}, "operator")
+	if seen.Get(authz.HeaderReadOnly) != "1" {
+		t.Fatal("a viewer cannot turn the mark off by sending their own")
+	}
+	var calls atomic.Int32
+	auth := fakeAuth(t, &calls, map[string]string{gid + "|tok": `{"store_key":"org-a--` + gid + `","can_write":true,"role":"editor"}`})
+	defer auth.Close()
+	var seen2 http.Header
+	h2 := downstream(newGraphResolver(auth.URL), &seen2, true)
+	callAs(h2, "POST", "/api/turn", "tok", map[string]string{authz.HeaderGraph: gid, authz.HeaderReadOnly: "1"}, "operator")
+	if seen2.Get(authz.HeaderReadOnly) != "" {
+		t.Fatal("the gateway sets this header itself; a copy from the client is removed")
+	}
+}
+
+func TestTheDefaultGraphFollowsTheOrganisationRole(t *testing.T) {
+	var seen http.Header
+	h := downstream(newGraphResolver("http://127.0.0.1:1"), &seen, true) // no auth service needed: the default graph has no member list
+	type tc struct {
+		role, method, path string
+		want               int
+		marked             bool
+	}
+	for _, c := range []tc{
+		{"admin", "POST", "/api/work-orders", 200, false},
+		{"operator", "POST", "/api/work-orders", 200, false},
+		{"operator", "POST", "/api/turn", 200, false},
+		{"viewer", "GET", "/api/graph/overview", 200, true},
+		{"viewer", "GET", "/api/live/ws", 200, true},
+		{"viewer", "POST", "/api/search", 200, true},
+		{"viewer", "POST", "/api/turn", 200, true},
+		{"viewer", "POST", "/api/work-orders", 403, false},
+		{"viewer", "POST", "/api/connectors", 403, false},
+		{"viewer", "POST", "/api/claims/conflicts/resolve", 403, false},
+		{"member", "DELETE", "/api/connectors/x", 403, false}, // any role other than admin or operator reads only
+		{"", "POST", "/api/work-orders", 403, false},          // a token with no role is not a writer either
+		// control-plane routes decide for themselves in the auth service
+		{"viewer", "POST", "/api/agents", 200, false},
+		{"viewer", "POST", "/api/graphs", 200, false},
+		{"viewer", "PUT", "/api/me/memory/settings", 200, false},
+		// no signed-in user (service traffic, the API-key-only development edge) is not decided here
+		{"-", "POST", "/api/work-orders", 200, false},
+	} {
+		seen = nil
+		rec := callAs(h, c.method, c.path, "tok", nil, c.role)
+		if rec.Code != c.want {
+			t.Errorf("role %q %s %s: %d, want %d", c.role, c.method, c.path, rec.Code, c.want)
+			continue
+		}
+		if c.want == 200 && (seen.Get(authz.HeaderReadOnly) == "1") != c.marked {
+			t.Errorf("role %q %s %s: read-only mark = %v, want %v", c.role, c.method, c.path, seen.Get(authz.HeaderReadOnly) == "1", c.marked)
+		}
+		if c.want == 403 && seen != nil {
+			t.Errorf("role %q %s %s: a refused write must not reach the service", c.role, c.method, c.path)
+		}
+	}
+}

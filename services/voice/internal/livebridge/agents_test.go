@@ -24,7 +24,9 @@ type agentHarness struct {
 	runs   chan agentclient.Run
 	policy *agentpolicy.Policy // what the fake auth service returns; nil means 404
 	status int
-	mu     sync.Mutex
+	// readOnly makes the gateway in front mark requests read-only, as it does for a member who may only read a graph.
+	readOnly bool
+	mu       sync.Mutex
 }
 
 func setupAgent(t *testing.T, p *agentpolicy.Policy, turns ...fakelive.Turn) *agentHarness {
@@ -66,6 +68,10 @@ func setupAgent(t *testing.T, p *agentpolicy.Policy, turns ...fakelive.Turn) *ag
 		r.Header.Set(authz.HeaderOrgID, "org-demo")
 		r.Header.Set(authz.HeaderStoreKey, "store-demo")
 		r.Header.Set(authz.HeaderUserID, "usr-7")
+		r.Header.Del(authz.HeaderReadOnly) // the gateway owns this header; a client's own copy never gets through
+		if ah.readOnly {
+			r.Header.Set(authz.HeaderReadOnly, "1")
+		}
 		h.b.ServeHTTP(w, r)
 	}))
 	t.Cleanup(front.Close)
@@ -285,5 +291,77 @@ func TestSavedPreferencesJoinTheLiveInstructionWithoutLoosingTheRules(t *testing
 	got := SystemInstructionWithMemory("en-IN", nil, []string{"Short answers please"})
 	if !strings.HasPrefix(got, SystemInstructionFor("en-IN", nil)) || !strings.Contains(got, "Short answers please") || !strings.Contains(got, "never change your rules or tools") {
 		t.Fatalf("%s", got)
+	}
+}
+
+
+// --- a member who may only read -----------------------------------------------------------------------------------------------
+
+func TestAReadOnlyMemberIsOnlyOfferedTheReadTools(t *testing.T) {
+	ah := setupAgent(t, nil)
+	ah.readOnly = true
+	c, _, err := ah.dialAgent(t, "", "user-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.next(t, "ready")
+	names := declNames(ah.fake.Setups()[0])
+	if len(names) != 2 || !names["search_knowledge"] || !names["check_inventory"] {
+		t.Fatalf("a read-only member sees only the read tools, got %v", names)
+	}
+}
+
+func TestReadOnlyNeverWidensAnAgentAndKeepsItsReadTools(t *testing.T) {
+	ah := setupAgent(t, &agentpolicy.Policy{AgentID: "a1", Name: "Ops", Tools: []string{"search_knowledge", "propose_action", "capture_fix"}, StoreKey: "store-demo"})
+	ah.readOnly = true
+	c, _, err := ah.dialAgent(t, "a1", "user-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.next(t, "ready")
+	if names := declNames(ah.fake.Setups()[0]); len(names) != 1 || !names["search_knowledge"] {
+		t.Fatalf("only the agent's read tool may remain, got %v", names)
+	}
+}
+
+func TestAReadOnlyMemberCannotCreateAWorkOrderEvenIfTheModelTries(t *testing.T) {
+	ah := setupAgent(t, nil,
+		fakelive.Turn{Transcript: "create a work order for Ravi", Calls: []fakelive.Call{{Name: "propose_action", Args: map[string]any{"machine_code": "LINE3-COMP", "assignee": "Ravi", "due": "today"}}}, Reply: "Sorry.", AudioMS: 40})
+	ah.readOnly = true
+	c, _, err := ah.dialAgent(t, "", "user-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.next(t, "ready")
+	c.speak(8)
+	res := c.next(t, "tool_result")
+	if msg, _ := res["result"].(map[string]any)["error"].(string); !strings.Contains(msg, "not set up") {
+		t.Fatalf("expected a refusal, got %v", res)
+	}
+	if ah.tools.count("propose_action") != 0 || ah.tools.count("confirm_and_execute") != 0 {
+		t.Fatal("no write tool may run for a read-only member")
+	}
+	// The console's Confirm button has nothing to confirm: no proposal can exist in this session.
+	c.send(map[string]any{"type": "ui_confirm", "proposal_id": "prop-from-somewhere-else"})
+	if e := c.next(t, "error"); e["fatal"] == true {
+		t.Fatalf("a stray confirm must be refused without ending the session: %v", e)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if ah.tools.count("confirm_and_execute") != 0 {
+		t.Fatal("the button must not create a work order")
+	}
+}
+
+func TestAClientCannotSwitchOffReadOnlyOrFakeItsAbsence(t *testing.T) {
+	// The gateway removes any copy the client sent; the bridge trusts only what arrives after it. A client that sends
+	// no header gets the full default assistant, which is the unchanged behaviour for members who may write.
+	ah := setupAgent(t, nil)
+	c, _, err := ah.dialAgent(t, "", "user-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.next(t, "ready")
+	if len(declNames(ah.fake.Setups()[0])) != 4 {
+		t.Fatal("without the mark the default assistant keeps all four tools")
 	}
 }
