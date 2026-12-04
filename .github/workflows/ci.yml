@@ -77,6 +77,10 @@ jobs:
             exit 1
           fi
 
+      # Runs the server setup script's environment step from a copy holding only the files git tracks, as on a fresh clone.
+      - name: Server setup script (fresh clone)
+        run: bash scripts/tests/server_setup_env_test.sh
+
       - name: Multilingual intent eval
         env:
           OTEL_SDK_DISABLED: "true"
