@@ -252,12 +252,16 @@ func proxy(target, strip, add, serviceToken string) http.Handler {
 		injectOrgHeader(r)
 		injectServiceToken(r, serviceToken)
 		if strip != "" && strings.HasPrefix(r.URL.Path, strip) {
-			r.URL.Path = strings.TrimPrefix(r.URL.Path, strip)
-			if r.URL.Path == "" {
+			rest := strings.TrimPrefix(r.URL.Path, strip)
+			switch {
+			case add != "":
+				// Exactly "add" when nothing follows the stripped prefix. It used to become "add/", which the upstream
+				// routers (exact patterns such as GET /v1/graphs) answer with 404.
+				r.URL.Path = add + rest
+			case rest == "":
 				r.URL.Path = "/"
-			}
-			if add != "" {
-				r.URL.Path = add + r.URL.Path
+			default:
+				r.URL.Path = rest
 			}
 		}
 	}
