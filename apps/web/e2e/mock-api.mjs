@@ -137,10 +137,21 @@ http.createServer((req, res) => {
   const S = st(req);
   if (p === "/healthz") return json(res, { ok: true });
   if (p === "/api/seed") {
-    const theme = u.searchParams.get("theme") || "light", to = u.searchParams.get("to") || "/app/ask", graph = u.searchParams.get("graph") || "";
+    const theme = u.searchParams.get("theme") === "dark" ? "dark" : "light";
+    const graph = u.searchParams.get("graph") || "";
+    // Only same-site paths; anything else goes to Ask (the page is test tooling, but it must not be a redirector).
+    const rawTo = u.searchParams.get("to") || "/app/ask";
+    const to = rawTo.startsWith("/") && !rawTo.startsWith("//") ? rawTo : "/app/ask";
     if (u.searchParams.get("role")) S.role = u.searchParams.get("role");
+    // Every value goes into the script as JSON with "<" escaped, so nothing in the query can break out of it.
+    const js = (v) => JSON.stringify(v).replace(/</g, "\\u003c");
+    const session = { token: "t", user: { ...user, role: S.role }, org, capabilities: capsFor(S.role) };
     res.writeHead(200, { "content-type": "text/html" });
-    return res.end(`<script>localStorage.setItem("rippleops.theme","${theme}");${graph ? `localStorage.setItem("rippleops.graph","${graph}");` : ""}localStorage.setItem("rippleops.auth",JSON.stringify({token:"t",user:${JSON.stringify({ ...user, role: S.role })},org:${JSON.stringify(org)},capabilities:${JSON.stringify(capsFor(S.role))}}));sessionStorage.clear();location.replace("${to}")</script>`);
+    return res.end(
+      `<script>localStorage.setItem("rippleops.theme",${js(theme)});` +
+        (graph ? `localStorage.setItem("rippleops.graph",${js(graph)});` : "") +
+        `localStorage.setItem("rippleops.auth",${js(JSON.stringify(session))});sessionStorage.clear();location.replace(${js(to)})</script>`,
+    );
   }
   if (p === "/api/auth/me") return json(res, { user: { ...user, role: S.role }, org, ...meFor(S.role) });
   if (p === "/api/audit-events" || p === "/api/audit-events/export") {
