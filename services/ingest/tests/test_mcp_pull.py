@@ -107,7 +107,8 @@ def test_a_sync_ingests_keeps_the_watermark_and_remembers_the_graph(fake_slack, 
     monkeypatch.setattr("rippleops_ingest.control_plane.record_stage_run", lambda **k: None)
     monkeypatch.setattr("rippleops_ingest.control_plane.upsert_control_connector", lambda *a, **k: None)
     sent = []
-    monkeypatch.setattr(mcp_client, "ingest_text_document", lambda **k: sent.append(k) or {"chunks": 1})
+    monkeypatch.setenv("RIPPLEOPS_RAW_PATH", str(tmp_path / "raw"))
+    monkeypatch.setattr("rippleops_ingest.document_ingest.ingest_text_document", lambda **k: sent.append(k) or {"status": "ok", "chunks": 1})
     register_connector(app_id="plant-slack", name="Slack", kind="slack", org_id="org-a", template_id="slack-mcp",
                        mode="mcp_pull", metadata={"channels": "#maintenance"})
     token = STORE_KEY.set("org-a-key")
@@ -116,7 +117,11 @@ def test_a_sync_ingests_keeps_the_watermark_and_remembers_the_graph(fake_slack, 
     finally:
         STORE_KEY.reset(token)
     assert out["sync"]["docs"] == 1 and out["sync"]["tools_called"] == ["conversations_history"]
+    # The poll went through the ingestion boundary: a chat poll is a report, scoped to the organisation, original kept.
     assert sent[0]["metadata"]["external_id"].startswith("slack:#maintenance:")
+    assert sent[0]["metadata"]["evidence_kind"] == "reported" and sent[0]["org_id"] == "org-a"
+    assert "MT-9001" in sent[0]["text"] and sent[0]["title"].startswith("Slack #maintenance")
+    assert list((tmp_path / "raw" / "org-a" / "plant-slack").glob("*.json")), "the original record is kept"
     meta = connectors.get_connector("plant-slack", "org-a")["metadata"]
     assert meta["store_key"] == "org-a-key" and float(meta["watermark"]) > 0
     assert out["connector"]["status"] == "ready"
@@ -158,3 +163,36 @@ def test_polling_is_off_unless_switched_on(monkeypatch):
 def test_the_catalog_lists_the_mcp_sources():
     ids = {t["id"] for t in connectors.catalog_templates()}
     assert {"slack-mcp", "jira-mcp", "confluence-mcp", "github-mcp", "custom-mcp-tool"} <= ids
+
+
+def test_the_data_scope_is_chosen_per_connection_and_checked(monkeypatch, tmp_path):
+    from http.client import HTTPConnection
+    from http.server import ThreadingHTTPServer
+    from threading import Thread
+
+    from rippleops_ingest.app import Handler
+
+    monkeypatch.setenv("RIPPLEOPS_CONNECTORS_PATH", str(tmp_path))
+    monkeypatch.setenv("RIPPLEOPS_ENV", "development")
+    monkeypatch.delenv("RIPPLEOPS_SERVICE_TOKEN", raising=False)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    host, port = server.server_address[:2]
+
+    def register(scope):
+        import json
+
+        raw = json.dumps({"template_id": "slack-mcp", "app_id": "s", "channels": "#m", "ingest_scope": scope}).encode()
+        c = HTTPConnection(host, port, timeout=5)
+        c.request("POST", "/v1/connectors", body=raw, headers={"Content-Type": "application/json", "Content-Length": str(len(raw))})
+        r = c.getresponse()
+        out = (r.status, json.loads(r.read().decode()))
+        c.close()
+        return out
+
+    try:
+        status, body = register("references")
+        assert status == 200 and body["connector"]["metadata"]["ingest_scope"] == "references"
+        assert register("all-of-it")[0] == 400
+    finally:
+        server.shutdown()

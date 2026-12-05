@@ -124,6 +124,8 @@ def _line(label: str, value: Any) -> str:
 @normalizer("slack", "message")
 def _slack_message(e: IngestionEvent) -> tuple[str, str]:
     p = e.payload
+    if not ({"channel_name", "channel_id", "user_name", "user_id"} & set(p)):
+        return _generic(e)
     when = e.source_timestamp or str(p.get("ts") or "")
     text = "\n".join(x for x in [_line("Channel", p.get("channel_name") or p.get("channel_id")), _line("From", p.get("user_name") or p.get("user_id")), _line("At", when), "", str(p.get("text") or "")] if x is not None)
     return f"Slack {p.get('channel_name') or p.get('channel_id') or ''} {when}".strip(), text.strip()
@@ -132,18 +134,25 @@ def _slack_message(e: IngestionEvent) -> tuple[str, str]:
 @normalizer("jira", "issue")
 def _jira_issue(e: IngestionEvent) -> tuple[str, str]:
     p = e.payload
+    if not ({"summary", "key"} & set(p)):
+        return _generic(e)
     key = str(p.get("key") or e.source_record_id)
     body = "\n".join(x for x in [f"{key}: {p.get('summary') or ''}", _line("Status", p.get("status")), _line("Assignee", p.get("assignee")), str(p.get("description") or "")] if x)
     return f"{key} {p.get('summary') or ''}".strip(), body
 
 
+_BODY_KEYS = ("text", "body", "description", "content")
+
+
 def _generic(e: IngestionEvent) -> tuple[str, str]:
-    """Any other record: its text-like fields first, then every simple field as "name: value"."""
+    """Any other record: simple fields as "name: value", then its body fields (text, description...) as they are."""
     p = e.payload
     title = str(p.get("title") or p.get("name") or p.get("subject") or p.get("key") or e.source_record_id)
-    long_fields = [str(v) for k, v in p.items() if isinstance(v, str) and len(v) > 80 and k not in {"title", "name"}]
-    simple = [f"{k}: {v}" for k, v in p.items() if isinstance(v, (str, int, float, bool)) and not (isinstance(v, str) and len(v) > 80)]
-    return title, "\n".join(simple + [""] + long_fields).strip()
+    body = [str(p[k]) for k in _BODY_KEYS if isinstance(p.get(k), str) and p[k].strip()]
+    long_fields = [str(v) for k, v in p.items() if isinstance(v, str) and len(v) > 80 and k not in {"title", "name", *_BODY_KEYS}]
+    skip = {"title", *_BODY_KEYS}
+    simple = [f"{k}: {v}" for k, v in p.items() if k not in skip and isinstance(v, (str, int, float, bool)) and not (isinstance(v, str) and len(v) > 80)]
+    return title, "\n".join(simple + [""] + body + long_fields).strip()
 
 
 def render(event: IngestionEvent) -> tuple[str, str]:

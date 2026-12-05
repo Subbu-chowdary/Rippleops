@@ -205,6 +205,10 @@ class Handler(BaseHTTPRequestHandler):
                 from rippleops_ingest.mcp_pull import RECIPES, CUSTOM
 
                 recipe = RECIPES.get(template_id) or (CUSTOM if template_id == CUSTOM.id else None)
+                if recipe and body.get("ingest_scope") not in (None, ""):
+                    if str(body["ingest_scope"]) not in {"selected", "everything", "references"}:
+                        raise ValueError("ingest_scope must be selected, everything or references")
+                    metadata["ingest_scope"] = str(body["ingest_scope"])
                 for key in recipe.fields if recipe else ():
                     if body.get(key) not in (None, "") and key not in {"endpoint", "auth_headers"}:
                         val = body[key]

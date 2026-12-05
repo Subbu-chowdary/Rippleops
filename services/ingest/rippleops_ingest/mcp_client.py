@@ -279,31 +279,38 @@ def test_connector(connector_id: str, org_id: str | None = None) -> dict[str, An
         raise
 
 
-def _sync_recipe(conn: dict[str, Any], recipe: Any, org_id: str | None, *, job_id: str = "") -> dict[str, Any]:
-    """Poll an MCP server through its fixed recipe and ingest what came back; keep the watermark for the next poll."""
-    import hashlib
+# What each recipe's records are, so the boundary knows a Slack message is a report and a Jira issue is a record.
+_RECIPE_SOURCE_TYPE = {"slack-mcp": "message", "jira-mcp": "issue", "confluence-mcp": "page", "github-mcp": "issue", "custom-mcp-tool": "record"}
 
+
+def _sync_recipe(conn: dict[str, Any], recipe: Any, org_id: str | None, *, job_id: str = "") -> dict[str, Any]:
+    """Poll an MCP server through its fixed recipe, hand each record to the ingestion boundary, keep the watermark."""
+    from rippleops_ingest.ingestion_event import IngestionEvent, ingest_event
     from rippleops_ingest.mcp_pull import pull
     from rippleops_ingest.tenant_context import STORE_KEY
 
     docs, mark, calls = pull(conn, recipe)
+    scope = str((conn.get("metadata") or {}).get("ingest_scope") or "selected")
     ingested = 0
     chunks = 0
     for d in docs:
         if not d.text.strip():
             continue
-        digest = hashlib.sha1(d.external_id.encode()).hexdigest()[:16]
-        result = ingest_text_document(
-            connector_id=conn["id"],
-            title=d.title,
-            text=d.text,
-            doc_id=f"doc-{conn['id']}-{digest}",
-            metadata={"source": recipe.id, "external_id": d.external_id, "source_version": d.version, "uri": d.uri},
-            org_id=org_id,
-            stage=True,
+        result = ingest_event(
+            IngestionEvent(
+                tenant_id=(org_id or "demo"),
+                connection_id=conn["id"],
+                provider=recipe.kind,
+                source_type=_RECIPE_SOURCE_TYPE.get(recipe.id, "record"),
+                source_record_id=d.external_id,
+                source_timestamp=d.version,
+                scope=scope if scope in {"selected", "everything", "references"} else "selected",
+                payload={"title": d.title, "text": d.text, "url": d.uri, **d.extra},
+            )
         )
-        ingested += 1
-        chunks += int(result.get("chunks") or 0)
+        if result.get("status") == "ok":
+            ingested += 1
+            chunks += int(result.get("chunks") or 0)
     # The next poll (by hand or on the schedule) starts from here, into the same graph as this one.
     meta_patch: dict[str, Any] = {"watermark": mark, "last_tools_called": calls}
     store_key = (STORE_KEY.get() or "").strip()

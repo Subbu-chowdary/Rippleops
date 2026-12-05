@@ -49,6 +49,7 @@ class Doc:
     external_id: str
     version: str = "1"
     uri: str = ""
+    extra: dict[str, Any] = field(default_factory=dict)  # provider fields a normaliser can use (channel_name, key, ...)
 
 
 class Caller:
@@ -127,7 +128,7 @@ async def _poll_slack(c: Caller, meta: dict[str, Any], watermark: str) -> tuple[
     for ch in channels:
         body = await c.text("conversations_history", {"channel_id": ch, "limit": window})
         if body.strip():
-            docs.append(Doc(title=f"Slack {ch} {day}", text=f"Slack channel {ch}, messages from the last {window}.\n\n{body}", external_id=f"slack:{ch}:{day}", version=day))
+            docs.append(Doc(title=f"Slack {ch} {day}", text=f"Slack channel {ch}, messages from the last {window}.\n\n{body}", external_id=f"slack:{ch}:{day}", version=day, extra={"channel_name": ch}))
     return docs, str(time.time())
 
 
