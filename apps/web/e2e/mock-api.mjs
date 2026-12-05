@@ -27,9 +27,17 @@ const turn = {
   trace: [{ name: "intent", ms: 4, detail: "search_knowledge via rules" }, { name: "graph.search", ms: 37, detail: "3 chunks, 6 graph nodes, ranker=rust" }, { name: "speak", ms: 2, detail: "template" }],
 };
 const baseConnectors = [
-  { id: "c1", name: "Plant SOP drive", kind: "gdrive", status: "ready", docs_ingested: 128, last_sync_at: "2026-11-29T05:40:00Z" },
+  { id: "c1", name: "Plant SOP drive", kind: "gdrive", status: "ready", docs_ingested: 128, last_sync_at: "2026-11-29T05:40:00Z", next_sync_at: "2026-11-29T06:40:00Z", metadata: { ingest_scope: "selected" },
+    history: [{ at: "2026-11-29T05:40:00Z", status: "ok", docs: 12, chunks: 40, seconds: 8.2, job_id: "sync-aaa" }, { at: "2026-11-28T05:40:00Z", status: "failed", error: "channel not found: #old-line", seconds: 1.1, job_id: "sync-bbb" }] },
   { id: "c2", name: "Maintenance tickets", kind: "jira", status: "syncing", docs_ingested: 412, last_sync_at: "2026-11-29T06:10:00Z" },
   { id: "c3", name: "Shift chat", kind: "slack", status: "needs_reauth", docs_ingested: 0, last_sync_at: null },
+];
+const baseJobs = [
+  { id: "job-ok00001", status: "completed", stage: "graph-write", created_at: "2026-12-04T09:00:00Z", updated_at: "2026-12-04T09:00:09Z" },
+  { id: "job-bad0001", status: "failed", stage: "embed", created_at: "2026-12-03T09:00:00Z", updated_at: "2026-12-03T09:00:30Z" },
+];
+const baseDead = [
+  { id: 7, job_id: "job-bad0001", stage: "embed", attempts: 3, last_error: "embedding service returned 503", connector_id: "c2", external_id: "tickets/export.csv", created_at: "2026-12-03T09:00:30Z", resolved_at: null },
 ];
 const baseConflicts = [{ conflict_id: "conflict:claim-oem-torque:claim-sop-torque", status: "unresolved", subject: "LINE3-COMP", predicate: "REQUIRES", values: ["torque 52 Nm", "torque 45 Nm"],
   claims: [{ id: "claim-oem-torque", properties: { doc_id: "doc-oem-bulletin-7", text: "OEM bulletin 7: tighten the discharge flange to 52 Nm." } }, { id: "claim-sop-torque", properties: { doc_id: "doc-sop-comp", text: "SOP step 6: torque the flange to 45 Nm." } }] }];
@@ -427,6 +435,17 @@ http.createServer((req, res) => {
     { id: "filesystem", name: "Folder", kind: "filesystem", category: "Files", description: "Index a folder on the server.", mode: "index", transport: "local", fields: ["path"], capabilities: { indexing: true } },
   ] });
   if (p === "/api/connectors" && req.method === "POST") return readBody(req).then((b) => { const c = { id: b.app_id, name: b.name, kind: b.kind, status: "connected", docs_ingested: 0, last_sync_at: null, metadata: { ingest_scope: b.ingest_scope } }; S.lastRegistered = b; S.connectors = [...S.connectors, c]; return json(res, { connector: c }); });
+  const cm = p.match(/^\/api\/connectors\/([^/]+)$/);
+  if (cm && req.method === "DELETE") {
+    if (!S.connectors.some((c) => c.id === cm[1])) { res.writeHead(404); return res.end("not found"); }
+    S.connectors = S.connectors.filter((c) => c.id !== cm[1]);
+    return json(res, { status: "ok", removed: cm[1], note: "The connection and its stored sign-in details are gone. What it already added to the graph stays." });
+  }
+  if (/^\/api\/connectors\/[^/]+\/sync$/.test(p) && req.method === "POST") {
+    const id = p.split("/")[3];
+    S.connectors = S.connectors.map((c) => (c.id === id ? { ...c, history: [{ at: "2026-12-05T10:00:00Z", status: "ok", docs: 12, chunks: 40, seconds: 3.4, job_id: "sync-new" }, ...(c.history || [])] } : c));
+    return json(res, { sync: { docs: 12, chunks: 40 } });
+  }
   if (/^\/api\/connectors\/[^/]+\/(test|sync)$/.test(p)) return json(res, p.endsWith("sync") ? { sync: { docs: 12, chunks: 40 } } : { capabilities: { tools: [] } });
   if (p === "/api/connectors" || p === "/v1/connectors") return json(res, { connectors: S.connectors });
   if (p === "/api/actions/proposals") return json(res, { proposals: [
@@ -434,8 +453,28 @@ http.createServer((req, res) => {
     { id: "prop-2", machine_code: "PUMP-7", assignee: "Suresh", description: "Check bearing noise", confirmed: false, status: "PROPOSED", created_at: "2026-11-29T05:10:00Z" },
     { id: "prop-1", machine_code: "LINE1-CONV", assignee: "Meena", description: "Belt tension", confirmed: true, status: "FAILED", last_error: "graph write failed: 502", created_at: "2026-11-28T09:00:00Z" },
   ] });
-  if (p === "/v1/admin/ingest-jobs") return json(res, { job: { id: "job-1" } });
-  if (p === "/v1/workers/run") return json(res, { status: "ok", docs: 3, chunks: 9 });
+  if (p === "/v1/admin/ingest-jobs" && req.method === "POST") {
+    const job = { id: "job-new0001", status: "running", stage: "parse", created_at: "2026-12-05T10:00:00Z", updated_at: "2026-12-05T10:00:00Z" };
+    S.jobs = [job, ...(S.jobs || baseJobs)];
+    return json(res, { job });
+  }
+  if (p === "/v1/admin/ingest-jobs") return json(res, { jobs: S.jobs || baseJobs });
+  const sm = p.match(/^\/v1\/admin\/ingest-jobs\/([^/]+)\/stages$/);
+  if (sm) {
+    if (sm[1] === "job-ok00001") return json(res, { stages: [
+      { id: 1, job_id: sm[1], stage: "fetch", status: "completed", attempt: 1, created_at: "2026-12-04T09:00:00Z", updated_at: "2026-12-04T09:00:02Z" },
+      { id: 2, job_id: sm[1], stage: "graph-write", status: "completed", attempt: 1, external_id: "sop/compressor.md", created_at: "2026-12-04T09:00:02Z", updated_at: "2026-12-04T09:00:09Z" },
+    ] });
+    if (sm[1] === "job-bad0001") return json(res, { stages: [
+      { id: 3, job_id: sm[1], stage: "fetch", status: "completed", attempt: 1, created_at: "2026-12-03T09:00:00Z", updated_at: "2026-12-03T09:00:02Z" },
+      { id: 4, job_id: sm[1], stage: "embed", status: "failed", attempt: 3, error: "embedding service returned 503", external_id: "tickets/export.csv", created_at: "2026-12-03T09:00:02Z", updated_at: "2026-12-03T09:00:30Z" },
+    ] });
+    return json(res, { stages: [] });
+  }
+  if (p === "/v1/admin/dead-letters") return json(res, { dead_letters: S.dead || baseDead });
+  const dm = p.match(/^\/v1\/admin\/dead-letters\/(\d+)\/requeue$/);
+  if (dm && req.method === "POST") { S.dead = (S.dead || baseDead).filter((d) => String(d.id) !== dm[1]); return json(res, { status: "ok" }); }
+  if (p === "/v1/workers/run") return json(res, { status: "ok", files: 3, chunks: 9, entities: 7, edges: 11, relevance: { dropped: 2 } });
   if (p.startsWith("/api/inventory/")) return json(res, { part_code: "SEAL-DV-22", qty: 3, bin: "B-14" });
   res.writeHead(404, { "content-type": "text/plain" }); res.end("not found: " + p);
 }).listen(18180, "127.0.0.1", () => console.log("mock api on 18180"));

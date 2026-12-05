@@ -31,6 +31,6 @@ export const PAGES = [
   "/app/agents",
   "/app/knowledge/semantics",
   "/app/knowledge/docs",
-  "/app/knowledge/workflows",
+  "/app/knowledge/runs",
   "/app/admin",
 ];

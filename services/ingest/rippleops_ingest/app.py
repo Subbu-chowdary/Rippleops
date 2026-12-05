@@ -111,23 +111,47 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, {"catalog": catalog_templates()})
             return
         if path.rstrip("/") == "/v1/connectors":
-            from rippleops_ingest.connectors import list_connectors, redact_secrets
+            from rippleops_ingest.connectors import list_connectors, redact_secrets, with_schedule
 
             org = self._org_id(None)
-            self._json(200, redact_secrets({"connectors": list_connectors(org), "org_id": org}))
+            self._json(200, redact_secrets({"connectors": [with_schedule(c) for c in list_connectors(org)], "org_id": org}))
             return
         m = re.fullmatch(r"/v1/connectors/([^/]+)", path)
         if m and m.group(1) not in ("catalog", "documents"):
-            from rippleops_ingest.connectors import get_connector, redact_secrets
+            from rippleops_ingest.connectors import get_connector, redact_secrets, with_schedule
 
             org = self._org_id(None)
             conn = get_connector(m.group(1), org)
             if not conn:
                 self._json(404, {"error": "not found"})
                 return
-            self._json(200, redact_secrets({"connector": conn, "org_id": org}))
+            self._json(200, redact_secrets({"connector": with_schedule(conn), "org_id": org}))
             return
         self._json(404, {"error": "not found"})
+
+    def do_DELETE(self) -> None:  # noqa: N802
+        """Disconnect a source: its settings and sign-in details are removed. What it already taught the graph stays."""
+        self._bind_tenant()
+        path = self.path.split("?", 1)[0]
+        m = re.fullmatch(r"/v1/connectors/([^/]+)", path)
+        if not m or m.group(1) in ("catalog", "documents"):
+            self._json(404, {"error": "not found"})
+            return
+        if not self._authorized():
+            return
+        from rippleops_ingest.connectors import delete_connector
+
+        if not delete_connector(m.group(1), self._org_id(None)):
+            self._json(404, {"error": "not found"})
+            return
+        self._json(
+            200,
+            {
+                "status": "ok",
+                "removed": m.group(1),
+                "note": "The connection and its stored sign-in details are gone. What it already added to the graph stays; the graph cannot remove it yet.",
+            },
+        )
 
     def do_POST(self) -> None:  # noqa: N802
         self._bind_tenant()

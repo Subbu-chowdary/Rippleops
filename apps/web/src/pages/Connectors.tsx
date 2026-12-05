@@ -10,6 +10,8 @@ import {
   registerConnector,
   startOAuth,
   syncConnector,
+  deleteConnector,
+  type SyncRun,
   testConnector,
   type CatalogItem,
   type Connector,
@@ -181,11 +183,11 @@ export function Connectors() {
       <p className="text-sm text-muted">
         After a sync, <Link className="font-semibold text-blue-soft underline underline-offset-2" to="/app/ask">ask a question</Link> or look at the{" "}
         <Link className="font-semibold text-blue-soft underline underline-offset-2" to="/app/knowledge/graph">graph</Link>. Pipeline runs are on the{" "}
-        <Link className="font-semibold text-blue-soft underline underline-offset-2" to="/app/knowledge/workflows">Ingest</Link> page.
+        <Link className="font-semibold text-blue-soft underline underline-offset-2" to="/app/knowledge/runs">Ingest</Link> page.
       </p>
 
       <Sheet open={!!open} onClose={() => setOpenId(null)} title={open?.name ?? "Source"} side="right">
-        {open && <SourceDetails connector={open} onChanged={refresh} />}
+        {open && <SourceDetails connector={open} onChanged={refresh} onRemoved={() => { setOpenId(null); void refresh(); }} />}
       </Sheet>
       <Sheet open={adding} onClose={() => setAdding(false)} title="Add a source" side="right">
         <AddSource catalog={catalog} connectors={connectors ?? []} onAdded={async (c) => { setAdding(false); await refresh(); if (c?.id) setOpenId(c.id); }} />
@@ -194,7 +196,74 @@ export function Connectors() {
   );
 }
 
-function SourceDetails({ connector: c, onChanged }: { connector: Connector; onChanged: () => Promise<void> }) {
+const SCOPE_LABEL: Record<string, string> = { selected: "Only what was chosen", everything: "Everything permitted", references: "Links first" };
+
+/** The last syncs of a connection: when, how each ended, what it brought in. A failure keeps its reason. */
+function SyncHistory({ runs }: { runs: SyncRun[] }) {
+  if (runs.length === 0) return <p className="text-sm text-muted">No sync yet. Sync now to bring the first documents in.</p>;
+  return (
+    <ol aria-label="Sync history" className="divide-y divide-line rounded-md border border-line text-sm">
+      {runs.map((r, i) => (
+        <li key={`${r.at}-${i}`} className="space-y-1 px-3 py-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <StatusChip tone={r.status === "ok" ? "ok" : "danger"}>{r.status === "ok" ? "Synced" : "Failed"}</StatusChip>
+            <span className="text-fg">{ago(r.at)}</span>
+            {r.status === "ok" && (
+              <span className="text-muted">
+                {r.docs ?? 0} {r.docs === 1 ? "document" : "documents"}
+              </span>
+            )}
+            {r.seconds !== undefined && <span className="ml-auto tabular-nums text-subtle">{r.seconds}s</span>}
+          </div>
+          {r.error && <p className="break-words text-danger">{r.error}</p>}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Disconnect, in two steps, saying plainly what goes and what stays. */
+function Disconnect({ connector, onRemoved, disabled }: { connector: Connector; onRemoved: () => void; disabled: boolean }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function go() {
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteConnector(connector.id);
+      onRemoved();
+    } catch (e) {
+      setError(`Could not disconnect. ${String(e)}`);
+      setBusy(false);
+    }
+  }
+  if (!asking) {
+    return (
+      <Button variant="ghost" disabled={disabled} onClick={() => setAsking(true)} className="text-danger">
+        Disconnect…
+      </Button>
+    );
+  }
+  return (
+    <div role="group" aria-label={`Disconnect ${connector.name}`} className="space-y-3 rounded-lg border border-danger/40 bg-danger/5 p-3 text-sm">
+      <p className="text-fg">
+        Disconnect <strong>{connector.name}</strong>? Its settings and stored sign-in details are removed and it stops syncing. What it has already added to the graph stays; the graph cannot remove it yet.
+      </p>
+      {error && <p role="alert" className="text-danger">{error}</p>}
+      <div className="flex gap-2">
+        <Button variant="danger" disabled={busy} onClick={() => void go()}>
+          {busy ? "Disconnecting…" : "Disconnect"}
+        </Button>
+        <Button variant="ghost" disabled={busy} onClick={() => setAsking(false)}>
+          Keep it
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function SourceDetails({ connector: c, onChanged, onRemoved }: { connector: Connector; onChanged: () => Promise<void>; onRemoved: () => void }) {
   const st = connectorState(c);
   const { current: graph, canWrite } = useGraph();
   const [busy, setBusy] = useState(false);
@@ -223,6 +292,8 @@ function SourceDetails({ connector: c, onChanged }: { connector: Connector; onCh
     ["Path", c.metadata?.path ? String(c.metadata.path) : undefined],
     ["Documents", String(c.docs_ingested ?? 0)],
     ["Last synced", ago(c.last_sync_at)],
+    ["Next sync", c.next_sync_at ? ago(c.next_sync_at) : undefined],
+    ["Brings in", c.metadata?.ingest_scope ? SCOPE_LABEL[String(c.metadata.ingest_scope)] : undefined],
     ["Tools found", c.capabilities?.tools?.length ? String(c.capabilities.tools.length) : undefined],
   ];
 
@@ -255,6 +326,11 @@ function SourceDetails({ connector: c, onChanged }: { connector: Connector; onCh
       {note && <p role="status" className="rounded-md border border-ok/40 bg-ok/10 px-3 py-2 text-sm text-ok">{note}</p>}
       {error && <ErrorNotice error={error} />}
 
+      <section aria-labelledby={`hist-${c.id}`} className="space-y-2">
+        <h3 id={`hist-${c.id}`} className="text-sm font-semibold text-fg">History</h3>
+        <SyncHistory runs={c.history ?? []} />
+      </section>
+
       <details className="rounded-md border border-line">
         <summary className="touch cursor-pointer px-3 py-3 text-sm font-semibold text-fg">Push a document by hand</summary>
         <form
@@ -281,6 +357,10 @@ function SourceDetails({ connector: c, onChanged }: { connector: Connector; onCh
           </Button>
         </form>
       </details>
+
+      <div className="border-t border-line pt-4">
+        <Disconnect connector={c} onRemoved={onRemoved} disabled={busy || !canWrite} />
+      </div>
     </div>
   );
 }

@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import os
+import time
 from pathlib import Path
 from typing import Any
 
 from rippleops_ingest.parse import SUPPORTED, parse_file
-from rippleops_ingest.connectors import get_connector, update_connector
+from rippleops_ingest.connectors import get_connector, record_history, update_connector
 from rippleops_ingest.document_ingest import ingest_text_document
 from rippleops_ingest.logging_setup import get_logger
 
@@ -336,6 +337,7 @@ def sync_connector(connector_id: str, org_id: str | None = None) -> dict[str, An
         raise ValueError(f"connector not found: {connector_id}")
 
     org = (org_id or "").strip() or "demo"
+    started = time.time()
     job_id = f"sync-{uuid4().hex[:12]}"
     provider = str(conn.get("kind") or (conn.get("metadata") or {}).get("template_id") or "mcp")
     upsert_control_connector(
@@ -481,6 +483,11 @@ def sync_connector(connector_id: str, org_id: str | None = None) -> dict[str, An
         upsert_control_connector(
             connector_id, org, provider, display_name=str(conn.get("name") or connector_id), status="ready"
         )
+        record_history(
+            connector_id,
+            {"status": "ok", "docs": int(stats.get("docs") or 0), "chunks": int(stats.get("chunks") or 0), "seconds": round(time.time() - started, 1), "job_id": job_id},
+            org_id=org_id,
+        )
         refreshed = get_connector(connector_id, org_id)
         return {
             "status": "ok",
@@ -500,6 +507,7 @@ def sync_connector(connector_id: str, org_id: str | None = None) -> dict[str, An
             error=str(e),
         )
         update_connector(connector_id, {"status": "error", "last_error": str(e)}, org_id=org_id)
+        record_history(connector_id, {"status": "failed", "error": str(e), "seconds": round(time.time() - started, 1), "job_id": job_id}, org_id=org_id)
         raise
 
 

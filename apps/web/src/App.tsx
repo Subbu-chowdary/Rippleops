@@ -26,7 +26,7 @@ const Relationships = lazy(() => import("./pages/Relationships").then((m) => ({ 
 const SemanticsView = lazy(() => import("./pages/SemanticsView").then((m) => ({ default: m.SemanticsView })));
 const DocsUpload = lazy(() => import("./pages/DocsUpload").then((m) => ({ default: m.DocsUpload })));
 const Connectors = lazy(() => import("./pages/Connectors").then((m) => ({ default: m.Connectors })));
-const Workflows = lazy(() => import("./pages/Workflows").then((m) => ({ default: m.Workflows })));
+const IngestRuns = lazy(() => import("./pages/IngestRuns").then((m) => ({ default: m.IngestRuns })));
 const Actions = lazy(() => import("./pages/Actions").then((m) => ({ default: m.Actions })));
 const Conflicts = lazy(() => import("./pages/Conflicts").then((m) => ({ default: m.Conflicts })));
 const AuditTrail = lazy(() => import("./pages/AuditTrail").then((m) => ({ default: m.AuditTrail })));
@@ -77,7 +77,7 @@ function ConsoleRoutes() {
         </Route>
         <Route element={<SectionLayout section={section("Sources")} />}>
           <Route path="knowledge/connectors" element={<Need cap="sources_manage"><Connectors /></Need>} />
-          <Route path="knowledge/workflows" element={<Need cap="sources_manage"><Workflows /></Need>} />
+          <Route path="knowledge/runs" element={<Need cap="sources_manage"><IngestRuns /></Need>} />
           <Route path="knowledge/docs" element={<Need cap="sources_manage"><DocsUpload /></Need>} />
         </Route>
         <Route element={<SectionLayout section={section("Studio")} />}>
@@ -90,13 +90,14 @@ function ConsoleRoutes() {
         </Route>
 
         <Route path="knowledge" element={<Navigate to="/app/knowledge/graph" replace />} />
-        <Route path="knowledge/workloads" element={<Navigate to="/app/knowledge/workflows" replace />} />
+        <Route path="knowledge/workflows" element={<Navigate to="/app/knowledge/runs" replace />} />
+        <Route path="knowledge/workloads" element={<Navigate to="/app/knowledge/runs" replace />} />
         <Route path="voice" element={<Navigate to="/app/ask" replace />} />
         <Route path="graph" element={<Navigate to="/app/knowledge/graph" replace />} />
         <Route path="docs" element={<Navigate to="/app/knowledge/docs" replace />} />
         <Route path="connectors" element={<Navigate to="/app/knowledge/connectors" replace />} />
-        <Route path="workloads" element={<Navigate to="/app/knowledge/workflows" replace />} />
-        <Route path="workflows" element={<Navigate to="/app/knowledge/workflows" replace />} />
+        <Route path="workloads" element={<Navigate to="/app/knowledge/runs" replace />} />
+        <Route path="workflows" element={<Navigate to="/app/knowledge/runs" replace />} />
         <Route path="*" element={<Navigate to="/app/ask" replace />} />
       </Route>
     </Routes>

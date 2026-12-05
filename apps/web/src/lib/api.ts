@@ -278,7 +278,20 @@ export type Connector = {
   last_error?: string | null;
   capabilities?: { tools?: { name: string; description?: string }[]; resources?: { uri: string; name?: string }[] };
   metadata?: Record<string, unknown>;
+  /** The last twenty syncs, newest first. */
+  history?: SyncRun[];
+  /** When the scheduler will sync next; absent when nothing is scheduled. */
+  next_sync_at?: string | null;
 };
+
+export type SyncRun = { at: string; status: "ok" | "failed"; docs?: number; chunks?: number; seconds?: number; error?: string; job_id?: string };
+
+/** Disconnect a source: its settings and stored sign-in details go; what it already taught the graph stays. */
+export async function deleteConnector(id: string): Promise<{ note: string }> {
+  const r = await fetch(`${API}/api/connectors/${encodeURIComponent(id)}`, { method: "DELETE", headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
 
 export type CatalogItem = {
   id: string;
@@ -512,4 +525,35 @@ export async function saveSemantics(config: SemanticsConfig): Promise<SemanticsC
     throw new Error(msg);
   }
   return (JSON.parse(text) as { config: SemanticsConfig }).config;
+}
+
+export type IngestJob = { id: string; workflow_id?: string; status: string; stage: string; detail?: unknown; created_at: string; updated_at: string };
+export type StageRun = { id: number; job_id: string; stage: string; status: string; attempt: number; error?: string | null; connector_id?: string; external_id?: string; created_at: string; updated_at: string };
+export type DeadLetter = { id: number; job_id: string; stage: string; attempts: number; last_error?: string | null; connector_id?: string; external_id?: string; created_at: string; resolved_at?: string | null };
+
+/** This organisation's recent ingest runs, newest first. */
+export async function listIngestJobs(): Promise<IngestJob[]> {
+  const r = await fetch(`${API}/v1/admin/ingest-jobs`, { headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
+  return ((await r.json()) as { jobs?: IngestJob[] }).jobs ?? [];
+}
+
+/** What each stage of one run did: its status, attempts and the error when it failed. */
+export async function getJobStages(id: string): Promise<StageRun[]> {
+  const r = await fetch(`${API}/v1/admin/ingest-jobs/${encodeURIComponent(id)}/stages`, { headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
+  return ((await r.json()) as { stages?: StageRun[] }).stages ?? [];
+}
+
+/** Work that failed for good and waits for a person to retry it. */
+export async function listDeadLetters(): Promise<DeadLetter[]> {
+  const r = await fetch(`${API}/v1/admin/dead-letters`, { headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
+  return ((await r.json()) as { dead_letters?: DeadLetter[] }).dead_letters ?? [];
+}
+
+/** Put a failed piece of work back in the queue. */
+export async function requeueDeadLetter(id: number): Promise<void> {
+  const r = await fetch(`${API}/v1/admin/dead-letters/${id}/requeue`, { method: "POST", headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
 }

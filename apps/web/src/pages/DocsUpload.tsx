@@ -15,7 +15,7 @@ export function DocsUpload() {
           </li>
           <li>
             Open{" "}
-            <Link to="/app/knowledge/workflows" className="font-semibold text-blue-soft underline underline-offset-2">Ingest runs</Link> and run ingest to parse, chunk, embed and write them into the graph.
+            <Link to="/app/knowledge/runs" className="font-semibold text-blue-soft underline underline-offset-2">Ingest runs</Link> and run ingest to parse, chunk, embed and write them into the graph.
           </li>
           <li>
             <Link to="/app/ask" className="font-semibold text-blue-soft underline underline-offset-2">Ask</Link> a question. Answers cite the source they came from.

@@ -69,6 +69,41 @@ test.describe("sources", () => {
     await expect(page.getByRole("group", { name: "What to bring in" })).toHaveCount(0);
   });
 
+  test("the drawer shows what comes next and what happened before, with a failure's reason", async ({ page }) => {
+    await openApp(page, url);
+    await vis(page.getByRole("button", { name: /Plant SOP drive/ })).click();
+    const drawer = page.getByRole("dialog", { name: "Plant SOP drive" });
+    await expect(drawer.getByText("Next sync")).toBeVisible();
+    await expect(drawer.getByText("Only what was chosen")).toBeVisible();
+    const history = drawer.getByRole("list", { name: "Sync history" });
+    await expect(history.getByRole("listitem")).toHaveCount(2);
+    await expect(history.getByText("Synced")).toBeVisible();
+    await expect(history.getByText("channel not found: #old-line")).toBeVisible();
+    await drawer.getByRole("button", { name: "Sync now" }).click();
+    await expect(history.getByRole("listitem")).toHaveCount(3);
+  });
+
+  test("a source without history says how to get the first documents", async ({ page }) => {
+    await openApp(page, url);
+    await vis(page.getByRole("button", { name: /Maintenance tickets/ })).click();
+    await expect(page.getByRole("dialog", { name: "Maintenance tickets" }).getByText(/No sync yet/)).toBeVisible();
+  });
+
+  test("disconnecting asks first, says what stays, and removes the source", async ({ page }) => {
+    await openApp(page, url);
+    await vis(page.getByRole("button", { name: /Plant SOP drive/ })).click();
+    const drawer = page.getByRole("dialog", { name: "Plant SOP drive" });
+    await drawer.getByRole("button", { name: "Disconnect…" }).click();
+    await expect(drawer.getByText(/What it has already added to the graph stays/)).toBeVisible();
+    await drawer.getByRole("button", { name: "Keep it" }).click();
+    await expect(drawer.getByRole("button", { name: "Disconnect…" })).toBeVisible();
+    await drawer.getByRole("button", { name: "Disconnect…" }).click();
+    await drawer.getByRole("button", { name: "Disconnect", exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(vis(page.getByRole("button", { name: /Plant SOP drive/ }))).toHaveCount(0);
+    await expect(vis(page.getByRole("button", { name: /Maintenance tickets/ }))).toBeVisible();
+  });
+
   test("catalog cards keep a 3:2 shape", async ({ page }) => {
     await openApp(page, url);
     await page.getByRole("button", { name: "Add source" }).click();
@@ -142,19 +177,63 @@ test.describe("activity", () => {
 });
 
 test.describe("ingest runs", () => {
-  test("is the one place that runs ingest", async ({ page }) => {
-    await openApp(page, "/app/knowledge/workflows");
+  test("is the one place that runs ingest, and says what the run did in plain numbers", async ({ page }) => {
+    await openApp(page, "/app/knowledge/runs");
     await expect(page.getByRole("button", { name: "Run ingest" })).toHaveCount(1);
     await page.getByRole("button", { name: "Run ingest" }).click();
-    await expect(page.getByText("Finished")).toBeVisible();
-    await expect(page.getByText(/"chunks": 9/)).toBeVisible();
+    const done = page.getByRole("status", { name: "Latest result" });
+    await expect(done.getByText("Finished")).toBeVisible();
+    await expect(done.getByText("Passages kept")).toBeVisible();
+    await expect(done.getByText("9", { exact: true })).toBeVisible();
+    await expect(done.getByText("Passages skipped as off-topic")).toBeVisible();
+    await expect(page.getByRole("list", { name: "Recent runs" }).getByRole("button")).toHaveCount(3);
     for (const other of ["/app/knowledge/docs", "/app/knowledge/connectors", "/app/admin"]) {
       await openApp(page, other);
       await expect(page.getByRole("button", { name: /Run ingest/ })).toHaveCount(0);
     }
   });
-  test("accessible", async ({ page }) => {
+
+  test("lists recent runs with plain states, and the old address still arrives", async ({ page }) => {
     await openApp(page, "/app/knowledge/workflows");
+    await expect(page).toHaveURL(/\/app\/knowledge\/runs/);
+    const list = page.getByRole("list", { name: "Recent runs" });
+    await expect(list.getByRole("button")).toHaveCount(2);
+    await expect(list.getByText("Finished")).toBeVisible();
+    await expect(list.getByText("Failed")).toBeVisible();
+  });
+
+  test("a run opens stage by stage, with the reason a stage failed", async ({ page }) => {
+    await openApp(page, "/app/knowledge/runs");
+    await page.getByRole("button", { name: /Run job-bad0/ }).click();
+    const drawer = page.getByRole("dialog", { name: /Run job-bad0/ });
+    const stages = drawer.getByRole("list", { name: "Stages" });
+    await expect(stages.getByRole("listitem")).toHaveCount(2);
+    await expect(stages.getByText("embedding service returned 503")).toBeVisible();
+    await expect(stages.getByText("attempt 3")).toBeVisible();
+  });
+
+  test("a run with no stages recorded says why instead of showing nothing", async ({ page }) => {
+    await openApp(page, "/app/knowledge/runs");
+    await page.getByRole("button", { name: "Run ingest" }).click();
+    await expect(page.getByRole("status", { name: "Latest result" })).toBeVisible();
+    await page.getByRole("button", { name: /Run job-new0/ }).click();
+    await expect(page.getByRole("dialog").getByText(/No stage was recorded for this run/)).toBeVisible();
+    await page.getByRole("dialog").getByRole("button", { name: "Run ingest again" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("failed work waits under Needs attention and Retry puts it back", async ({ page }) => {
+    await openApp(page, "/app/knowledge/runs");
+    const failed = page.getByRole("list", { name: "Failed work" });
+    await expect(failed).toContainText("embed failed after 3 tries");
+    await expect(failed).toContainText("embedding service returned 503");
+    await failed.getByRole("button", { name: /Retry embed/ }).click();
+    await expect(page.getByRole("list", { name: "Failed work" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: /Needs attention/ })).toHaveCount(0);
+  });
+
+  test("accessible", async ({ page }) => {
+    await openApp(page, "/app/knowledge/runs");
     await noSeriousViolations(page);
     await noHScroll(page);
   });

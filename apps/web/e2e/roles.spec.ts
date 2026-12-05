@@ -15,7 +15,7 @@ test.describe("worker: the voice-only app", () => {
     await expect(page.getByRole("button", { name: /Speak|Start Gemini Live/ })).toBeVisible();
   });
 
-  for (const path of ["/app/knowledge/graph", "/app/knowledge/connectors", "/app/admin", "/app/actions", "/app/agents", "/app/api-keys", "/app/knowledge/workflows"]) {
+  for (const path of ["/app/knowledge/graph", "/app/knowledge/connectors", "/app/admin", "/app/actions", "/app/agents", "/app/api-keys", "/app/knowledge/runs"]) {
     test(`a console address (${path}) brings a worker back to the voice page`, async ({ page }) => {
       await openAs(page, path, "worker");
       await expect(page).toHaveURL(/\/app$/);

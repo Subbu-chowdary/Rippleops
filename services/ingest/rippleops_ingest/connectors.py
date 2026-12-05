@@ -211,6 +211,57 @@ def update_connector(connector_id: str, patch: dict[str, Any], org_id: str | Non
     return conn
 
 
+HISTORY_LIMIT = 20
+
+
+def record_history(connector_id: str, entry: dict[str, Any], org_id: str | None = None) -> None:
+    """Remember one sync (newest first, the last twenty): when, how it ended, what it brought in, how long it took."""
+    reg = load_registry(org_id)
+    cid = _slug(connector_id)
+    conn = reg.get("connectors", {}).get(cid)
+    if not conn:
+        return
+    row = {"at": _now(), **entry}
+    if row.get("error"):
+        row["error"] = str(row["error"])[:300]
+    conn["history"] = ([row] + list(conn.get("history") or []))[:HISTORY_LIMIT]
+    reg["connectors"][cid] = conn
+    save_registry(reg, org_id)
+
+
+def delete_connector(connector_id: str, org_id: str | None = None) -> bool:
+    """Remove a connection and everything stored with it, sign-in details included. False when it does not exist."""
+    reg = load_registry(org_id)
+    cid = _slug(connector_id)
+    if cid not in reg.get("connectors", {}):
+        return False
+    del reg["connectors"][cid]
+    save_registry(reg, org_id)
+    return True
+
+
+def next_sync_at(conn: dict[str, Any]) -> str | None:
+    """When the scheduler will poll this connection next, or None when it will not (off, or never synced by hand)."""
+    from rippleops_ingest import poller
+
+    if not poller.enabled():
+        return None
+    ok, why = poller.due(conn, 0.0)
+    if why in {"not an MCP recipe", "polling off for this connector", "sync once by hand first"}:
+        return None
+    try:
+        minutes = max(poller.MIN_MINUTES, int((conn.get("metadata") or {}).get("poll_minutes") or 0))
+    except (TypeError, ValueError):
+        return None
+    last = poller._last_sync(conn)
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(last + minutes * 60)) if last else None
+
+
+def with_schedule(conn: dict[str, Any]) -> dict[str, Any]:
+    """The connection as the console sees it: with the next scheduled sync, when there is one."""
+    return {**conn, "next_sync_at": next_sync_at(conn)}
+
+
 def bump_docs(connector_id: str, n: int = 1, org_id: str | None = None) -> None:
     reg = load_registry(org_id)
     cid = _slug(connector_id)

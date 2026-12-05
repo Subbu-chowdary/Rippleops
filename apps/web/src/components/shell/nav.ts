@@ -50,7 +50,7 @@ export const PRIMARY: NavItem[] = [
     icon: Plug,
     tabs: [
       { to: "/app/knowledge/connectors", label: "Connections", cap: "sources_manage" },
-      { to: "/app/knowledge/workflows", label: "Ingest runs", cap: "sources_manage" },
+      { to: "/app/knowledge/runs", label: "Ingest runs", cap: "sources_manage" },
       { to: "/app/knowledge/docs", label: "How documents arrive", cap: "sources_manage" },
     ],
   },
