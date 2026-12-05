@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import { describeAction, downloadAuditCsv, listAudit, type AuditEvent } from "../lib/audit";
+import { listPeople } from "../lib/access";
+import { useAuth } from "../lib/auth";
 import { ErrorNotice } from "../components/ErrorNotice";
 import { PageHeader } from "../components/PageHeader";
 import { Button, Card, EmptyState, Skeleton } from "../components/ui";
@@ -15,12 +17,29 @@ function time(iso: string): string {
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 }
 
+/** "Signed in" reads "Demo Judge signed in" after a name. */
+function lowerFirst(s: string): string {
+  return s ? s[0].toLowerCase() + s.slice(1) : s;
+}
+
 /** Who did what in this organisation, newest first, grouped by day. Read-only; nothing here can be changed. */
 export function AuditTrail() {
   const [events, setEvents] = useState<AuditEvent[] | null>(null);
   const [next, setNext] = useState<number | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [names, setNames] = useState<Record<string, string>>({});
+  const { can } = useAuth();
+  const mayListPeople = can("members_manage");
+
+  // Names instead of ids when the viewer may see the people list; otherwise the ids stay, nothing is guessed.
+  useEffect(() => {
+    if (!mayListPeople) return;
+    listPeople()
+      .then((ps) => setNames(Object.fromEntries(ps.map((p) => [p.user_id, p.name || p.email]))))
+      .catch(() => setNames({}));
+  }, [mayListPeople]);
+  const who = (id?: string) => (id ? names[id] ?? id : "");
 
   const load = useCallback(async (before?: number) => {
     setBusy(true);
@@ -76,8 +95,11 @@ export function AuditTrail() {
                     <span aria-hidden className="absolute -left-[25px] top-3.5 h-2 w-2 rounded-full bg-fg/40" />
                     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
                       <span className="font-mono text-xs tabular-nums text-subtle">{time(e.created_at)}</span>
-                      <span className="text-sm font-medium text-fg">{describeAction(e.action)}</span>
-                      {e.detail?.target && <span className="truncate font-mono text-xs text-subtle">{e.detail.target}</span>}
+                      <span className="text-sm text-fg">
+                        {e.user_id && <strong className="font-semibold">{who(e.user_id)} </strong>}
+                        {e.user_id ? lowerFirst(describeAction(e.action)) : describeAction(e.action)}
+                      </span>
+                      {e.detail?.target && <span className="truncate text-xs text-subtle">{names[e.detail.target] ?? e.detail.target}</span>}
                     </div>
                   </li>
                 ))}

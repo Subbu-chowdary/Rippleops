@@ -70,3 +70,17 @@ test.describe("admin: everything", () => {
     await expect(page.getByRole("heading", { name: "Members & access" })).toBeVisible();
   });
 });
+
+test.describe("audit trail", () => {
+  test("shows who did what by name, grouped by day", async ({ page }) => {
+    await openAs(page, "/app/activity/audit", "admin");
+    await expect(page.getByRole("heading", { name: "Audit trail" })).toBeVisible();
+    await expect(page.getByText("Demo Judge changed someone's access")).toBeVisible();
+    await expect(page.getByText("Lee", { exact: true })).toBeVisible(); // the target, by name
+  });
+
+  test("a manager cannot open it", async ({ page }) => {
+    await openAs(page, "/app/activity/audit", "manager");
+    await expect(page).toHaveURL(/\/app\/ask$/);
+  });
+});
