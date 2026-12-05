@@ -59,7 +59,7 @@ export function Admin() {
             <Button disabled={busy} onClick={() => void run(() => adminCreateInvite("operator"), (r) => (r as { message?: string; invite?: { code?: string } }).message || `Invite: ${(r as { invite?: { code?: string } }).invite?.code}`)}>
               Create invite code
             </Button>
-            <Link to="/app/knowledge/workflows" className="pressable touch inline-flex items-center rounded-md bg-blue px-4 text-sm font-semibold text-on-accent">
+            <Link to="/app/knowledge/workflows" className="pressable touch inline-flex items-center rounded-md bg-primary px-4 text-sm font-semibold text-on-primary">
               Ingest runs
             </Link>
             <Button variant="ghost" onClick={() => void refresh()}>

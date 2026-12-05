@@ -10,7 +10,7 @@ async function ask(page: import("@playwright/test").Page, text: string) {
 test.describe("ask workspace", () => {
   test("empty state offers sample questions and fits the screen", async ({ page }) => {
     await openApp(page, "/app/ask");
-    await expect(page.getByRole("heading", { name: "What do you need to know?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What can I help you find?" })).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
     const ws = (await page.getByTestId("ask-workspace").boundingBox())!;
@@ -103,9 +103,9 @@ test.describe("ask workspace", () => {
     const nav = page.getByRole("navigation", { name: "Conversations" });
     await expect(nav.getByRole("button", { name: "Line 3 compressor pressure drop", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "New conversation" }).click();
-    await expect(page.getByRole("heading", { name: "What do you need to know?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What can I help you find?" })).toBeVisible();
     await page.reload();
-    await expect(page.getByRole("heading", { name: "What do you need to know?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What can I help you find?" })).toBeVisible();
     if (w < 1440) await page.getByRole("button", { name: "History" }).click();
     await page.getByRole("navigation", { name: "Conversations" }).getByRole("button", { name: "Line 3 compressor pressure drop", exact: true }).click();
     await expect(page.getByText("On LINE3-COMP").first()).toBeVisible();

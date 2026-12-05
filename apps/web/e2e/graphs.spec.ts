@@ -57,7 +57,7 @@ test.describe("graphs", () => {
     await page.getByRole("button", { name: "Send" }).click();
     await expect(page.getByText("On LINE3-COMP").first()).toBeVisible();
     await switchTo(page, "Engineering");
-    await expect(page.getByRole("heading", { name: "What do you need to know?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What can I help you find?" })).toBeVisible();
     await expect(page.getByText("On LINE3-COMP")).toHaveCount(0);
     await switchTo(page, "Default");
     await expect(page.getByText("On LINE3-COMP").first()).toBeVisible();

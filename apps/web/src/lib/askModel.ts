@@ -146,12 +146,14 @@ export type ThreadItem = {
   error?: string;
 };
 
-export const SAMPLE_PROMPTS: { text: string; lang: FreeVoiceLang; hint: string }[] = [
-  { text: "Line 3 compressor pressure drop. What did we do last time?", lang: "en-IN", hint: "English" },
-  { text: "Line 3 compressor lo pressure drop vastundi, last time em chesaru?", lang: "te-IN", hint: "Telugu + English" },
-  { text: "Line 3 compressor mein pressure drop, pichli baar kya kiya tha?", lang: "hi-IN", hint: "Hindi + English" },
-  { text: "Seal stock unda?", lang: "te-IN", hint: "Check stock" },
-  { text: "Create a work order for Ravi to replace the seal", lang: "en-IN", hint: "Takes action after you confirm" },
+export type SampleKind = "ask" | "stock" | "action";
+
+export const SAMPLE_PROMPTS: { text: string; lang: FreeVoiceLang; hint: string; kind: SampleKind }[] = [
+  { text: "Line 3 compressor pressure drop. What did we do last time?", lang: "en-IN", hint: "English", kind: "ask" },
+  { text: "Line 3 compressor lo pressure drop vastundi, last time em chesaru?", lang: "te-IN", hint: "Telugu + English", kind: "ask" },
+  { text: "Line 3 compressor mein pressure drop, pichli baar kya kiya tha?", lang: "hi-IN", hint: "Hindi + English", kind: "ask" },
+  { text: "Seal stock unda?", lang: "te-IN", hint: "Check stock", kind: "stock" },
+  { text: "Create a work order for Ravi to replace the seal", lang: "en-IN", hint: "Takes action after you confirm", kind: "action" },
 ];
 
 /** Up to three next questions that follow from what the answer found. Only things the graph can answer. */

@@ -236,7 +236,7 @@ export function Explorer({ mode }: { mode: Mode }) {
                   title="The graph is empty"
                   description="Connect a source and RippleOps will build the graph from it."
                   action={
-                    <Link to="/app/knowledge/connectors" className="pressable touch inline-flex items-center rounded-md bg-blue px-5 text-sm font-semibold text-on-accent">
+                    <Link to="/app/knowledge/connectors" className="pressable touch inline-flex items-center rounded-md bg-primary px-5 text-sm font-semibold text-on-primary">
                       Connect a source
                     </Link>
                   }

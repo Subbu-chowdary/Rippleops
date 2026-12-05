@@ -69,7 +69,7 @@ export function Home() {
             placeholder="Line 3 compressor pressure drop. What did we do last time?"
             className="touch min-w-0 flex-1 bg-transparent px-1 text-base text-fg outline-none placeholder:text-subtle"
           />
-          <Link to="/app/ask" aria-label="Ask by voice" className="pressable flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-blue text-on-accent">
+          <Link to="/app/ask" aria-label="Ask by voice" className="pressable flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary">
             <Mic aria-hidden size={20} />
           </Link>
           <Button type="submit" variant="primary" disabled={!q.trim()}>
@@ -93,7 +93,7 @@ export function Home() {
           title="Connect your first source"
           description="Answers come from your own documents and tickets. Connect a source and RippleOps indexes it into the graph."
           action={
-            <Link to="/app/knowledge/connectors" className="pressable touch inline-flex items-center rounded-md bg-blue px-5 text-sm font-semibold text-on-accent">
+            <Link to="/app/knowledge/connectors" className="pressable touch inline-flex items-center rounded-md bg-primary px-5 text-sm font-semibold text-on-primary">
               Connect a source
             </Link>
           }

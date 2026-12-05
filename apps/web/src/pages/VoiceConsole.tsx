@@ -5,7 +5,7 @@ import { freeVoiceSupported, listenOnce, speak, stopSpeaking, type FreeVoiceLang
 import { getClaimConflicts, getSchema, postTurn, type Schema } from "../lib/api";
 import { useLiveVoice } from "../lib/useLiveVoice";
 import type { LiveTurn } from "../lib/liveTurns";
-import { SAMPLE_PROMPTS, isConfirmUtterance, localeLabel, pendingAction, turnCompletedAction, type ThreadItem } from "../lib/askModel";
+import { isConfirmUtterance, pendingAction, turnCompletedAction, type ThreadItem } from "../lib/askModel";
 import {
   getCurrentId,
   loadAll,
@@ -25,6 +25,7 @@ import { ActionCard } from "../components/ask/ActionCard";
 import { AnswerCard, type Feedback } from "../components/ask/AnswerCard";
 import { Composer } from "../components/ask/Composer";
 import { EvidencePanel, type EvidenceTab } from "../components/ask/EvidencePanel";
+import { EmptyHero } from "../components/ask/EmptyHero";
 import { HistoryRail } from "../components/ask/HistoryRail";
 import { ErrorNotice } from "../components/ErrorNotice";
 import { Button, EmptyState, IconButton, Sheet, cx } from "../components/ui";
@@ -387,7 +388,7 @@ export function VoiceConsole() {
                 title="No knowledge indexed yet"
                 description="Answers need connected sources. Connect your first data source to start asking questions."
                 action={
-                  <Link to="/app/knowledge/connectors" className="pressable touch inline-flex items-center rounded-md bg-blue px-5 text-sm font-semibold text-on-accent">
+                  <Link to="/app/knowledge/connectors" className="pressable touch inline-flex items-center rounded-md bg-primary px-5 text-sm font-semibold text-on-primary">
                     Connect a source
                   </Link>
                 }
@@ -395,40 +396,19 @@ export function VoiceConsole() {
             )}
 
             {empty && !noKnowledge && (
-              <section aria-label="Sample questions" className="space-y-4 pt-4">
-                <div>
-                  <h2 className="text-2xl font-semibold text-fg">What do you need to know?</h2>
-                  <p className="mt-1 max-w-[60ch] text-sm text-muted">
-                    Ask in the language you speak. Answers cite the source they came from, and nothing is written until you confirm.
-                  </p>
-                </div>
-                <ul className="grid gap-2 sm:grid-cols-2">
-                  {SAMPLE_PROMPTS.map((p) => (
-                    <li key={p.text}>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => {
-                          setLang(p.lang);
-                          void send(p.text, { lang: p.lang });
-                        }}
-                        className="pressable touch h-full w-full rounded-xl border border-line bg-surface p-3 text-left hover:border-blue/60 disabled:opacity-50"
-                      >
-                        <span className="block text-sm text-fg">{p.text}</span>
-                        <span className="mt-1 block text-xs text-subtle">
-                          {p.hint} · {localeLabel(p.lang)}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
+              <EmptyHero
+                busy={busy}
+                onPick={(text, l) => {
+                  setLang(l);
+                  void send(text, { lang: l });
+                }}
+              />
             )}
 
             <div role="log" aria-live="polite" aria-label="Conversation" className="space-y-5">
               {items.map((item, idx) => (
                 <section key={item.id} className="space-y-3">
-                  <p className="ml-auto w-fit max-w-[85%] rounded-xl bg-blue px-4 py-2 text-sm text-on-accent">{item.query}</p>
+                  <p className="ml-auto w-fit max-w-[85%] rounded-xl bg-primary px-4 py-2 text-sm text-on-primary">{item.query}</p>
                   {item.error ? (
                     <ErrorNotice
                       error={item.error}

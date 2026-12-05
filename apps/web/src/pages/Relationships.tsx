@@ -67,7 +67,7 @@ export function Relationships() {
           {groups === null ? (
             <Skeleton className="h-full w-full" />
           ) : groups.length === 0 ? (
-            <EmptyState title="No relationships yet" description="Connect a source and RippleOps builds the graph from it." action={<Link to="/app/knowledge/connectors" className="pressable touch inline-flex items-center rounded-md bg-blue px-5 text-sm font-semibold text-on-accent">Connect a source</Link>} />
+            <EmptyState title="No relationships yet" description="Connect a source and RippleOps builds the graph from it." action={<Link to="/app/knowledge/connectors" className="pressable touch inline-flex items-center rounded-md bg-primary px-5 text-sm font-semibold text-on-primary">Connect a source</Link>} />
           ) : shown.length === 0 ? (
             <EmptyState title="Every type is hidden" action={<Button onClick={() => setHidden(new Set())}>Show all</Button>} />
           ) : (
