@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { FileText, Folder, GitBranch, HardDrive, MessageSquare, Plus, Server, Ticket, Webhook, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -16,7 +16,7 @@ import { connectorState } from "../lib/connectorStatus";
 import { useGraph } from "../lib/graphContext";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorNotice } from "../components/ErrorNotice";
-import { Button, Card, DataTable, EmptyState, Sheet, Skeleton, StatusChip, cx } from "../components/ui";
+import { Button, Card, EmptyState, Sheet, Skeleton, StatusChip, cx } from "../components/ui";
 
 const OAUTH_BY_KIND: Record<string, string> = { gdrive: "google", "google-drive": "google", slack: "slack", jira: "atlassian", sharepoint: "microsoft", github: "github" };
 
@@ -89,47 +89,57 @@ export function Connectors() {
       )}
       {error && <ErrorNotice error={error} onRetry={() => void refresh()} />}
 
-      <Card padded={false} className="overflow-hidden">
-        {connectors === null ? (
-          <div className="space-y-2 p-4">
-            <Skeleton className="h-8 w-full" />
-            <Skeleton className="h-8 w-full" />
-          </div>
-        ) : (
-          <DataTable
-            caption="Connected sources"
-            rows={connectors}
-            rowKey={(c) => c.id}
-            onRowClick={(c) => setOpenId(c.id)}
-            empty={
-              <EmptyState
-                title="No sources yet"
-                description="Connect Google Drive, Jira, Slack, GitHub, a folder or an MCP server and RippleOps indexes it into the graph."
-                action={
-                  <Button variant="primary" onClick={() => setAdding(true)}>
-                    Add your first source
-                  </Button>
-                }
-              />
-            }
-            columns={[
-              {
-                key: "name",
-                label: "Source",
-                render: (c) => (
-                  <button type="button" onClick={(e) => { e.stopPropagation(); setOpenId(c.id); }} className="text-left">
-                    <span className="block font-medium text-fg hover:underline">{c.name}</span>
-                    <span className="block text-xs text-subtle">{c.kind}</span>
+      {connectors === null ? (
+        <Card className="space-y-2">
+          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-12 w-full" />
+        </Card>
+      ) : connectors.length === 0 ? (
+        <EmptyState
+          title="No sources yet"
+          description="Connect Google Drive, Jira, Slack, GitHub, a folder or an MCP server and RippleOps indexes it into the graph."
+          action={
+            <Button variant="primary" onClick={() => setAdding(true)}>
+              Add your first source
+            </Button>
+          }
+        />
+      ) : (
+        <Card padded={false} className="overflow-hidden">
+          <ul aria-label="Connected sources" className="divide-y divide-hairline">
+            {connectors.map((c) => {
+              const st = connectorState(c);
+              const Icon = kindIcon(c.kind);
+              return (
+                <li key={c.id}>
+                  <button type="button" onClick={() => setOpenId(c.id)} className="pressable flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-fg/[0.03] sm:px-5">
+                    <span aria-hidden className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-muted shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+                      <Icon size={20} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-base font-semibold text-fg">{c.name}</span>
+                      <span className="block truncate text-sm text-subtle">
+                        {c.kind} · {c.docs_ingested ?? 0} documents{c.last_sync_at ? ` · synced ${ago(c.last_sync_at)}` : ""}
+                      </span>
+                    </span>
+                    <StatusChip tone={st.tone} dot>
+                      {st.label}
+                    </StatusChip>
                   </button>
-                ),
-              },
-              { key: "status", label: "Status", render: (c) => { const s = connectorState(c); return <StatusChip tone={s.tone} dot>{s.label}</StatusChip>; } },
-              { key: "docs_ingested", label: "Documents", className: "tabular-nums", render: (c) => c.docs_ingested ?? 0 },
-              { key: "last_sync_at", label: "Last synced", render: (c) => <span className="text-muted">{ago(c.last_sync_at)}</span> },
-            ]}
-          />
-        )}
-      </Card>
+                </li>
+              );
+            })}
+            <li>
+              <button type="button" disabled={!canWrite} onClick={() => setAdding(true)} className="pressable flex w-full items-center gap-4 px-4 py-3 text-left text-sm font-semibold text-fg hover:bg-fg/[0.03] disabled:opacity-50 sm:px-5">
+                <span aria-hidden className="flex h-12 w-12 items-center justify-center rounded-full border border-line-control">
+                  <Plus size={20} />
+                </span>
+                Add another source
+              </button>
+            </li>
+          </ul>
+        </Card>
+      )}
 
       <p className="text-sm text-muted">
         After a sync, <Link className="font-semibold text-blue-soft underline underline-offset-2" to="/app/ask">ask a question</Link> or look at the{" "}
@@ -360,4 +370,29 @@ function AddSource({ catalog, connectors, onAdded }: { catalog: CatalogItem[]; c
       </div>
     </form>
   );
+}
+
+/** One generic icon per kind of source (no brand logos). */
+function kindIcon(kind?: string): LucideIcon {
+  switch (kind) {
+    case "filesystem":
+      return Folder;
+    case "slack":
+    case "teams":
+      return MessageSquare;
+    case "jira":
+    case "cmms":
+      return Ticket;
+    case "github":
+      return GitBranch;
+    case "gdrive":
+    case "sharepoint":
+      return HardDrive;
+    case "mcp":
+      return Server;
+    case "webhook":
+      return Webhook;
+    default:
+      return FileText;
+  }
 }
