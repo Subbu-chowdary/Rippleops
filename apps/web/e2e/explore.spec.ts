@@ -126,8 +126,8 @@ test.describe("focused exploration", () => {
 
   test("Tree places a machine in the plant and Back returns", async ({ page }) => {
     await openApp(page, "/app/knowledge/graph?view=tree");
-    await page.getByRole("button", { name: /^Plant 1/ }).click();
-    await page.getByRole("button", { name: /^Line 3/ }).click();
+    await page.getByRole("region", { name: "Top level" }).getByRole("button", { name: /^Plant 1/ }).click();
+    await page.getByRole("region", { name: "Inside Plant 1" }).getByRole("button", { name: /^Line 3/ }).click();
     await expect(page.getByRole("navigation", { name: "Where this sits" }).getByText("Line 3")).toBeVisible();
     await expect(page.getByRole("region", { name: "Inside Line 3" }).getByRole("button", { name: /^Line 3 compressor/ })).toBeVisible();
     await page.getByRole("button", { name: "Back" }).click();
