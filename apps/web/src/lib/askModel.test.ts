@@ -169,5 +169,6 @@ describe("readable sources", () => {
     expect(sourceLabel({ id: "c2", doc_id: "doc-plant-documents-2f65a1b9", text: "Line 3 pressure drop" })).toBe("plant documents");
     expect(sourceLabel({ id: "c3", doc_id: "doc-sop-comp" })).toBe("sop comp");
     expect(stripInlineCite("On LINE3-COMP: ## Step 4 — Replace the seal [doc-sop p.4].")).toBe("On LINE3-COMP: Step 4 — Replace the seal.");
+    expect(stripInlineCite("**Machine:** LINE3-COMP")).toBe("Machine: LINE3-COMP");
   });
 });

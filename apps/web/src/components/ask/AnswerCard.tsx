@@ -54,8 +54,9 @@ export function AnswerCard({ turn, lang, isLast, feedback, selectedSource, onFee
       <p className="max-w-[60ch] text-base leading-relaxed text-fg">{stripInlineCite(turn.spoken_text)}</p>
 
       {citations.length > 0 && (
-        <ul aria-label="Sources" className="flex flex-wrap gap-1.5">
-          {citations.slice(0, 6).map((c, i) => (
+        // Sources as result cards, the way Glean shows "View sources": a number, the document, two lines of what it says.
+        <ul aria-label="Sources" className="grid gap-2 sm:grid-cols-2">
+          {citations.slice(0, 4).map((c, i) => (
             <li key={c.id}>
               <button
                 type="button"
@@ -63,14 +64,21 @@ export function AnswerCard({ turn, lang, isLast, feedback, selectedSource, onFee
                 aria-pressed={selectedSource === i}
                 onClick={() => onOpenEvidence("sources", i)}
                 className={cx(
-                  "pressable inline-flex min-h-8 max-w-[220px] items-center gap-1.5 rounded-full border px-2.5 text-xs hover:bg-fg/[0.05]",
-                  selectedSource === i ? "border-fg/40 bg-fg/[0.06] text-fg" : "border-line text-muted",
+                  "pressable flex h-full w-full gap-3 rounded-xl border bg-surface p-3 text-left hover:border-fg/20 hover:shadow-[0_1px_2px_rgba(10,2,39,0.05)]",
+                  selectedSource === i ? "border-blue ring-2 ring-blue/20" : "border-line",
                 )}
               >
-                <FileText aria-hidden size={14} className="shrink-0" />
-                <span className="sr-only">Source</span>
-                <span className="font-semibold text-fg">{i + 1}</span>
-                <span className="truncate">{sourceLabel(c)}</span>
+                <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-blue/10 text-xs font-semibold text-blue-soft">
+                  {i + 1}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="sr-only">Source {i + 1}: </span>
+                  <span className="flex items-center gap-1.5 text-sm font-medium text-fg">
+                    <FileText aria-hidden size={14} className="shrink-0 text-subtle" />
+                    <span className="truncate">{sourceLabel(c)}</span>
+                  </span>
+                  <span className="mt-0.5 line-clamp-2 text-xs text-muted">{stripInlineCite(c.text ?? "").replace(/\s+/g, " ")}</span>
+                </span>
               </button>
             </li>
           ))}

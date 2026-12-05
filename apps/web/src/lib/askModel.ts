@@ -31,6 +31,7 @@ export function stripInlineCite(text: string): string {
   return text
     .replace(/\s*\[[\w.\-]+ p\.[\w?]+\]\.?/g, ".")
     .replace(/(^|\s)#{1,6}\s+/g, "$1") // markdown heading marks from retrieved text ("## Step 4")
+    .replace(/\*\*|__/g, "") // markdown bold marks ("**Machine:**")
     .replace(/\.\./g, ".")
     .trim();
 }
