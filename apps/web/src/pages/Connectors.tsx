@@ -1,3 +1,5 @@
+import { CountUp } from "../bits/CountUp";
+import { SpotlightCard } from "../bits/SpotlightCard";
 import { FileText, Folder, GitBranch, HardDrive, MessageSquare, Plus, Server, Ticket, Webhook, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
@@ -112,20 +114,20 @@ export function Connectors() {
               const Icon = kindIcon(c.kind);
               return (
                 <li key={c.id}>
-                  <button type="button" onClick={() => setOpenId(c.id)} className="pressable flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-fg/[0.03] sm:px-5">
+                  <SpotlightCard frame="" onClick={() => setOpenId(c.id)} className="pressable flex w-full items-center gap-4 px-4 py-3 text-left hover:bg-fg/[0.03] sm:px-5">
                     <span aria-hidden className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-muted shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
                       <Icon size={20} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-base font-semibold text-fg">{c.name}</span>
                       <span className="block truncate text-sm text-subtle">
-                        {c.kind} · {c.docs_ingested ?? 0} documents{c.last_sync_at ? ` · synced ${ago(c.last_sync_at)}` : ""}
+                        {c.kind} · <CountUp to={c.docs_ingested ?? 0} /> documents{c.last_sync_at ? ` · synced ${ago(c.last_sync_at)}` : ""}
                       </span>
                     </span>
                     <StatusChip tone={st.tone} dot>
                       {st.label}
                     </StatusChip>
-                  </button>
+                  </SpotlightCard>
                 </li>
               );
             })}

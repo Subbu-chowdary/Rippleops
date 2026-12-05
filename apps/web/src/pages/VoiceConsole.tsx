@@ -1,7 +1,8 @@
 import { History, PanelRight } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { VoiceOrb, type OrbState } from "../components/ask/VoiceOrb";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import GradualBlur from "../bits/reactbits/GradualBlur";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { freeVoiceSupported, listenOnce, speak, stopSpeaking, type FreeVoiceLang } from "../freeVoice";
 import { getClaimConflicts, getSchema, postTurn, type Schema } from "../lib/api";
@@ -49,6 +50,9 @@ function useInitialConversation(): Conversation {
 }
 
 /** `bare` is the worker app: no console tab bar on phones, so the page uses the full height under the top bar. */
+// The React Bits Orb (WebGL) as the title-row voice indicator, loaded on its own.
+const TitleOrb = lazy(() => import("../bits/HeroOrb"));
+
 export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
   const [params, setParams] = useSearchParams();
   const size = useSizeClass();
@@ -368,7 +372,11 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
 
       <section aria-label="Conversation" className="flex min-h-0 min-w-0 flex-col">
         <div className="flex items-center gap-3 border-b border-line px-4 py-2 md:px-6">
-          <VoiceOrb state={orbState} level={live.level} size={32} className="hidden sm:inline-flex" />
+          <span className="hidden sm:inline-flex" title={orbState === "idle" ? "Voice is ready" : orbState}>
+            <Suspense fallback={<VoiceOrb state={orbState} level={live.level} size={32} />}>
+              {reduceMotion ? <VoiceOrb state={orbState} level={live.level} size={32} /> : <TitleOrb live={orbState !== "idle"} size="h-8 w-8" />}
+            </Suspense>
+          </span>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-lg font-semibold text-fg">{items.length ? titleFrom(items) : "Ask"}</h1>
             {/* Plain words for everyone; the technical detail (store, model, what Live is missing) is in the tooltip. */}
@@ -420,7 +428,14 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
           )}
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        {/* Older messages soften under the top edge instead of being cut off (React Bits Gradual Blur). */}
+        <div className="relative min-h-0 flex-1">
+        {!empty && !reduceMotion && (
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-10 h-10">
+            <GradualBlur position="top" target="parent" height="2.5rem" strength={1.5} layers={4} curve="bezier" opacity={1} />
+          </div>
+        )}
+        <div className="h-full overflow-y-auto">
           <div className="mx-auto w-full max-w-[760px] space-y-5 px-4 py-6 md:px-6">
             {schemaError && <ErrorNotice error={schemaError} />}
 
@@ -514,6 +529,7 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
             </div>
             <div ref={endRef} className="h-px" />
           </div>
+        </div>
         </div>
 
         {!heroMode && <div className="border-t border-line bg-canvas px-4 py-3 md:px-6">{composerEl}</div>}
