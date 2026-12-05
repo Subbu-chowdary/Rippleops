@@ -3,9 +3,10 @@ import { AuthProvider, useAuth } from "./lib/auth";
 import { GraphProvider } from "./lib/graphContext";
 import { ThemeProvider } from "./lib/theme";
 import { AppShell } from "./components/AppShell";
-import { Home } from "./pages/Home";
 import { VoiceConsole } from "./pages/VoiceConsole";
 import { WorkerApp } from "./components/worker/WorkerApp";
+import { SectionLayout } from "./components/shell/SectionLayout";
+import { SECTIONS } from "./components/shell/nav";
 import type { Capability } from "./lib/capabilities";
 import { lazy, Suspense, type ReactNode } from "react";
 
@@ -26,6 +27,7 @@ const Connectors = lazy(() => import("./pages/Connectors").then((m) => ({ defaul
 const Workflows = lazy(() => import("./pages/Workflows").then((m) => ({ default: m.Workflows })));
 const Actions = lazy(() => import("./pages/Actions").then((m) => ({ default: m.Actions })));
 const Conflicts = lazy(() => import("./pages/Conflicts").then((m) => ({ default: m.Conflicts })));
+const AuditTrail = lazy(() => import("./pages/AuditTrail").then((m) => ({ default: m.AuditTrail })));
 const UiKit = lazy(() => import("./pages/UiKit").then((m) => ({ default: m.UiKit })));
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -50,37 +52,50 @@ function Need({ cap, children }: { cap: Capability; children: ReactNode }) {
   return can(cap) ? <>{children}</> : <Navigate to="/app/ask" replace />;
 }
 
+const section = (label: string) => SECTIONS.find((s) => s.label === label)!;
+
 function ConsoleRoutes() {
   return (
     <Routes>
       <Route element={<AppShell />}>
-        <Route index element={<Home />} />
+        <Route index element={<Navigate to="/app/ask" replace />} />
         <Route path="ask" element={<VoiceConsole />} />
-        <Route path="actions" element={<Need cap="activity_view"><Actions /></Need>} />
-        <Route path="knowledge">
-          <Route index element={<Navigate to="graph" replace />} />
-          <Route path="graph" element={<Need cap="knowledge_explore"><GraphView /></Need>} />
-          <Route path="lineage" element={<Need cap="knowledge_explore"><LineageView /></Need>} />
-          <Route path="relationships" element={<Need cap="knowledge_explore"><Relationships /></Need>} />
-          <Route path="semantics" element={<Need cap="knowledge_explore"><SemanticsView /></Need>} />
-          <Route path="conflicts" element={<Need cap="conflicts_review"><Conflicts /></Need>} />
-          <Route path="docs" element={<Need cap="sources_manage"><DocsUpload /></Need>} />
-          <Route path="connectors" element={<Need cap="sources_manage"><Connectors /></Need>} />
-          <Route path="workflows" element={<Need cap="sources_manage"><Workflows /></Need>} />
-          <Route path="workloads" element={<Navigate to="/app/knowledge/workflows" replace />} />
-        </Route>
-        <Route path="agents" element={<Need cap="agents_manage"><Agents /></Need>} />
-        <Route path="graphs" element={<Need cap="graphs_manage"><Graphs /></Need>} />
         <Route path="memory" element={<Memory />} />
-        <Route path="api-keys" element={<Need cap="api_keys"><ApiKeys /></Need>} />
-        <Route path="admin" element={<Need cap="members_manage"><Admin /></Need>} />
+
+        <Route element={<SectionLayout section={section("Activity")} />}>
+          <Route path="actions" element={<Need cap="activity_view"><Actions /></Need>} />
+          <Route path="knowledge/conflicts" element={<Need cap="conflicts_review"><Conflicts /></Need>} />
+          <Route path="activity/audit" element={<Need cap="audit_view"><AuditTrail /></Need>} />
+        </Route>
+        <Route element={<SectionLayout section={section("Knowledge")} />}>
+          <Route path="knowledge/graph" element={<Need cap="knowledge_explore"><GraphView /></Need>} />
+          <Route path="knowledge/lineage" element={<Need cap="knowledge_explore"><LineageView /></Need>} />
+          <Route path="knowledge/relationships" element={<Need cap="knowledge_explore"><Relationships /></Need>} />
+          <Route path="knowledge/semantics" element={<Need cap="knowledge_explore"><SemanticsView /></Need>} />
+        </Route>
+        <Route element={<SectionLayout section={section("Sources")} />}>
+          <Route path="knowledge/connectors" element={<Need cap="sources_manage"><Connectors /></Need>} />
+          <Route path="knowledge/workflows" element={<Need cap="sources_manage"><Workflows /></Need>} />
+          <Route path="knowledge/docs" element={<Need cap="sources_manage"><DocsUpload /></Need>} />
+        </Route>
+        <Route element={<SectionLayout section={section("Studio")} />}>
+          <Route path="agents" element={<Need cap="agents_manage"><Agents /></Need>} />
+        </Route>
+        <Route element={<SectionLayout section={section("Settings")} />}>
+          <Route path="admin" element={<Need cap="members_manage"><Admin /></Need>} />
+          <Route path="graphs" element={<Need cap="graphs_manage"><Graphs /></Need>} />
+          <Route path="api-keys" element={<Need cap="api_keys"><ApiKeys /></Need>} />
+        </Route>
+
+        <Route path="knowledge" element={<Navigate to="/app/knowledge/graph" replace />} />
+        <Route path="knowledge/workloads" element={<Navigate to="/app/knowledge/workflows" replace />} />
         <Route path="voice" element={<Navigate to="/app/ask" replace />} />
         <Route path="graph" element={<Navigate to="/app/knowledge/graph" replace />} />
         <Route path="docs" element={<Navigate to="/app/knowledge/docs" replace />} />
         <Route path="connectors" element={<Navigate to="/app/knowledge/connectors" replace />} />
         <Route path="workloads" element={<Navigate to="/app/knowledge/workflows" replace />} />
         <Route path="workflows" element={<Navigate to="/app/knowledge/workflows" replace />} />
-        <Route path="*" element={<Navigate to="/app" replace />} />
+        <Route path="*" element={<Navigate to="/app/ask" replace />} />
       </Route>
     </Routes>
   );

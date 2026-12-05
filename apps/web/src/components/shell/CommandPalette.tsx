@@ -6,7 +6,7 @@ import { useAuth } from "../../lib/auth";
 import { useTheme } from "../../lib/theme";
 import { cx } from "../ui";
 import { useFocusTrap } from "../ui/useFocusTrap";
-import { ALL } from "./nav";
+import { pagesFor } from "./nav";
 
 type Command = { id: string; label: string; hint: string; icon: typeof Search; run: () => void };
 
@@ -32,7 +32,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       onClose();
       nav(to);
     };
-    const list: Command[] = ALL.filter((n) => !n.cap || can(n.cap)).map((n) => ({ id: n.to, label: n.label, hint: "Go to", icon: n.icon, run: go(n.to) }));
+    const list: Command[] = pagesFor(can).map((n) => ({ id: n.to, label: n.label, hint: "Go to", icon: n.icon, run: go(n.to) }));
     for (const p of SAMPLE_PROMPTS) list.push({ id: p.text, label: p.text, hint: `Ask · ${p.hint}`, icon: MessageSquare, run: go(`/app/ask?q=${encodeURIComponent(p.text)}`) });
     list.push({
       id: "theme",

@@ -1,4 +1,4 @@
-import { LogOut, Shield } from "lucide-react";
+import { Brain, LogOut, Shield } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../lib/auth";
@@ -50,6 +50,9 @@ export function AccountMenu({ status }: { status?: string }) {
           <ThemeControls />
           {status && <p className="px-1 font-mono text-xs text-subtle">{status}</p>}
           <div className="space-y-1 border-t border-line pt-2">
+            <Link role="menuitem" to="/app/memory" onClick={() => setOpen(false)} className="touch flex items-center gap-2 rounded-md px-2 text-sm font-medium text-muted hover:bg-fg/[0.06] hover:text-fg">
+              <Brain aria-hidden size={16} /> Personal memory
+            </Link>
             {isAdmin && (
               <Link role="menuitem" to="/app/admin" onClick={() => setOpen(false)} className="touch flex items-center gap-2 rounded-md px-2 text-sm font-medium text-muted hover:bg-fg/[0.06] hover:text-fg">
                 <Shield aria-hidden size={16} /> Members & access

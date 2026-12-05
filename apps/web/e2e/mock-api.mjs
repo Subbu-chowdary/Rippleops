@@ -143,6 +143,15 @@ http.createServer((req, res) => {
     return res.end(`<script>localStorage.setItem("rippleops.theme","${theme}");${graph ? `localStorage.setItem("rippleops.graph","${graph}");` : ""}localStorage.setItem("rippleops.auth",JSON.stringify({token:"t",user:${JSON.stringify({ ...user, role: S.role })},org:${JSON.stringify(org)},capabilities:${JSON.stringify(capsFor(S.role))}}));sessionStorage.clear();location.replace("${to}")</script>`);
   }
   if (p === "/api/auth/me") return json(res, { user: { ...user, role: S.role }, org, ...meFor(S.role) });
+  if (p === "/api/audit-events" || p === "/api/audit-events/export") {
+    if (!capsFor(S.role).includes("audit_view")) { res.writeHead(403, { "content-type": "text/plain" }); return res.end("forbidden"); }
+    if (p.endsWith("/export")) { res.writeHead(200, { "content-type": "text/csv" }); return res.end("time,user,action,detail\n"); }
+    return json(res, { events: [
+      { id: 3, user_id: "usr-1", action: "member.capabilities.set", detail: { target: "usr-3" }, created_at: "2026-12-05T09:30:00Z" },
+      { id: 2, user_id: "usr-1", action: "agent.publish", detail: { target: "agent-stores" }, created_at: "2026-12-05T09:10:00Z" },
+      { id: 1, user_id: "usr-1", action: "auth.login", detail: {}, created_at: "2026-12-04T08:00:00Z" },
+    ], next_before: 0 });
+  }
   // Members & access (the auth service's /v1/admin access API), people who may manage members only.
   if (p.startsWith("/v1/admin/roles") || p === "/v1/admin/access" || /^\/v1\/admin\/users\/[^/]+\/(role|capabilities)$/.test(p)) {
     if (!capsFor(S.role).includes("members_manage")) { res.writeHead(403, { "content-type": "text/plain" }); return res.end("forbidden"); }

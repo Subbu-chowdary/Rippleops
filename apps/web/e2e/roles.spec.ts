@@ -62,9 +62,11 @@ test.describe("manager: the console without people, keys and audit", () => {
 });
 
 test.describe("admin: everything", () => {
-  test("sees Members & access in the navigation", async ({ page }) => {
+  test("sees Settings in the navigation, opening Members & access", async ({ page }) => {
     test.skip(page.viewportSize()!.width < 640, "on a phone it is under More");
     await openAs(page, "/app/ask", "admin");
-    await expect(page.getByRole("link", { name: "Members & access", exact: true })).toBeVisible();
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Settings" }).click();
+    await expect(page).toHaveURL(/\/app\/admin$/);
+    await expect(page.getByRole("heading", { name: "Members & access" })).toBeVisible();
   });
 });
