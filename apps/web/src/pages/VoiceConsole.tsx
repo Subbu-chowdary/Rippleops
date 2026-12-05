@@ -129,8 +129,11 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
       return list;
     });
     setCurrentId(conv.id);
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    endRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "end" });
+    // Follow the conversation as it grows; an empty page stays at the top so its headline is never scrolled away.
+    if (items.length > 0) {
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      endRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "end" });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, proposalId, conv.id]);
 
@@ -324,6 +327,36 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
       ? "grid-cols-[minmax(0,1fr)_380px]"
       : "grid-cols-[minmax(0,1fr)]";
 
+  // One composer: in the middle of an empty page (the first thing to do is ask), docked at the bottom once a
+  // conversation has started.
+  const heroMode = empty && !noKnowledge;
+  const composerEl = (
+    <Composer
+        query={query}
+        onQuery={setQuery}
+        onSend={() => void send(query)}
+        lang={lang}
+        onLang={setLang}
+        liveAvailable={live.available}
+        liveMode={liveMode}
+        liveActive={live.active}
+        liveConnecting={live.ui === "connecting"}
+        liveSpeaking={live.ui === "speaking"}
+        engine={engine}
+        onEngine={setEngine}
+        listening={listening}
+        busy={busy}
+        speaking={speaking}
+        ttsOn={ttsOn}
+        onTts={setTtsOn}
+        statusText={statusText}
+        micError={micError}
+        micLevel={live.level}
+        onMic={() => void micTurn()}
+        onStop={stop}
+      />
+  );
+
   return (
     <div className={cx("grid min-h-0", bare ? "h-[calc(100dvh-3.5rem)]" : "h-[calc(100dvh-7.5rem)] sm:h-[calc(100dvh-3.5rem)]", cols)} data-testid="ask-workspace" data-size={size}>
       {showHistoryRail && <aside aria-label="History" className="min-h-0 border-r border-line bg-sunken">{historyRail}</aside>}
@@ -332,17 +365,17 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
         <div className="flex items-center gap-2 border-b border-line px-4 py-2 md:px-6">
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-lg font-semibold text-fg">{items.length ? titleFrom(items) : "Ask"}</h1>
-            <p className="truncate text-xs text-subtle">
-              {schema ? `${schema.backend} · ${schema.chunk_count} indexed chunks` : "Connecting to the graph…"} ·{" "}
-              {liveMode ? (
-                `Gemini Live${live.status?.model ? ` (${live.status.model})` : ""}`
-              ) : live.unsupported && live.configured ? (
-                <span title={live.unsupported}>browser speech (Gemini Live needs HTTPS or localhost)</span>
-              ) : (
-                <span title={live.status?.missing?.length ? `Gemini Live needs: ${live.status.missing.join(", ")}` : undefined}>
-                  browser speech{live.configured ? "" : " (Gemini Live not configured)"}
-                </span>
-              )}
+            {/* Plain words for everyone; the technical detail (store, model, what Live is missing) is in the tooltip. */}
+            <p
+              className="truncate text-xs text-subtle"
+              title={[
+                schema ? `${schema.backend} · ${schema.chunk_count} indexed chunks` : "",
+                liveMode ? `Gemini Live${live.status?.model ? ` (${live.status.model})` : ""}` : live.unsupported || (live.status?.missing?.length ? `Gemini Live needs: ${live.status.missing.join(", ")}` : ""),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            >
+              {schema === null ? "Connecting…" : liveMode ? "Live voice is ready" : "Voice works in this browser; you can also type"}
             </p>
           </div>
           {choices.length > 0 && (
@@ -399,6 +432,7 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
 
             {empty && !noKnowledge && (
               <EmptyHero
+                composer={composerEl}
                 busy={busy}
                 onPick={(text, l) => {
                   setLang(l);
@@ -468,32 +502,7 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
           </div>
         </div>
 
-        <div className="border-t border-line bg-canvas px-4 py-3 md:px-6">
-          <Composer
-            query={query}
-            onQuery={setQuery}
-            onSend={() => void send(query)}
-            lang={lang}
-            onLang={setLang}
-            liveAvailable={live.available}
-            liveMode={liveMode}
-            liveActive={live.active}
-            liveConnecting={live.ui === "connecting"}
-            liveSpeaking={live.ui === "speaking"}
-            engine={engine}
-            onEngine={setEngine}
-            listening={listening}
-            busy={busy}
-            speaking={speaking}
-            ttsOn={ttsOn}
-            onTts={setTtsOn}
-            statusText={statusText}
-            micError={micError}
-            micLevel={live.level}
-            onMic={() => void micTurn()}
-            onStop={stop}
-          />
-        </div>
+        {!heroMode && <div className="border-t border-line bg-canvas px-4 py-3 md:px-6">{composerEl}</div>}
       </section>
 
       {!sheetEvidence && evidencePanelOpen && (
