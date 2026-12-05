@@ -429,7 +429,27 @@ func (s *Server) lineage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, http.StatusOK, bundle)
+	writeJSON(w, http.StatusOK, publicLineage(bundle))
+}
+
+// publicLineage keeps the provenance chain, chunks included (they show which document a fact came from), but never
+// returns text, embeddings or access lists: chunk text is gated by document permissions and is served only by search.
+func publicLineage(b graph.LineageBundle) graph.LineageBundle {
+	nodes := make([]graph.Node, 0, len(b.Nodes))
+	for _, n := range b.Nodes {
+		props := make(map[string]any, len(n.Properties))
+		for k, v := range n.Properties {
+			switch k {
+			case "text", "embedding", "principals":
+				continue
+			}
+			props[k] = v
+		}
+		n.Properties = props
+		nodes = append(nodes, n)
+	}
+	b.Nodes = nodes
+	return b
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

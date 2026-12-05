@@ -91,4 +91,23 @@ func TestAPISearchAndInventory(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("lineage status %d: %s", rr.Code, rr.Body.String())
 	}
+	// Lineage shows where facts came from, chunks included, but never their permission-gated text or access lists.
+	var lin graph.LineageBundle
+	if err := json.Unmarshal(rr.Body.Bytes(), &lin); err != nil {
+		t.Fatal(err)
+	}
+	sawChunk := false
+	for _, n := range lin.Nodes {
+		for _, l := range n.Labels {
+			sawChunk = sawChunk || l == "Chunk"
+		}
+		for _, k := range []string{"text", "embedding", "principals"} {
+			if _, ok := n.Properties[k]; ok {
+				t.Fatalf("lineage leaked %q on %s", k, n.ID)
+			}
+		}
+	}
+	if !sawChunk {
+		t.Fatalf("lineage should still show the chunks a fact came from: %s", rr.Body.String())
+	}
 }
