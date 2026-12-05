@@ -115,14 +115,14 @@ func (s *Server) resolveConflict(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	type resolver interface {
-		ResolveContradiction(ctx context.Context, conflictID, resolution, note string) (map[string]any, error)
+		ResolveContradiction(ctx context.Context, conflictID, resolution, note, by string) (map[string]any, error)
 	}
 	rs, ok := store.(resolver)
 	if !ok {
 		http.Error(w, "resolve unsupported on this backend", http.StatusNotImplemented)
 		return
 	}
-	out, err := rs.ResolveContradiction(r.Context(), body.ConflictID, body.Resolution, body.Note)
+	out, err := rs.ResolveContradiction(r.Context(), body.ConflictID, body.Resolution, body.Note, strings.TrimSpace(r.Header.Get(authz.HeaderUserID)))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return

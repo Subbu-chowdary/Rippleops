@@ -47,7 +47,10 @@ const baseDead = [
   { id: 7, job_id: "job-bad0001", stage: "embed", attempts: 3, last_error: "embedding service returned 503", connector_id: "c2", external_id: "tickets/export.csv", created_at: "2026-12-03T09:00:30Z", resolved_at: null },
 ];
 const baseConflicts = [{ conflict_id: "conflict:claim-oem-torque:claim-sop-torque", status: "unresolved", subject: "LINE3-COMP", predicate: "REQUIRES", values: ["torque 52 Nm", "torque 45 Nm"],
-  claims: [{ id: "claim-oem-torque", properties: { doc_id: "doc-oem-bulletin-7", text: "OEM bulletin 7: tighten the discharge flange to 52 Nm." } }, { id: "claim-sop-torque", properties: { doc_id: "doc-sop-comp", text: "SOP step 6: torque the flange to 45 Nm." } }] }];
+  claims: [{ id: "claim-oem-torque", properties: { doc_id: "doc-oem-bulletin-7", doc_title: "OEM bulletin 7", verification_state: "source_asserted", observed_at: "2026-11-20T09:00:00Z", text: "OEM bulletin 7: tighten the discharge flange to 52 Nm." } }, { id: "claim-sop-torque", properties: { doc_id: "doc-sop-comp", doc_title: "Compressor SOP", verification_state: "source_asserted", observed_at: "2026-11-02T09:00:00Z", text: "SOP step 6: torque the flange to 45 Nm." } }] }];
+const baseResolved = [{ conflict_id: "conflict:claim-oil-a:claim-oil-b", status: "resolved", subject: "PUMP-7", predicate: "REQUIRES", values: ["ISO VG 46", "ISO VG 68"],
+  resolution: "prefer_a", resolved_at: "2026-11-25T14:30:00Z", resolved_by: "usr-other", resolution_note: "The OEM manual names ISO VG 46",
+  claims: [{ id: "claim-oil-a", properties: { doc_id: "doc-pump-manual", doc_title: "Pump 7 manual", verification_state: "human_verified", text: "Use ISO VG 46 oil." } }, { id: "claim-oil-b", properties: { doc_id: "doc-old-sop", doc_title: "Old lubrication SOP", verification_state: "superseded", text: "Use ISO VG 68 oil." } }] }];
 
 const proposal = { id: "wo-1", machine_code: "LINE3-COMP", assignee: "Ravi", description: "Replace the discharge valve seal" };
 function turnFor(b) {
@@ -133,7 +136,7 @@ function st(req) {
       { user_id: "usr-2", email: "sam@rippleops.dev", name: "Sam", legacy_role: "operator", roleId: "r-manager", overrides: [] },
       { user_id: "usr-3", email: "lee@rippleops.dev", name: "Lee", legacy_role: "operator", roleId: "r-worker", overrides: [] },
     ],
-    conflicts: structuredClone(baseConflicts),
+    conflicts: [...structuredClone(baseConflicts), ...structuredClone(baseResolved)],
     graphs: [
       { id: "default", name: "Default", description: "", is_default: true, role: "admin" },
       { id: ENG, name: "Engineering", description: "Engineering docs", is_default: false, role: "admin", created_at: "2026-11-20T10:00:00Z" },
@@ -249,8 +252,16 @@ http.createServer((req, res) => {
   }
   if (p === "/api/schema") return json(res, { backend: "relate", chunk_count: 3, node_counts: { Machine: 1, Ticket: 1, Part: 1, Fix: 1, Person: 2, Bin: 1, Chunk: 3 }, edge_counts: { REPORTED_ON: 1, RESOLVED_BY: 1, USES_PART: 1 } });
   if (p === "/api/live/status") return json(res, { live_ready: false, missing: ["GEMINI_API_KEY"], mode: "text_turn" });
-  if (p === "/api/claims/contradictions") return json(res, { conflicts: S.conflicts });
-  if (p === "/api/claims/conflicts/resolve") { S.conflicts = []; return json(res, { status: "resolved" }); }
+  if (p === "/api/claims/contradictions") {
+    const all = u.searchParams.get("status") === "all";
+    return json(res, { conflicts: S.conflicts.filter((c) => all || c.status === "unresolved") });
+  }
+  if (p === "/api/claims/conflicts/resolve") return readBody(req).then((b) => {
+    S.lastResolve = b;
+    S.conflicts = S.conflicts.map((c) => c.conflict_id !== b.conflict_id ? c : { ...c, status: b.resolution === "escalate" ? "unresolved" : "resolved", resolution: b.resolution, resolved_at: "2026-12-05T10:00:00Z", resolved_by: "usr-1", resolution_note: b.note || undefined,
+      claims: b.resolution === "escalate" ? c.claims.map((cl) => ({ ...cl, properties: { ...cl.properties, verification_state: "escalated" } })) : c.claims });
+    return json(res, { status: "resolved" });
+  });
   if (p === "/api/semantics") {
     if (req.method === "POST") return readBody(req).then((b) => {
       const bad = (b.entities || []).find((e) => /[()|]/.test(String(e.pattern)));

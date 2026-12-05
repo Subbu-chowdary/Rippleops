@@ -39,3 +39,10 @@ def test_detect_contradictions_dual_live():
     groups = list_contradiction_groups(claims, edges)
     assert len(groups) == 1
     assert groups[0]["status"] == "unresolved"
+
+
+def test_a_claim_records_when_it_was_first_seen():
+    items = extract_claims("The discharge flange must be torqued to 52 Nm before restart.", "chunk-1", doc_id="doc-a")
+    assert items
+    seen = items[0]["claim"]["properties"]["observed_at"]
+    assert len(seen) == 20 and seen.endswith("Z"), seen

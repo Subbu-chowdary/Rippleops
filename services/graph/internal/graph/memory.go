@@ -158,21 +158,44 @@ func (s *MemoryStore) ListContradictionsFilter(ctx context.Context, subject stri
 		if subject != "" && !strings.EqualFold(sa, subject) {
 			continue
 		}
-		out = append(out, map[string]any{
+		row := map[string]any{
 			"conflict_id": "conflict:" + a + ":" + b,
 			"status":      status,
 			"subject":     ca.Properties["subject"],
 			"predicate":   ca.Properties["predicate"],
 			"values":      []any{ca.Properties["object"], cb.Properties["object"]},
-			"claims":      []Node{ca, cb},
-		})
+			"claims":      []Node{s.claimView(ca), s.claimView(cb)},
+		}
+		// What was decided, when and by whom, once someone has decided.
+		for _, k := range []string{"resolution", "resolved_at", "resolved_by", "resolution_note"} {
+			if v, ok := e.Properties[k]; ok && v != "" {
+				row[k] = v
+			}
+		}
+		out = append(out, row)
 	}
 	return out, nil
 }
 
-// ResolveContradiction marks CONTRADICTS edges resolved and optionally adds SUPERSEDES.
+// claimView is a claim as the console reads it: its own properties plus the title of the document it came from.
+// The caller holds the lock.
+func (s *MemoryStore) claimView(n Node) Node {
+	props := make(map[string]any, len(n.Properties)+1)
+	for k, v := range n.Properties {
+		props[k] = v
+	}
+	if doc, ok := s.nodes[str(n.Properties["doc_id"])]; ok {
+		if t := str(doc.Properties["title"]); t != "" {
+			props["doc_title"] = t
+		}
+	}
+	n.Properties = props
+	return n
+}
+
+// ResolveContradiction marks CONTRADICTS edges resolved and optionally adds SUPERSEDES. by is who decided.
 // resolution: prefer_a | prefer_b | scope_both | escalate
-func (s *MemoryStore) ResolveContradiction(ctx context.Context, conflictID, resolution, note string) (map[string]any, error) {
+func (s *MemoryStore) ResolveContradiction(ctx context.Context, conflictID, resolution, note, by string) (map[string]any, error) {
 	parts := strings.Split(conflictID, ":")
 	if len(parts) != 3 || parts[0] != "conflict" {
 		return nil, fmt.Errorf("invalid conflict_id")
@@ -209,6 +232,9 @@ func (s *MemoryStore) ResolveContradiction(ctx context.Context, conflictID, reso
 			}
 			e.Properties["resolution"] = resolution
 			e.Properties["resolved_at"] = now
+			if by != "" {
+				e.Properties["resolved_by"] = by
+			}
 			if note != "" {
 				e.Properties["resolution_note"] = note
 			}
@@ -269,7 +295,7 @@ func (s *MemoryStore) ResolveContradiction(ctx context.Context, conflictID, reso
 		outStatus = "unresolved"
 	}
 	return map[string]any{
-		"conflict_id": conflictID, "resolution": resolution, "status": outStatus, "resolved_at": now,
+		"conflict_id": conflictID, "resolution": resolution, "status": outStatus, "resolved_at": now, "resolved_by": by,
 	}, nil
 }
 

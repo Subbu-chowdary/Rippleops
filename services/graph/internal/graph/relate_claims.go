@@ -17,8 +17,12 @@ func (s *RelateStore) ListContradictionsFilter(ctx context.Context, subject stri
 MATCH (a:Claim)-[r:CONTRADICTS]->(b:Claim)
 WHERE ($all OR coalesce(r.status, 'unresolved') = 'unresolved')
   AND ($subject = '' OR toLower(a.subject) = $subject)
+OPTIONAL MATCH (da:Document {id: a.doc_id})
+OPTIONAL MATCH (db:Document {id: b.doc_id})
 RETURN a.id, b.id, a.subject, a.predicate, a.object, b.object,
-       coalesce(r.status, 'unresolved'), a.verification_state, b.verification_state, a.doc_id, b.doc_id`,
+       coalesce(r.status, 'unresolved'), a.verification_state, b.verification_state, a.doc_id, b.doc_id,
+       a.text, b.text, da.title, db.title, a.observed_at, b.observed_at,
+       r.resolution, r.resolved_at, r.resolved_by, r.resolution_note`,
 		map[string]any{"all": includeResolved, "subject": strings.ToLower(strings.TrimSpace(subject))})
 	if err != nil {
 		return nil, err
@@ -26,30 +30,44 @@ RETURN a.id, b.id, a.subject, a.predicate, a.object, b.object,
 	seen := map[string]bool{}
 	out := []map[string]any{}
 	for _, row := range res.Rows {
-		aID, bID := asString(row[0]), asString(row[1])
-		aObj, bObj := row[4], row[5]
-		aState, bState := asString(row[7]), asString(row[8])
-		aDoc, bDoc := asString(row[9]), asString(row[10])
-		// Both directions are stored; report each pair once with a stable order.
-		if aID > bID {
-			aID, bID, aObj, bObj, aState, bState, aDoc, bDoc = bID, aID, bObj, aObj, bState, aState, bDoc, aDoc
+		type side struct {
+			id, state, doc, text, title, at string
+			obj                             any
 		}
-		id := "conflict:" + aID + ":" + bID
+		a := side{id: asString(row[0]), obj: row[4], state: asString(row[7]), doc: asString(row[9]), text: asString(row[11]), title: asString(row[13]), at: asString(row[15])}
+		b := side{id: asString(row[1]), obj: row[5], state: asString(row[8]), doc: asString(row[10]), text: asString(row[12]), title: asString(row[14]), at: asString(row[16])}
+		// Both directions are stored; report each pair once with a stable order.
+		if a.id > b.id {
+			a, b = b, a
+		}
+		id := "conflict:" + a.id + ":" + b.id
 		if seen[id] {
 			continue
 		}
 		seen[id] = true
-		out = append(out, map[string]any{
+		claim := func(x side) map[string]any {
+			p := map[string]any{"subject": row[2], "predicate": row[3], "object": x.obj, "verification_state": x.state, "doc_id": x.doc}
+			for k, v := range map[string]string{"text": x.text, "doc_title": x.title, "observed_at": x.at} {
+				if v != "" {
+					p[k] = v
+				}
+			}
+			return map[string]any{"id": x.id, "properties": p}
+		}
+		entry := map[string]any{
 			"conflict_id": id,
 			"status":      asString(row[6]),
 			"subject":     row[2],
 			"predicate":   row[3],
-			"values":      []any{aObj, bObj},
-			"claims": []map[string]any{
-				{"id": aID, "properties": map[string]any{"subject": row[2], "predicate": row[3], "object": aObj, "verification_state": aState, "doc_id": aDoc}},
-				{"id": bID, "properties": map[string]any{"subject": row[2], "predicate": row[3], "object": bObj, "verification_state": bState, "doc_id": bDoc}},
-			},
-		})
+			"values":      []any{a.obj, b.obj},
+			"claims":      []map[string]any{claim(a), claim(b)},
+		}
+		for i, k := range []string{"resolution", "resolved_at", "resolved_by", "resolution_note"} {
+			if v := asString(row[17+i]); v != "" {
+				entry[k] = v
+			}
+		}
+		out = append(out, entry)
 	}
 	return out, nil
 }
@@ -61,7 +79,7 @@ func (s *RelateStore) ListContradictions(ctx context.Context, subject string) ([
 
 // ResolveContradiction records an operator decision. prefer_a/prefer_b/scope_both resolve the conflict;
 // escalate keeps it unresolved so confirmation stays blocked until an owner decides.
-func (s *RelateStore) ResolveContradiction(ctx context.Context, conflictID, resolution, note string) (map[string]any, error) {
+func (s *RelateStore) ResolveContradiction(ctx context.Context, conflictID, resolution, note, by string) (map[string]any, error) {
 	parts := strings.Split(conflictID, ":")
 	if len(parts) != 3 || parts[0] != "conflict" {
 		return nil, fmt.Errorf("invalid conflict_id")
@@ -93,8 +111,8 @@ func (s *RelateStore) ResolveContradiction(ctx context.Context, conflictID, reso
 		}
 		if _, err := conn.QueryParams(`
 MATCH (a:Claim {id: $a})-[r:CONTRADICTS]-(b:Claim {id: $b})
-SET r.status = $status, r.resolution = $resolution, r.resolved_at = $now, r.resolution_note = $note`,
-			map[string]any{"a": a, "b": b, "status": status, "resolution": resolution, "now": now, "note": note}); err != nil {
+SET r.status = $status, r.resolution = $resolution, r.resolved_at = $now, r.resolution_note = $note, r.resolved_by = $by`,
+			map[string]any{"a": a, "b": b, "status": status, "resolution": resolution, "now": now, "note": note, "by": by}); err != nil {
 			return err
 		}
 		for id, st := range map[string]string{a: stateA, b: stateB} {
@@ -115,5 +133,5 @@ SET r.resolved_at = $now`, map[string]any{"w": winner, "l": loser, "now": now});
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"conflict_id": conflictID, "resolution": resolution, "status": status, "resolved_at": now}, nil
+	return map[string]any{"conflict_id": conflictID, "resolution": resolution, "status": status, "resolved_at": now, "resolved_by": by}, nil
 }

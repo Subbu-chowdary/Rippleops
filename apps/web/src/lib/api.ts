@@ -45,6 +45,11 @@ export type ConflictRef = {
   status?: string;
   values?: unknown[];
   claims?: ConflictClaim[];
+  /** Once decided: what was decided, when, by whom (a user id) and the reason given. */
+  resolution?: "prefer_a" | "prefer_b" | "scope_both" | "escalate";
+  resolved_at?: string;
+  resolved_by?: string;
+  resolution_note?: string;
 };
 
 export type Citation = { id: string; text: string; page?: number; doc_id?: string; language?: string };
@@ -94,12 +99,16 @@ export async function getSchema(): Promise<Schema> {
 
 export type ClaimConflict = ConflictRef;
 
-export async function getClaimConflicts(subject?: string): Promise<{
+/** Unresolved conflicts, or with status "all" every conflict including decided ones. */
+export async function getClaimConflicts(subject?: string, status?: "all"): Promise<{
   org_id?: string;
   conflicts: ClaimConflict[];
   status?: string;
 }> {
-  const q = subject ? `?subject=${encodeURIComponent(subject)}` : "";
+  const qs = new URLSearchParams();
+  if (subject) qs.set("subject", subject);
+  if (status) qs.set("status", status);
+  const q = qs.size ? `?${qs}` : "";
   const r = await fetch(`${API}/api/claims/contradictions${q}`, { headers: authHeaders() });
   if (!r.ok) throw new Error(await r.text());
   return r.json();

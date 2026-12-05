@@ -142,6 +142,53 @@ test.describe("conflicts", () => {
     await page.getByRole("button", { name: "Prefer this value" }).first().click();
     await expect(page.getByText("No unresolved conflicts")).toBeVisible();
   });
+
+  test("each side names its document, state and when it was seen", async ({ page }) => {
+    await openApp(page, url);
+    const card = page.getByRole("region", { name: "Open conflicts" });
+    const oem = card.locator("p", { hasText: "doc-oem-bulletin-7" });
+    await expect(oem).toContainText("OEM bulletin 7");
+    await expect(card.locator("p", { hasText: "doc-sop-comp" })).toContainText("Compressor SOP");
+    await expect(card.getByText(/Stated by the source · seen Nov 20, 2026/)).toBeVisible();
+  });
+
+  test("a decision keeps the reason, and shows up in Resolved with who, when and what stands", async ({ page }) => {
+    await openApp(page, url);
+    await expect(page.getByRole("tab", { name: /Open/ })).toContainText("1");
+    await expect(page.getByRole("tab", { name: /Resolved/ })).toContainText("1");
+    await page.getByLabel("Why (kept in the record)").fill("The OEM bulletin replaces the SOP");
+    const sent = page.waitForRequest((r) => r.url().endsWith("/api/claims/conflicts/resolve"));
+    await page.getByRole("button", { name: "Prefer this value" }).first().click();
+    expect((await sent).postDataJSON()).toMatchObject({ resolution: "prefer_a", note: "The OEM bulletin replaces the SOP" });
+    await expect(page.getByText("No unresolved conflicts")).toBeVisible();
+    await page.getByRole("tab", { name: /Resolved/ }).click();
+    const mine = page.getByRole("region", { name: "Resolved conflicts" }).getByRole("article").or(page.getByRole("region", { name: "Resolved conflicts" }).locator("> *")).filter({ hasText: "LINE3-COMP" });
+    await expect(mine).toContainText("Preferred torque 52 Nm");
+    await expect(mine).toContainText("You");
+    await expect(mine).toContainText("The OEM bulletin replaces the SOP");
+    await expect(mine.getByText("Stands")).toBeVisible();
+    await expect(mine.getByText("Set aside")).toBeVisible();
+  });
+
+  test("Resolved lists earlier decisions by someone else, with their reason", async ({ page }) => {
+    await openApp(page, url);
+    await page.getByRole("tab", { name: /Resolved/ }).click();
+    const old = page.getByRole("region", { name: "Resolved conflicts" });
+    await expect(old).toContainText("Preferred ISO VG 46");
+    await expect(old).toContainText("A teammate");
+    await expect(old).toContainText("The OEM manual names ISO VG 46");
+    await expect(old).toContainText("Pump 7 manual");
+    await expect(old.getByText("Last updated")).toBeVisible();
+  });
+
+  test("escalating keeps it open and still blocking, and says so", async ({ page }) => {
+    await openApp(page, url);
+    await page.getByRole("button", { name: "Escalate to owner" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "still unresolved" })).toBeVisible();
+    await expect(page.getByText("Escalated, still blocking work orders")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Open conflicts" }).getByText("Escalated to the owner")).toBeVisible();
+    await expect(page.getByRole("tab", { name: /Open/ })).toContainText("1");
+  });
   for (const theme of ["light", "dark"] as const) {
     test(`accessible (${theme})`, async ({ page }) => {
       await openApp(page, url, theme);
