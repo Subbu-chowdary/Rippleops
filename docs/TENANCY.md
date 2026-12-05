@@ -99,3 +99,9 @@ Limits and caveats:
 - Connectors and work-order proposals belong to the organisation, not to a graph. A connector syncs into whichever graph is selected when you sync.
 - A queued stage run writes to `payload.store_key`. `stage_queue.enqueue` records it from the request's store key (a key inside the caller's payload is ignored), the worker checks it belongs to the run's own organisation before doing anything, binds it for that run only, and the graph is part of the queue key. Runs queued before this was recorded have no key and write to the default graph.
 - Access answers are cached for 15 seconds, so a revoked member can keep access for up to that long.
+
+## Roles and capabilities
+
+What a person may do is a set of capabilities, not a role name (`packages/go/authz/capabilities.go`). Each organisation has roles as data (migration `009_roles_capabilities.sql`): the built-in Admin (everything; cannot be weakened), Manager (everything except people, API keys and the audit trail) and Worker (ask, raise work orders, see their own history), plus any role its admin creates. A person has one role and may have overrides that grant or remove one capability everywhere or in one graph. Someone with no console capability uses the voice-only app.
+
+Enforcement: the auth service reads capabilities live for its own routes; the gateway's capability gate checks every request against one route table, asking the auth service per person and graph (cached 10 seconds; refused if the auth service cannot answer). Graph membership still decides which graphs exist for a person (`authz.GraphAccess`, given a role derived from capabilities). Nobody can remove their own right to manage people, and no change may leave an organisation without someone who has it. Accounts created before migration 009 fall back to their old role: admin to Admin, operator to Worker, viewer to Worker without work orders.
