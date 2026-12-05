@@ -140,6 +140,11 @@ def ingest_text_document(
         extracted = llm_extract_chunk(chunk.text, chunk.id, resolver)
         for ent in extracted["entities"]:
             entities[ent["id"]] = ent
+        evidence_kind = str(meta.get("evidence_kind") or "")
+        for e in extracted["edges"]:
+            # A relationship read from a report (a chat message) says what someone said, not what is established.
+            if evidence_kind and e.get("type") != "MENTIONS":
+                e.setdefault("properties", {})["evidence_kind"] = evidence_kind
         edges.extend(extracted["edges"])
         mentions = list(extracted.get("mentions") or [])
         mentions.append(f"connector:{connector_id}")
