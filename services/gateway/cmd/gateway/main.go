@@ -301,6 +301,9 @@ func forward(w http.ResponseWriter, r *http.Request, target, serviceToken string
 		http.Error(w, "bad gateway", http.StatusBadGateway)
 		return
 	}
+	// Keep the length: without it the body goes upstream chunked, and the Python ingest service (which reads exactly
+	// Content-Length bytes) saw an empty body, so a connector created through the console lost all its settings.
+	req.ContentLength = r.ContentLength
 	req.Header = r.Header.Clone()
 	injectOrgHeader(req)
 	injectServiceToken(req, serviceToken)
