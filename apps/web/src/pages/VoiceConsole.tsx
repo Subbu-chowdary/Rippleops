@@ -1,4 +1,6 @@
 import { History, PanelRight } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import { VoiceOrb, type OrbState } from "../components/ask/VoiceOrb";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { freeVoiceSupported, listenOnce, speak, stopSpeaking, type FreeVoiceLang } from "../freeVoice";
@@ -297,6 +299,9 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
   const evidenceTurnItem = items.find((it) => it.id === evidenceItem && it.turn) ?? lastAnswered;
   const evidencePanelOpen = dockedEvidence || evidenceOpen;
 
+  const reduceMotion = useReducedMotion();
+  // One state for the orb whichever engine is in use.
+  const orbState: OrbState = liveMode ? (live.ui as OrbState) : listening ? "listening" : busy ? "thinking" : speaking ? "speaking" : "idle";
   const liveLabels = { idle: "Tap the mic to start Gemini Live", connecting: "Connecting…", listening: "Listening. Just talk.", thinking: "Thinking…", speaking: "Speaking. Talk to interrupt." } as const;
   const statusText = liveMode
     ? liveLabels[live.ui]
@@ -362,7 +367,8 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
       {showHistoryRail && <aside aria-label="History" className="min-h-0 border-r border-line bg-sunken">{historyRail}</aside>}
 
       <section aria-label="Conversation" className="flex min-h-0 min-w-0 flex-col">
-        <div className="flex items-center gap-2 border-b border-line px-4 py-2 md:px-6">
+        <div className="flex items-center gap-3 border-b border-line px-4 py-2 md:px-6">
+          <VoiceOrb state={orbState} level={live.level} size={32} />
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-lg font-semibold text-fg">{items.length ? titleFrom(items) : "Ask"}</h1>
             {/* Plain words for everyone; the technical detail (store, model, what Live is missing) is in the tooltip. */}
@@ -443,7 +449,13 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
 
             <div role="log" aria-live="polite" aria-label="Conversation" className="space-y-5">
               {items.map((item, idx) => (
-                <section key={item.id} className="space-y-3">
+                <motion.section
+                  key={item.id}
+                  className="space-y-3"
+                  initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.2, ease: "easeOut" }}
+                >
                   <p className="ml-auto w-fit max-w-[85%] rounded-2xl bg-fg/[0.06] px-4 py-2.5 text-base text-fg">{item.query}</p>
                   {item.error ? (
                     <ErrorNotice
@@ -462,18 +474,18 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
                       onFollowUp={(t) => void send(t)}
                     />
                   ) : (
-                    <div aria-busy="true" className="animate-pulse space-y-2 rounded-xl border border-line bg-surface p-5">
+                    <div aria-busy="true" className="animate-pulse space-y-2 py-2 sm:pl-8">
                       <div className="h-3 w-2/3 rounded-md bg-fg/10" />
                       <div className="h-3 w-1/2 rounded-md bg-fg/10" />
                       <p className="sr-only">Thinking</p>
                     </div>
                   )}
-                </section>
+                </motion.section>
               ))}
               {liveMode && live.active && (live.partial.query || live.partial.answer) && (
                 <section aria-label="Live conversation in progress" className="space-y-2">
-                  {live.partial.query && <p className="ml-auto w-fit max-w-[85%] rounded-xl bg-blue/70 px-4 py-2 text-sm text-on-accent">{live.partial.query}</p>}
-                  {live.partial.answer && <p className="max-w-[60ch] rounded-xl border border-line bg-surface p-4 text-base leading-relaxed text-fg">{live.partial.answer}</p>}
+                  {live.partial.query && <p className="ml-auto w-fit max-w-[85%] rounded-2xl bg-fg/[0.06] px-4 py-2.5 text-base text-muted">{live.partial.query}</p>}
+                  {live.partial.answer && <p className="max-w-[60ch] text-base leading-relaxed text-fg sm:pl-8">{live.partial.answer}</p>}
                 </section>
               )}
               {pending && (

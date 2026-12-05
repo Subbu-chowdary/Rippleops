@@ -69,21 +69,22 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --canvas: #070b12;
-  --surface: #0f1520;
-  --surface-sunken: #0a0f16;
+  /* Neutral near-black (no blue tint), matching the light theme's restraint. */
+  --canvas: #0a0a0b;
+  --surface: #111113;
+  --surface-sunken: #101012;
 
-  --fg: #f3f6f9;
-  --muted: #b3bdcc;
-  --subtle: #8f9bad;
+  --fg: #ededef;
+  --muted: #b4b4bb;
+  --subtle: #93939b; /* at least 4.5:1 on every dark surface, including the warning tint */
   --on-accent: #ffffff;
-  --primary: #f3f6f9;
-  --on-primary: #0b0f14;
+  --primary: #ededef;
+  --on-primary: #0a0a0b;
 
-  --line: rgba(255, 255, 255, 0.14);
-  --line-control: rgba(255, 255, 255, 0.28);
+  --line: rgba(255, 255, 255, 0.1);
+  --line-control: rgba(255, 255, 255, 0.24);
   --line-strong: rgba(77, 110, 240, 0.55);
-  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline: rgba(255, 255, 255, 0.06);
   --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
 
   --blue-soft: #8ea2ff;

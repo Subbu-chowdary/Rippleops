@@ -161,3 +161,13 @@ describe("followUps", () => {
     expect(followUps({ ...base, intent: "propose_work_order", graph_path: ["Machine:X"] })).toEqual([]);
   });
 });
+
+describe("readable sources", () => {
+  it("names a source by its heading, or a cleaned id", async () => {
+    const { sourceLabel, stripInlineCite } = await import("./askModel");
+    expect(sourceLabel({ id: "c1", text: "# Compressor Maintenance SOP — Pressure Drop\n\nStep 4" })).toBe("Compressor Maintenance SOP");
+    expect(sourceLabel({ id: "c2", doc_id: "doc-plant-documents-2f65a1b9", text: "Line 3 pressure drop" })).toBe("plant documents");
+    expect(sourceLabel({ id: "c3", doc_id: "doc-sop-comp" })).toBe("sop comp");
+    expect(stripInlineCite("On LINE3-COMP: ## Step 4 — Replace the seal [doc-sop p.4].")).toBe("On LINE3-COMP: Step 4 — Replace the seal.");
+  });
+});

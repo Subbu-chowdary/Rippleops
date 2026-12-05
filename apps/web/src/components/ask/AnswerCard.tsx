@@ -1,7 +1,7 @@
 import { FileText, GitBranch, ListTree, ThumbsDown, ThumbsUp } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { Turn } from "../../lib/api";
-import { describeConflict, followUps, intentLabel, localeLabel, sourceLanguages, stripInlineCite } from "../../lib/askModel";
+import { describeConflict, followUps, intentLabel, localeLabel, sourceLabel, sourceLanguages, stripInlineCite } from "../../lib/askModel";
 import { Button, StatusChip, cx } from "../ui";
 import { LatencyStrip } from "./LatencyStrip";
 import type { EvidenceTab } from "./EvidencePanel";
@@ -18,11 +18,6 @@ type Props = {
   onOpenEvidence: (tab: EvidenceTab, index?: number) => void;
   onFollowUp: (text: string) => void;
 };
-
-function shortName(id: string): string {
-  const base = id.split("/").pop() ?? id;
-  return base.length > 26 ? `${base.slice(0, 24)}…` : base;
-}
 
 /** One answer: the text, the sources it rests on, conflicts that block action, and what to ask next. */
 export function AnswerCard({ turn, lang, isLast, feedback, selectedSource, onFeedback, onOpenEvidence, onFollowUp }: Props) {
@@ -75,7 +70,7 @@ export function AnswerCard({ turn, lang, isLast, feedback, selectedSource, onFee
                 <FileText aria-hidden size={14} className="shrink-0" />
                 <span className="sr-only">Source</span>
                 <span className="font-semibold text-fg">{i + 1}</span>
-                <span className="truncate">{shortName(c.doc_id ?? c.id)}</span>
+                <span className="truncate">{sourceLabel(c)}</span>
               </button>
             </li>
           ))}

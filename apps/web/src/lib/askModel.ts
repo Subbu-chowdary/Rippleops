@@ -28,7 +28,26 @@ export function intentLabel(intent: string): string {
 
 /** Spoken answers end with "[doc p.N]"; the console shows numbered source markers instead. */
 export function stripInlineCite(text: string): string {
-  return text.replace(/\s*\[[\w.\-]+ p\.[\w?]+\]\.?/g, ".").replace(/\.\./g, ".").trim();
+  return text
+    .replace(/\s*\[[\w.\-]+ p\.[\w?]+\]\.?/g, ".")
+    .replace(/(^|\s)#{1,6}\s+/g, "$1") // markdown heading marks from retrieved text ("## Step 4")
+    .replace(/\.\./g, ".")
+    .trim();
+}
+
+/**
+ * A readable name for a source: the document's first heading when the excerpt has one ("Compressor Maintenance SOP"),
+ * otherwise its id without the "doc-" prefix and the hash a sync adds ("plant documents", "sop comp").
+ */
+export function sourceLabel(c: { id: string; text?: string; doc_id?: string }): string {
+  const heading = c.text?.match(/^\s*#{1,6}\s+(.+?)\s*$/m)?.[1];
+  if (heading) return heading.replace(/\s+[—-]\s+.*$/, "").slice(0, 40);
+  const id = (c.doc_id ?? c.id).split("/").pop() ?? c.id;
+  return id
+    .replace(/^doc-/, "")
+    .replace(/-[0-9a-f]{6,}$/i, "")
+    .replace(/[-_]+/g, " ")
+    .slice(0, 40);
 }
 
 export type LatencySegment = { key: string; label: string; ms: number };
