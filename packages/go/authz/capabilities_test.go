@@ -199,3 +199,22 @@ func TestRouteRequirements(t *testing.T) {
 		}
 	}
 }
+
+func TestOrgRoleFor(t *testing.T) {
+	cases := []struct {
+		caps []Capability
+		want string
+	}{
+		{PresetCapabilities(PresetAdmin), "admin"},
+		{PresetCapabilities(PresetManager), "admin"},
+		{PresetCapabilities(PresetWorker), "operator"},
+		{[]Capability{CapAsk, CapSourcesManage}, "operator"},
+		{[]Capability{CapAsk, CapOwnHistory}, "viewer"},
+		{nil, ""},
+	}
+	for _, tc := range cases {
+		if got := OrgRoleFor(Effective(tc.caps, nil, "")); got != tc.want {
+			t.Errorf("%v: got %q want %q", tc.caps, got, tc.want)
+		}
+	}
+}

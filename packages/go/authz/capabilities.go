@@ -293,3 +293,18 @@ func ParseCapabilities(in []string) []Capability {
 	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
 	return out
 }
+
+// OrgRoleFor is the organisation-level role that GraphAccess understands, derived from capabilities, so graph
+// membership rules stay in GraphAccess and are not re-implemented: managing graphs makes you admin of every graph,
+// raising work orders or managing sources lets you write the default graph, anything else reads.
+func OrgRoleFor(s CapSet) string {
+	switch {
+	case s.Has(CapGraphsManage):
+		return "admin"
+	case s.Has(CapSourcesManage), s.Has(CapWorkOrders):
+		return "operator"
+	case len(s) > 0:
+		return "viewer"
+	}
+	return ""
+}
