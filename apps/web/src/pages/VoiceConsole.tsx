@@ -444,7 +444,7 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
             <div role="log" aria-live="polite" aria-label="Conversation" className="space-y-5">
               {items.map((item, idx) => (
                 <section key={item.id} className="space-y-3">
-                  <p className="ml-auto w-fit max-w-[85%] rounded-xl bg-primary px-4 py-2 text-sm text-on-primary">{item.query}</p>
+                  <p className="ml-auto w-fit max-w-[85%] rounded-2xl bg-fg/[0.06] px-4 py-2.5 text-base text-fg">{item.query}</p>
                   {item.error ? (
                     <ErrorNotice
                       error={item.error}
