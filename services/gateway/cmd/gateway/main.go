@@ -100,7 +100,7 @@ func main() {
 	mux.Handle("/api/graphs", proxy(authURL, "/api/graphs", "/v1/graphs", ""))
 	mux.Handle("/api/graphs/", proxy(authURL, "/api/graphs", "/v1/graphs", ""))
 	mux.Handle("/v1/admin/", proxy(authURL, "", "", ""))
-	mux.Handle("/v1/graph/", proxy(graphURL, "/v1/graph", "", ""))
+	mux.Handle("/v1/graph/", proxy(graphURL, "", "", "")) // the graph service serves /v1/graph/* as is
 	mux.Handle("/v1/search", proxy(graphURL, "", "", ""))
 	mux.Handle("/v1/search/", proxy(graphURL, "", "", ""))
 	mux.Handle("/v1/schema", proxy(graphURL, "", "", ""))
