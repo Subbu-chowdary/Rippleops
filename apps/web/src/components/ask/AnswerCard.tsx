@@ -1,3 +1,4 @@
+import { SpotlightCard } from "../../bits/SpotlightCard";
 import { FileText, GitBranch, ListTree, ThumbsDown, ThumbsUp } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { Turn } from "../../lib/api";
@@ -58,8 +59,7 @@ export function AnswerCard({ turn, lang, isLast, feedback, selectedSource, onFee
         <ul aria-label="Sources" className="grid gap-2 sm:grid-cols-2">
           {citations.slice(0, 4).map((c, i) => (
             <li key={c.id}>
-              <button
-                type="button"
+              <SpotlightCard
                 title={c.doc_id ?? c.id}
                 aria-pressed={selectedSource === i}
                 onClick={() => onOpenEvidence("sources", i)}
@@ -79,7 +79,7 @@ export function AnswerCard({ turn, lang, isLast, feedback, selectedSource, onFee
                   </span>
                   <span className="mt-0.5 line-clamp-2 text-xs text-muted">{stripInlineCite(c.text ?? "").replace(/\s+/g, " ")}</span>
                 </span>
-              </button>
+              </SpotlightCard>
             </li>
           ))}
         </ul>

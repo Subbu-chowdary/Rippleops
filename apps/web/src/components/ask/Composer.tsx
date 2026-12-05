@@ -1,3 +1,4 @@
+import { ShinyText } from "../../bits/ShinyText";
 import { Mic, SendHorizontal, Square } from "lucide-react";
 import { useEffect, useRef, type FormEvent, type KeyboardEvent } from "react";
 import { LOCALES } from "../../lib/askModel";
@@ -102,7 +103,7 @@ export function Composer(p: Props) {
           </label>
         )}
         <span role="status" className="min-w-0 flex-1 truncate text-right text-xs text-subtle max-sm:sr-only">
-          {p.statusText}
+          {/working|thinking|connecting|listening|speaking|…/i.test(p.statusText) && !/^tap/i.test(p.statusText) ? <ShinyText text={p.statusText} /> : p.statusText}
         </span>
         {!p.liveMode && (p.speaking || p.busy) && (
           <Button variant="secondary" onClick={p.onStop}>

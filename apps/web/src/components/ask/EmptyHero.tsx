@@ -1,3 +1,4 @@
+import { BlurText } from "../../bits/BlurText";
 import type { ReactNode } from "react";
 import { ClipboardCheck, MessageSquare, Package, type LucideIcon } from "lucide-react";
 import { SAMPLE_PROMPTS, localeLabel, type SampleKind } from "../../lib/askModel";
@@ -47,7 +48,7 @@ export function EmptyHero({ composer, busy, onPick, greeting }: Props) {
       <RippleMark className="mt-auto" />
       <div className="space-y-2">
         {greeting && <p className="text-sm font-medium text-subtle">{greeting}</p>}
-        <h2 className="text-2xl font-semibold tracking-tight text-fg">What can I help you find?</h2>
+        <BlurText as="h2" text="What can I help you find?" className="text-2xl font-semibold tracking-tight text-fg" />
         <p className="mx-auto max-w-[46ch] text-sm text-muted">Ask in the language you speak. Every answer names its source, and nothing is written until you confirm.</p>
       </div>
       <div className="w-full max-w-[40rem] rounded-xl text-left shadow-[0_8px_30px_rgba(0,0,0,0.06)]">{composer}</div>

@@ -1,3 +1,5 @@
+import { motion, useReducedMotion } from "motion/react";
+import { CountUp } from "../bits/CountUp";
 import { AlertTriangle, Check, ClipboardCheck, Clock, Plus, Search, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -67,7 +69,7 @@ export function Actions() {
               onClick={() => setFilter(f.id)}
               className={cx("pressable touch rounded-md px-3 text-sm", filter === f.id ? "bg-fg/[0.07] font-semibold text-fg" : "text-muted hover:bg-fg/[0.04] hover:text-fg hover:text-fg")}
             >
-              {f.label} <span className="ml-1 tabular-nums text-subtle">{counts[f.id]}</span>
+              {f.label} <CountUp to={counts[f.id]} className="ml-1 text-subtle" />
             </button>
           ))}
         </div>
@@ -246,6 +248,8 @@ function timeOf(iso?: string): string {
  * coloured bar (green created, blue waiting, red needs attention). A row opens the details.
  */
 function Timeline({ rows, onOpen }: { rows: ProposalRow[]; onOpen: (r: ProposalRow) => void }) {
+  // Entries arrive in order (after React Bits' Animated List); reduced motion shows them at once.
+  const reduce = useReducedMotion();
   const groups: { day: string; items: ProposalRow[] }[] = [];
   for (const r of rows) {
     const d = dayOf(r.created_at);
@@ -258,12 +262,18 @@ function Timeline({ rows, onOpen }: { rows: ProposalRow[]; onOpen: (r: ProposalR
         <section key={g.day} aria-label={g.day} role="listitem" className="space-y-3">
           <h2 className="text-sm font-semibold text-muted">{g.day}</h2>
           <ol className="relative space-y-4 border-l border-line pl-7">
-            {g.items.map((r) => {
+            {g.items.map((r, i) => {
               const st = describeStatus(r);
               const n = NODE[st.tone] ?? NODE.neutral;
               const Icon = n.icon;
               return (
-                <li key={r.id} className="relative">
+                <motion.li
+                  key={r.id}
+                  className="relative"
+                  initial={reduce ? false : { opacity: 0, x: -6 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.22, delay: reduce ? 0 : Math.min(i, 8) * 0.04, ease: [0.2, 0, 0, 1] }}
+                >
                   <span aria-hidden className={cx("absolute -left-[45px] top-0 flex h-8 w-8 items-center justify-center rounded-full ring-4 ring-canvas", n.ring)}>
                     <Icon size={15} />
                   </span>
@@ -280,7 +290,7 @@ function Timeline({ rows, onOpen }: { rows: ProposalRow[]; onOpen: (r: ProposalR
                       {r.last_error && <span className="truncate text-xs text-danger">{r.last_error}</span>}
                     </span>
                   </button>
-                </li>
+                </motion.li>
               );
             })}
           </ol>

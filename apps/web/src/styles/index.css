@@ -89,3 +89,13 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* Shiny Text sweep (src/bits/ShinyText.tsx); never runs with reduced motion because the component renders plain text. */
+@keyframes shine {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
