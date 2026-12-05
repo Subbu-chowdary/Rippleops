@@ -31,6 +31,8 @@ PEOPLE = [
     ("manager@rippleops.demo", "Demo Manager", "manager"),
     ("worker@rippleops.demo", "Demo Worker", "worker"),
 ]
+# Accounts that already exist get an explicit role instead of the "before roles" fallback.
+EXISTING_ROLES = {ADMIN: "admin", "operator@rippleops.demo": "worker"}
 
 
 def call(method: str, path: str, token: str = "", body: dict | None = None) -> tuple[int, dict]:
@@ -98,6 +100,11 @@ def main() -> int:
             uid = existing[email]["user_id"]
         s, _ = call("PUT", f"/v1/admin/users/{uid}/role", tok, {"role_id": roles[preset]["id"]})
         step(f"give {email} the {roles[preset]['name']} role", s == 204, str(s))
+
+    for email, preset in EXISTING_ROLES.items():
+        if email in existing:
+            s, _ = call("PUT", f"/v1/admin/users/{existing[email]['user_id']}/role", tok, {"role_id": roles[preset]["id"]})
+            step(f"give {email} the {roles[preset]['name']} role", s == 204, str(s))
 
     print("\nDone. Sign in as the admin, the manager or the worker to see each product.")
     return 0
