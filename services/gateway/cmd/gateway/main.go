@@ -217,10 +217,11 @@ func main() {
 	})))
 
 	graphs := newGraphResolver(authURL)
+	gate := newCapabilityGate(authURL)
 	trusted, _ := strconv.Atoi(env("RIPPLEOPS_TRUSTED_PROXIES", "0"))
 	pub := newPublicAPI(authURL, graphURL, voiceURL, jwtSecret, serviceToken, trusted)
 	apps := newChatApps(pub, os.Getenv("RIPPLEOPS_CHAT_KEY"), os.Getenv("RIPPLEOPS_SLACK_SIGNING_SECRET"), os.Getenv("RIPPLEOPS_SLACK_BOT_TOKEN"), os.Getenv("RIPPLEOPS_TEAMS_SECURITY_TOKEN"))
-	handler := rateLimit(trusted, pub.Middleware(apps.Middleware(wsAuth(corsOrigins, edgeGate(apiKey, jwtSecret, serviceToken)(authz.CORS(corsOrigins)(graphs.Middleware(mux)))))))
+	handler := rateLimit(trusted, dropInternalHeaders(pub.Middleware(apps.Middleware(wsAuth(corsOrigins, edgeGate(apiKey, jwtSecret, serviceToken)(authz.CORS(corsOrigins)(gate.Middleware(graphs.Middleware(mux)))))))))
 	httpServer := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -300,6 +301,9 @@ func forward(w http.ResponseWriter, r *http.Request, target, serviceToken string
 		http.Error(w, "bad gateway", http.StatusBadGateway)
 		return
 	}
+	// Keep the length: without it the body goes upstream chunked, and the Python ingest service (which reads exactly
+	// Content-Length bytes) saw an empty body, so a connector created through the console lost all its settings.
+	req.ContentLength = r.ContentLength
 	req.Header = r.Header.Clone()
 	injectOrgHeader(req)
 	injectServiceToken(req, serviceToken)

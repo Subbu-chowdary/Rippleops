@@ -1,11 +1,13 @@
 import { History, PanelRight } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import { VoiceOrb, type OrbState } from "../components/ask/VoiceOrb";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { freeVoiceSupported, listenOnce, speak, stopSpeaking, type FreeVoiceLang } from "../freeVoice";
 import { getClaimConflicts, getSchema, postTurn, type Schema } from "../lib/api";
 import { useLiveVoice } from "../lib/useLiveVoice";
 import type { LiveTurn } from "../lib/liveTurns";
-import { SAMPLE_PROMPTS, isConfirmUtterance, localeLabel, pendingAction, turnCompletedAction, type ThreadItem } from "../lib/askModel";
+import { isConfirmUtterance, pendingAction, turnCompletedAction, type ThreadItem } from "../lib/askModel";
 import {
   getCurrentId,
   loadAll,
@@ -25,6 +27,7 @@ import { ActionCard } from "../components/ask/ActionCard";
 import { AnswerCard, type Feedback } from "../components/ask/AnswerCard";
 import { Composer } from "../components/ask/Composer";
 import { EvidencePanel, type EvidenceTab } from "../components/ask/EvidencePanel";
+import { EmptyHero } from "../components/ask/EmptyHero";
 import { HistoryRail } from "../components/ask/HistoryRail";
 import { ErrorNotice } from "../components/ErrorNotice";
 import { Button, EmptyState, IconButton, Sheet, cx } from "../components/ui";
@@ -45,7 +48,8 @@ function useInitialConversation(): Conversation {
   }, []);
 }
 
-export function VoiceConsole() {
+/** `bare` is the worker app: no console tab bar on phones, so the page uses the full height under the top bar. */
+export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
   const [params, setParams] = useSearchParams();
   const size = useSizeClass();
   const initial = useInitialConversation();
@@ -60,7 +64,8 @@ export function VoiceConsole() {
   const [evidenceSource, setEvidenceSource] = useState<number | undefined>();
   const [historyOpen, setHistoryOpen] = useState(false);
   const { current: graph } = useGraph();
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
+  const isAdmin = can("agents_manage"); // may see draft agents in the picker
   const [agents, setAgents] = useState<Agent[]>([]);
   const [agentId, setAgentId] = useState(() => selectedAgentId(graph.id));
   const [schema, setSchema] = useState<Schema | null>(null);
@@ -126,8 +131,11 @@ export function VoiceConsole() {
       return list;
     });
     setCurrentId(conv.id);
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    endRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "end" });
+    // Follow the conversation as it grows; an empty page stays at the top so its headline is never scrolled away.
+    if (items.length > 0) {
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      endRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "end" });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, proposalId, conv.id]);
 
@@ -291,6 +299,9 @@ export function VoiceConsole() {
   const evidenceTurnItem = items.find((it) => it.id === evidenceItem && it.turn) ?? lastAnswered;
   const evidencePanelOpen = dockedEvidence || evidenceOpen;
 
+  const reduceMotion = useReducedMotion();
+  // One state for the orb whichever engine is in use.
+  const orbState: OrbState = liveMode ? (live.ui as OrbState) : listening ? "listening" : busy ? "thinking" : speaking ? "speaking" : "idle";
   const liveLabels = { idle: "Tap the mic to start Gemini Live", connecting: "Connecting…", listening: "Listening. Just talk.", thinking: "Thinking…", speaking: "Speaking. Talk to interrupt." } as const;
   const statusText = liveMode
     ? liveLabels[live.ui]
@@ -321,25 +332,56 @@ export function VoiceConsole() {
       ? "grid-cols-[minmax(0,1fr)_380px]"
       : "grid-cols-[minmax(0,1fr)]";
 
+  // One composer: in the middle of an empty page (the first thing to do is ask), docked at the bottom once a
+  // conversation has started.
+  const heroMode = empty && !noKnowledge;
+  const composerEl = (
+    <Composer
+        query={query}
+        onQuery={setQuery}
+        onSend={() => void send(query)}
+        lang={lang}
+        onLang={setLang}
+        liveAvailable={live.available}
+        liveMode={liveMode}
+        liveActive={live.active}
+        liveConnecting={live.ui === "connecting"}
+        liveSpeaking={live.ui === "speaking"}
+        engine={engine}
+        onEngine={setEngine}
+        listening={listening}
+        busy={busy}
+        speaking={speaking}
+        ttsOn={ttsOn}
+        onTts={setTtsOn}
+        statusText={statusText}
+        micError={micError}
+        micLevel={live.level}
+        onMic={() => void micTurn()}
+        onStop={stop}
+      />
+  );
+
   return (
-    <div className={cx("grid h-[calc(100dvh-7.5rem)] min-h-0 sm:h-[calc(100dvh-3.5rem)]", cols)} data-testid="ask-workspace" data-size={size}>
+    <div className={cx("grid min-h-0", bare ? "h-[calc(100dvh-3.5rem)]" : "h-[calc(100dvh-7.5rem)] sm:h-[calc(100dvh-3.5rem)]", cols)} data-testid="ask-workspace" data-size={size}>
       {showHistoryRail && <aside aria-label="History" className="min-h-0 border-r border-line bg-sunken">{historyRail}</aside>}
 
       <section aria-label="Conversation" className="flex min-h-0 min-w-0 flex-col">
-        <div className="flex items-center gap-2 border-b border-line px-4 py-2 md:px-6">
+        <div className="flex items-center gap-3 border-b border-line px-4 py-2 md:px-6">
+          <VoiceOrb state={orbState} level={live.level} size={32} />
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-lg font-semibold text-fg">{items.length ? titleFrom(items) : "Ask"}</h1>
-            <p className="truncate text-xs text-subtle">
-              {schema ? `${schema.backend} · ${schema.chunk_count} indexed chunks` : "Connecting to the graph…"} ·{" "}
-              {liveMode ? (
-                `Gemini Live${live.status?.model ? ` (${live.status.model})` : ""}`
-              ) : live.unsupported && live.configured ? (
-                <span title={live.unsupported}>browser speech (Gemini Live needs HTTPS or localhost)</span>
-              ) : (
-                <span title={live.status?.missing?.length ? `Gemini Live needs: ${live.status.missing.join(", ")}` : undefined}>
-                  browser speech{live.configured ? "" : " (Gemini Live not configured)"}
-                </span>
-              )}
+            {/* Plain words for everyone; the technical detail (store, model, what Live is missing) is in the tooltip. */}
+            <p
+              className="truncate text-xs text-subtle"
+              title={[
+                schema ? `${schema.backend} · ${schema.chunk_count} indexed chunks` : "",
+                liveMode ? `Gemini Live${live.status?.model ? ` (${live.status.model})` : ""}` : live.unsupported || (live.status?.missing?.length ? `Gemini Live needs: ${live.status.missing.join(", ")}` : ""),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            >
+              {schema === null ? "Connecting…" : liveMode ? "Live voice is ready" : "Voice works in this browser; you can also type"}
             </p>
           </div>
           {choices.length > 0 && (
@@ -387,7 +429,7 @@ export function VoiceConsole() {
                 title="No knowledge indexed yet"
                 description="Answers need connected sources. Connect your first data source to start asking questions."
                 action={
-                  <Link to="/app/knowledge/connectors" className="pressable touch inline-flex items-center rounded-md bg-blue px-5 text-sm font-semibold text-on-accent">
+                  <Link to="/app/knowledge/connectors" className="pressable touch inline-flex items-center rounded-md bg-primary px-5 text-sm font-semibold text-on-primary">
                     Connect a source
                   </Link>
                 }
@@ -395,40 +437,26 @@ export function VoiceConsole() {
             )}
 
             {empty && !noKnowledge && (
-              <section aria-label="Sample questions" className="space-y-4 pt-4">
-                <div>
-                  <h2 className="text-2xl font-semibold text-fg">What do you need to know?</h2>
-                  <p className="mt-1 max-w-[60ch] text-sm text-muted">
-                    Ask in the language you speak. Answers cite the source they came from, and nothing is written until you confirm.
-                  </p>
-                </div>
-                <ul className="grid gap-2 sm:grid-cols-2">
-                  {SAMPLE_PROMPTS.map((p) => (
-                    <li key={p.text}>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => {
-                          setLang(p.lang);
-                          void send(p.text, { lang: p.lang });
-                        }}
-                        className="pressable touch h-full w-full rounded-xl border border-line bg-surface p-3 text-left hover:border-blue/60 disabled:opacity-50"
-                      >
-                        <span className="block text-sm text-fg">{p.text}</span>
-                        <span className="mt-1 block text-xs text-subtle">
-                          {p.hint} · {localeLabel(p.lang)}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
+              <EmptyHero
+                composer={composerEl}
+                busy={busy}
+                onPick={(text, l) => {
+                  setLang(l);
+                  void send(text, { lang: l });
+                }}
+              />
             )}
 
             <div role="log" aria-live="polite" aria-label="Conversation" className="space-y-5">
               {items.map((item, idx) => (
-                <section key={item.id} className="space-y-3">
-                  <p className="ml-auto w-fit max-w-[85%] rounded-xl bg-blue px-4 py-2 text-sm text-on-accent">{item.query}</p>
+                <motion.section
+                  key={item.id}
+                  className="space-y-3"
+                  initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.2, ease: "easeOut" }}
+                >
+                  <p className="ml-auto w-fit max-w-[85%] rounded-2xl bg-fg/[0.06] px-4 py-2.5 text-base text-fg">{item.query}</p>
                   {item.error ? (
                     <ErrorNotice
                       error={item.error}
@@ -446,18 +474,18 @@ export function VoiceConsole() {
                       onFollowUp={(t) => void send(t)}
                     />
                   ) : (
-                    <div aria-busy="true" className="animate-pulse space-y-2 rounded-xl border border-line bg-surface p-5">
+                    <div aria-busy="true" className="animate-pulse space-y-2 py-2 sm:pl-8">
                       <div className="h-3 w-2/3 rounded-md bg-fg/10" />
                       <div className="h-3 w-1/2 rounded-md bg-fg/10" />
                       <p className="sr-only">Thinking</p>
                     </div>
                   )}
-                </section>
+                </motion.section>
               ))}
               {liveMode && live.active && (live.partial.query || live.partial.answer) && (
                 <section aria-label="Live conversation in progress" className="space-y-2">
-                  {live.partial.query && <p className="ml-auto w-fit max-w-[85%] rounded-xl bg-blue/70 px-4 py-2 text-sm text-on-accent">{live.partial.query}</p>}
-                  {live.partial.answer && <p className="max-w-[60ch] rounded-xl border border-line bg-surface p-4 text-base leading-relaxed text-fg">{live.partial.answer}</p>}
+                  {live.partial.query && <p className="ml-auto w-fit max-w-[85%] rounded-2xl bg-fg/[0.06] px-4 py-2.5 text-base text-muted">{live.partial.query}</p>}
+                  {live.partial.answer && <p className="max-w-[60ch] text-base leading-relaxed text-fg sm:pl-8">{live.partial.answer}</p>}
                 </section>
               )}
               {pending && (
@@ -486,32 +514,7 @@ export function VoiceConsole() {
           </div>
         </div>
 
-        <div className="border-t border-line bg-canvas px-4 py-3 md:px-6">
-          <Composer
-            query={query}
-            onQuery={setQuery}
-            onSend={() => void send(query)}
-            lang={lang}
-            onLang={setLang}
-            liveAvailable={live.available}
-            liveMode={liveMode}
-            liveActive={live.active}
-            liveConnecting={live.ui === "connecting"}
-            liveSpeaking={live.ui === "speaking"}
-            engine={engine}
-            onEngine={setEngine}
-            listening={listening}
-            busy={busy}
-            speaking={speaking}
-            ttsOn={ttsOn}
-            onTts={setTtsOn}
-            statusText={statusText}
-            micError={micError}
-            micLevel={live.level}
-            onMic={() => void micTurn()}
-            onStop={stop}
-          />
-        </div>
+        {!heroMode && <div className="border-t border-line bg-canvas px-4 py-3 md:px-6">{composerEl}</div>}
       </section>
 
       {!sheetEvidence && evidencePanelOpen && (

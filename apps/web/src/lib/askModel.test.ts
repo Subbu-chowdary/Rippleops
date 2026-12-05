@@ -26,6 +26,15 @@ describe("latencySegments", () => {
     expect(latencySegments(t).find((s) => s.key === "other")?.ms).toBe(65);
   });
 
+  it("shows Gemini's own time for a Live turn instead of leaving it in Other", () => {
+    // 13.8 s from end of speech to first audio, 52 ms of it a tool call: the rest is the model, not "Other".
+    const t = { latency_ms: 13849, retrieve_ms: 5, model_ms: 13797 };
+    const segs = latencySegments(t);
+    expect(segs.find((s) => s.key === "model")?.ms).toBe(13797);
+    expect(segs.find((s) => s.key === "other")?.ms).toBe(47);
+    expect(turnTotalMs(t)).toBe(13849);
+  });
+
   it("never shows a negative bucket when measured parts exceed the total", () => {
     const t = { latency_ms: 10, intent_ms: 8, retrieve_ms: 9, speak_ms: 3 };
     expect(latencySegments(t).every((s) => s.ms > 0)).toBe(true);
@@ -150,5 +159,15 @@ describe("followUps", () => {
   it("offers nothing without a path or for other intents", () => {
     expect(followUps(base)).toEqual([]);
     expect(followUps({ ...base, intent: "propose_work_order", graph_path: ["Machine:X"] })).toEqual([]);
+  });
+});
+
+describe("readable sources", () => {
+  it("names a source by its heading, or a cleaned id", async () => {
+    const { sourceLabel, stripInlineCite } = await import("./askModel");
+    expect(sourceLabel({ id: "c1", text: "# Compressor Maintenance SOP — Pressure Drop\n\nStep 4" })).toBe("Compressor Maintenance SOP");
+    expect(sourceLabel({ id: "c2", doc_id: "doc-plant-documents-2f65a1b9", text: "Line 3 pressure drop" })).toBe("plant documents");
+    expect(sourceLabel({ id: "c3", doc_id: "doc-sop-comp" })).toBe("sop comp");
+    expect(stripInlineCite("On LINE3-COMP: ## Step 4 — Replace the seal [doc-sop p.4].")).toBe("On LINE3-COMP: Step 4 — Replace the seal.");
   });
 });

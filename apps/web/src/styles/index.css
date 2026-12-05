@@ -39,12 +39,20 @@
   --color-subtle: var(--subtle);
   --color-on-accent: var(--on-accent);
   --color-line: var(--line);
+  --color-hairline: var(--hairline);
+  --color-line-control: var(--line-control);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
   --color-blue: var(--blue);
   --color-blue-soft: var(--blue-soft);
   --color-blue-deep: var(--blue-deep);
   --color-danger: var(--danger);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
+  /* Corner scale measured on the references: controls 8, cards 12, the composer and sheets 16, pills fully round. */
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
   --font-display: var(--font-display);
   --font-body: var(--font-body);
   --font-mono: var(--font-mono);

@@ -36,9 +36,10 @@ export function EvidencePanel({ turn, tab, onTab, selected, onClose }: Props) {
               role="tab"
               id={`ev-tab-${t.id}`}
               aria-selected={tab === t.id}
-              aria-controls={`ev-panel-${t.id}`}
+              // Only point at a panel that exists: with no answer yet there are no panels, just a hint.
+              aria-controls={turn ? `ev-panel-${t.id}` : undefined}
               onClick={() => onTab(t.id)}
-              className={cx("touch -mb-px border-b-2 px-3 text-sm font-semibold", tab === t.id ? "border-blue text-fg" : "border-transparent text-muted hover:text-fg")}
+              className={cx("touch -mb-px border-b-2 px-3 text-sm font-semibold", tab === t.id ? "border-fg text-fg" : "border-transparent text-muted hover:text-fg")}
             >
               {t.label}
               {t.id === "sources" && citations.length > 0 && <span className="ml-1.5 text-xs text-subtle">{citations.length}</span>}

@@ -12,6 +12,34 @@ from typing import Any
 
 _lock = threading.Lock()
 
+REDACTED = "[redacted]"
+
+# Key names whose values are credentials. A name ending in "_ref" is a pointer to a stored credential, not the
+# credential itself, so it stays visible (the console shows which reference a connector uses).
+_SENSITIVE = re.compile(r"(token|secret|password|passwd|api[_-]?key|authorization|cookie|private[_-]?key|credential)", re.I)
+
+
+def redact_secrets(value: Any) -> Any:
+    """A copy of a connector (or any response that embeds one) safe to send to a browser.
+
+    The registry keeps the real values because syncing needs them; nothing that leaves the service over HTTP should.
+    Header names in ``auth_headers`` stay visible so a person can see which headers are set, never their values.
+    """
+    if isinstance(value, dict):
+        out: dict[str, Any] = {}
+        for k, v in value.items():
+            key = str(k)
+            if key == "auth_headers" and isinstance(v, dict):
+                out[key] = {str(h): REDACTED for h in v}
+            elif _SENSITIVE.search(key) and not key.lower().endswith("_ref") and isinstance(v, str) and v:
+                out[key] = REDACTED
+            else:
+                out[key] = redact_secrets(v)
+        return out
+    if isinstance(value, list):
+        return [redact_secrets(v) for v in value]
+    return value
+
 ALLOWED_KINDS = {
     "custom",
     "jira",

@@ -102,21 +102,21 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, {"catalog": catalog_templates()})
             return
         if path.rstrip("/") == "/v1/connectors":
-            from rippleops_ingest.connectors import list_connectors
+            from rippleops_ingest.connectors import list_connectors, redact_secrets
 
             org = self._org_id(None)
-            self._json(200, {"connectors": list_connectors(org), "org_id": org})
+            self._json(200, redact_secrets({"connectors": list_connectors(org), "org_id": org}))
             return
         m = re.fullmatch(r"/v1/connectors/([^/]+)", path)
         if m and m.group(1) not in ("catalog", "documents"):
-            from rippleops_ingest.connectors import get_connector
+            from rippleops_ingest.connectors import get_connector, redact_secrets
 
             org = self._org_id(None)
             conn = get_connector(m.group(1), org)
             if not conn:
                 self._json(404, {"error": "not found"})
                 return
-            self._json(200, {"connector": conn, "org_id": org})
+            self._json(200, redact_secrets({"connector": conn, "org_id": org}))
             return
         self._json(404, {"error": "not found"})
 
@@ -210,7 +210,9 @@ class Handler(BaseHTTPRequestHandler):
                     template_id=template_id or None,
                     status=str(body["status"]) if body.get("status") else None,
                 )
-                self._json(200, {"status": "ok", "connector": conn, "org_id": org})
+                from rippleops_ingest.connectors import redact_secrets
+
+                self._json(200, redact_secrets({"status": "ok", "connector": conn, "org_id": org}))
             except ValueError as e:
                 self._json(400, {"error": str(e)})
             except Exception as e:  # noqa: BLE001
@@ -226,8 +228,10 @@ class Handler(BaseHTTPRequestHandler):
                 from rippleops_ingest.mcp_client import test_connector
 
                 org = self._org_id(self._read_json())
+                from rippleops_ingest.connectors import redact_secrets
+
                 result = test_connector(m_test.group(1), org_id=org)
-                self._json(200, result)
+                self._json(200, redact_secrets(result))
             except ValueError as e:
                 self._json(400, {"error": str(e)})
             except Exception as e:  # noqa: BLE001
@@ -243,8 +247,10 @@ class Handler(BaseHTTPRequestHandler):
                 from rippleops_ingest.mcp_client import sync_connector
 
                 org = self._org_id(self._read_json())
+                from rippleops_ingest.connectors import redact_secrets
+
                 result = sync_connector(m_sync.group(1), org_id=org)
-                self._json(200, result)
+                self._json(200, redact_secrets(result))
             except ValueError as e:
                 self._json(400, {"error": str(e)})
             except Exception as e:  # noqa: BLE001

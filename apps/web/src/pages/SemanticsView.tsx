@@ -51,7 +51,7 @@ export function SemanticsView() {
             </div>
             <p className="flex-1 text-sm text-muted">{row.blurb}</p>
             <div className="flex gap-2">
-              <Link to="/app/knowledge/graph" className="pressable touch inline-flex items-center rounded-md bg-blue px-3 text-sm font-semibold text-on-accent">
+              <Link to="/app/knowledge/graph" className="pressable touch inline-flex items-center rounded-md bg-primary px-3 text-sm font-semibold text-on-primary">
                 Open in Graph
               </Link>
               <Link to="/app/ask" className="pressable touch inline-flex items-center rounded-md border border-line px-3 text-sm font-semibold text-fg hover:bg-fg/[0.06]">

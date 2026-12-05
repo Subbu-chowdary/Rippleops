@@ -12,14 +12,14 @@ test.describe("shell layout", () => {
   }
 
   test("navigation matches the size class", async ({ page }) => {
-    await openApp(page, "/app");
+    await openApp(page, "/app/ask");
     const w = page.viewportSize()!.width;
     const rail = page.locator('aside[aria-label="Primary"]');
     const tabs = page.locator('nav[aria-label="Primary tabs"]');
     if (w < 640) {
       await expect(tabs).toBeVisible();
       await expect(rail).toBeHidden();
-      for (const name of ["Home", "Ask", "Activity", "Conflicts", "Sources"]) await expect(tabs.getByRole("link", { name: new RegExp(name) })).toBeVisible();
+      for (const name of ["Ask", "Activity", "Knowledge", "Sources", "Studio"]) await expect(tabs.getByRole("link", { name: new RegExp(name) })).toBeVisible();
       await expect(tabs.getByRole("button", { name: /More/ })).toBeVisible();
     } else {
       await expect(tabs).toBeHidden();
@@ -39,7 +39,7 @@ test.describe("shell layout", () => {
 
   test("collapsing the sidebar is remembered", async ({ page }) => {
     test.skip(page.viewportSize()!.width < 1440, "the collapse control shows at 1440 and up");
-    await openApp(page, "/app");
+    await openApp(page, "/app/ask");
     await page.getByRole("button", { name: "Collapse navigation" }).click();
     await expect.poll(async () => Math.round((await page.locator('aside[aria-label="Primary"]').boundingBox())!.width)).toBe(64);
     await page.reload();
@@ -49,16 +49,16 @@ test.describe("shell layout", () => {
   });
 
   test("conflict count shows on the Conflicts destination", async ({ page }) => {
-    await openApp(page, "/app");
+    await openApp(page, "/app/ask");
     await expect(page.getByLabel("1 unresolved").locator("visible=true").first()).toBeVisible();
   });
 
   test("phone More sheet lists the remaining destinations", async ({ page }) => {
     test.skip(page.viewportSize()!.width >= 640, "phone only");
-    await openApp(page, "/app");
+    await openApp(page, "/app/ask");
     await page.getByRole("button", { name: /More/ }).click();
     const sheet = page.getByRole("dialog", { name: "More" });
-    for (const name of ["Graph", "Lineage", "Relationships", "Semantics", "Graphs", "Documents", "Ingest runs", "Admin"]) await expect(sheet.getByRole("link", { name, exact: true })).toBeVisible();
+    for (const name of ["Members & access", "Graphs", "API keys", "Personal memory"]) await expect(sheet.getByRole("link", { name, exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
   });
@@ -67,7 +67,7 @@ test.describe("shell layout", () => {
 test.describe("command palette and keyboard", () => {
   test("Ctrl-K opens, filters, navigates and closes", async ({ page }) => {
     test.skip(page.viewportSize()!.width < 640, "keyboard shortcut path is for larger screens");
-    await openApp(page, "/app");
+    await openApp(page, "/app/ask");
     await page.keyboard.press("Control+k");
     const dialog = page.getByRole("dialog", { name: "Command palette" });
     await expect(dialog).toBeVisible();
@@ -81,7 +81,7 @@ test.describe("command palette and keyboard", () => {
 
   test("typed text can be asked from the palette", async ({ page }) => {
     test.skip(page.viewportSize()!.width < 640, "keyboard shortcut path is for larger screens");
-    await openApp(page, "/app");
+    await openApp(page, "/app/ask");
     await page.keyboard.press("Control+k");
     const dialog = page.getByRole("dialog", { name: "Command palette" });
     await expect(dialog).toBeVisible();
@@ -92,7 +92,7 @@ test.describe("command palette and keyboard", () => {
   });
 
   test("skip link moves focus to the main content", async ({ page }) => {
-    await openApp(page, "/app");
+    await openApp(page, "/app/ask");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible(); // let the page settle before the first Tab
     await page.keyboard.press("Tab");
     const skip = page.getByRole("link", { name: "Skip to content" });

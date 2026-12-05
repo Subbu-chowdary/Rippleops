@@ -95,13 +95,13 @@ func registerAgentRoutes(mux *http.ServeMux, st agentStore, jwtSecret string, mo
 		}
 		return c
 	}
-	admin := func(w http.ResponseWriter, r *http.Request) *authz.Claims {
+	need := func(w http.ResponseWriter, r *http.Request, cp authz.Capability) *authz.Claims {
 		c := claims(w, r)
 		if c == nil {
 			return nil
 		}
-		if !authz.HasRole(c, "admin") {
-			http.Error(w, "only organisation admins can manage agents", http.StatusForbidden)
+		if !can(r.Context(), st, c, cp) {
+			http.Error(w, "you do not have permission to do this", http.StatusForbidden)
 			return nil
 		}
 		return c
@@ -115,7 +115,7 @@ func registerAgentRoutes(mux *http.ServeMux, st agentStore, jwtSecret string, mo
 		if a.OrgID != c.OrgID {
 			return store.Agent{}, store.ErrNotFound
 		}
-		if !authz.HasRole(c, "admin") && a.Status != "published" {
+		if a.Status != "published" && !can(ctx, st, c, authz.CapAgentsManage) {
 			return store.Agent{}, store.ErrNotFound
 		}
 		if _, role, err := accessTo(ctx, st, c, a.GraphID); err != nil || !role.CanRead() {
@@ -142,7 +142,7 @@ func registerAgentRoutes(mux *http.ServeMux, st agentStore, jwtSecret string, mo
 		if c == nil {
 			return
 		}
-		isAdmin := authz.HasRole(c, "admin")
+		isAdmin := can(r.Context(), st, c, authz.CapAgentsManage)
 		all, err := st.ListAgents(r.Context(), c.OrgID, !isAdmin)
 		if err != nil {
 			agentErr(w, err)
@@ -163,7 +163,7 @@ func registerAgentRoutes(mux *http.ServeMux, st agentStore, jwtSecret string, mo
 	})
 
 	mux.HandleFunc("POST /v1/agents", func(w http.ResponseWriter, r *http.Request) {
-		c := admin(w, r)
+		c := need(w, r, authz.CapAgentsManage)
 		if c == nil {
 			return
 		}
@@ -245,7 +245,7 @@ func registerAgentRoutes(mux *http.ServeMux, st agentStore, jwtSecret string, mo
 	})
 
 	mux.HandleFunc("PUT /v1/agents/{id}", func(w http.ResponseWriter, r *http.Request) {
-		c := admin(w, r)
+		c := need(w, r, authz.CapAgentsManage)
 		if c == nil {
 			return
 		}
@@ -283,7 +283,7 @@ func registerAgentRoutes(mux *http.ServeMux, st agentStore, jwtSecret string, mo
 
 	setStatus := func(status string) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			c := admin(w, r)
+			c := need(w, r, authz.CapAgentsManage)
 			if c == nil {
 				return
 			}
@@ -308,7 +308,7 @@ func registerAgentRoutes(mux *http.ServeMux, st agentStore, jwtSecret string, mo
 	mux.HandleFunc("POST /v1/agents/{id}/unpublish", setStatus("draft"))
 
 	mux.HandleFunc("DELETE /v1/agents/{id}", func(w http.ResponseWriter, r *http.Request) {
-		c := admin(w, r)
+		c := need(w, r, authz.CapAgentsManage)
 		if c == nil {
 			return
 		}
@@ -327,7 +327,7 @@ func registerAgentRoutes(mux *http.ServeMux, st agentStore, jwtSecret string, mo
 
 	// Run history holds what colleagues asked, so only organisation admins read it.
 	mux.HandleFunc("GET /v1/agent-runs", func(w http.ResponseWriter, r *http.Request) {
-		c := admin(w, r)
+		c := need(w, r, authz.CapActivityView)
 		if c == nil {
 			return
 		}
@@ -350,7 +350,7 @@ func registerAgentRoutes(mux *http.ServeMux, st agentStore, jwtSecret string, mo
 	// Audit export: an admin downloads their organisation's runs as CSV for a date range (default: last 30 days).
 	// Cells that start with = + - @ are prefixed so a spreadsheet will not run them as formulas.
 	mux.HandleFunc("GET /v1/agent-runs/export", func(w http.ResponseWriter, r *http.Request) {
-		c := admin(w, r)
+		c := need(w, r, authz.CapRunsExport)
 		if c == nil {
 			return
 		}

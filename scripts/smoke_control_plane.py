@@ -334,6 +334,61 @@ def run_checks(r: Run) -> None:
     s, raw, _ = r.gw("GET", "/api/audit-events?limit=200&org_id=" + str(admin_user.get("org_id")), token=other_tok)
     r.check("a query parameter cannot choose the organisation", s == 200 and gid not in raw.decode() and aid not in raw.decode(), raw.decode()[:200])
 
+    print("\n== roles and capabilities (what each person may do, enforced by the gateway)")
+    s, raw, _ = r.gw("GET", "/api/auth/me", token=op_tok)
+    me = r.js(raw) or {}
+    r.check("a worker's /me lists ask, work orders and own history, and no console", s == 200
+            and set(me.get("capabilities") or []) == {"ask", "work_orders", "own_history"} and me.get("console") is False, f"{s} {me.get('capabilities')} {me.get('console')}")
+    s, raw, _ = r.gw("GET", "/api/auth/me", token=admin_tok)
+    r.check("the admin's /me holds every capability and the console", s == 200 and "members_manage" in ((r.js(raw) or {}).get("capabilities") or []) and (r.js(raw) or {}).get("console") is True, raw.decode()[:200])
+    s, raw, _ = r.gw("GET", "/v1/admin/roles", token=admin_tok)
+    roles = {x.get("preset"): x for x in ((r.js(raw) or {}).get("roles") or [])}
+    r.check("an organisation starts with the Admin, Manager and Worker roles", s == 200 and {"admin", "manager", "worker"} <= set(roles), raw.decode()[:200])
+    # A worker is kept out of everything that is not the voice page, at the gateway, whatever the browser shows.
+    for method, path, body in [
+        ("GET", "/api/graph/overview", None), ("GET", "/api/lineage", None), ("GET", "/api/store/stats", None),
+        ("GET", "/api/connectors", None), ("POST", "/api/connectors", {"app_id": "x"}), ("POST", "/v1/ingest/batch", {}),
+        ("POST", "/v1/workers/run", {}), ("POST", "/v1/seed", {}), ("GET", "/api/claims/contradictions", None),
+        ("POST", "/api/claims/conflicts/resolve", {}), ("GET", "/v1/admin/ingest-jobs", None), ("GET", "/v1/auth/oauth/refs", None),
+        ("GET", "/v1/admin/roles", None), ("GET", "/v1/admin/access", None), ("GET", "/api/agent-runs/export", None),
+    ]:
+        s, raw, _ = r.gw(method, path, token=op_tok, body=body)
+        r.expect(f"a worker is refused {method} {path}", s, 403, raw)
+    s, raw, _ = r.gw("GET", "/api/nothing-here", token=admin_tok)
+    r.expect("a route the gateway does not know is refused, even for an admin", s, 404, raw)
+    # A client cannot borrow the internal service header to choose another organisation.
+    s, raw, _ = r.gw("POST", "/api/search", headers={"X-RippleOps-Service-Token": "guess", "X-RippleOps-Org": str(admin_user.get("org_id"))}, body={"query": "seal"})
+    r.expect("a request with no sign-in and a made-up service header is refused", s, 401, raw)
+
+    # The admin turns one capability on for one person; it applies within the gateway's short cache window.
+    s, raw, _ = r.gw("PUT", f"/v1/admin/users/{op_id}/capabilities", token=admin_tok, body={"overrides": [{"capability": "knowledge_explore", "granted": True}]})
+    r.expect("the admin grants a worker knowledge_explore", s, 204, raw)
+    time.sleep(11)
+    s, raw, _ = r.gw("GET", "/api/graph/overview", token=op_tok)
+    r.check("after the cache window the worker reaches the graph explorer (no graph service runs here, so not 403)", s != 403, f"{s} {raw[:120]!r}")
+    s, raw, _ = r.gw("PUT", f"/v1/admin/users/{op_id}/capabilities", token=admin_tok, body={"overrides": []})
+    r.expect("the admin clears the override", s, 204, raw)
+
+    # Manager: the whole console except people, access, API keys and the audit trail.
+    s, raw, _ = r.gw("PUT", f"/v1/admin/users/{op_id}/role", token=admin_tok, body={"role_id": (roles.get("manager") or {}).get("id", "")})
+    r.expect("the admin makes the worker a manager", s, 204, raw)
+    time.sleep(11)
+    s, raw, _ = r.gw("GET", "/api/agent-runs", token=op_tok)
+    r.expect("a manager reads run history", s, 200, raw)
+    for path in ["/api/audit-events", "/v1/admin/roles", "/api/api-clients", "/v1/admin/users"]:
+        s, raw, _ = r.gw("GET", path, token=op_tok)
+        r.expect(f"a manager is refused {path}", s, 403, raw)
+    s, raw, _ = r.gw("PUT", f"/v1/admin/users/{op_id}/role", token=admin_tok, body={"role_id": (roles.get("worker") or {}).get("id", "")})
+    r.expect("the admin makes them a worker again", s, 204, raw)
+
+    s, raw, _ = r.gw("PUT", f"/v1/admin/users/{admin_user.get('id')}/role", token=admin_tok, body={"role_id": (roles.get("worker") or {}).get("id", "")})
+    r.expect("the admin cannot demote themselves", s, 409, raw)
+    s, raw, _ = r.gw("PUT", f"/v1/admin/users/{op_id}/role", token=other_tok, body={"role_id": (roles.get("manager") or {}).get("id", "")})
+    r.expect("another organisation cannot change this organisation's people", s, (403, 404), raw)
+    s, raw, _ = r.gw("GET", "/api/audit-events?limit=200", token=admin_tok)
+    acts = {e.get("action") for e in ((r.js(raw) or {}).get("events") or [])}
+    r.check("role changes are in the audit trail", {"member.role.set", "member.capabilities.set"} <= acts, str(sorted(a for a in acts if a))[:200])
+
 
 def main() -> int:
     dsn = os.environ.get("DATABASE_URL", "")

@@ -27,6 +27,9 @@ type TurnRequest struct {
 	OrgID       string `json:"org_id,omitempty"`    // tenant — set from X-RippleOps-Org
 	StoreKey    string `json:"store_key,omitempty"` // Relate dir — set from X-RippleOps-Store-Key
 	AgentID     string `json:"agent_id,omitempty"`  // the configured agent this turn is for; empty is the default assistant
+	// UserID is the signed-in person, from the gateway's header; never read from the body. Proposals record it so a
+	// person can be shown their own work orders.
+	UserID string `json:"-"`
 
 	// Policy is what that agent may do. It is filled in by the server after the auth service has approved the caller,
 	// never read from the request body.
@@ -412,6 +415,9 @@ func (r *Runner) proposeWith(out *TurnResponse, req TurnRequest, slots llm.SlotR
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	r.setTenant(httpReq, req.OrgID, req.StoreKey)
+	if req.UserID != "" {
+		httpReq.Header.Set(authz.HeaderUserID, req.UserID)
+	}
 	r.setServiceAuth(httpReq)
 	resp, err := r.client().Do(httpReq)
 	if err != nil {

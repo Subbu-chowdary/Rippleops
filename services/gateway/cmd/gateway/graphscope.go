@@ -125,14 +125,12 @@ func (g *graphResolver) Middleware(next http.Handler) http.Handler {
 			return
 		}
 		if id == "" || id == authz.DefaultGraphID {
-			// The default graph is open to the whole organisation: admins and operators write, everyone else reads.
+			// The default graph is open to the whole organisation. What a person may do in it is decided by the
+			// capability gate in front of this middleware (route by route, from live capabilities); here only the
+			// read-only mark for the voice service is set: without work_orders, voice must not propose or confirm.
 			// (Requests with no signed-in user, such as service traffic, are not decided here.)
 			if c, ok := authz.ClaimsFromContext(r.Context()); ok && c.OrgID != "" {
-				if !authz.GraphAccess(c.OrgID, c.Role, c.OrgID, authz.DefaultGraphID, authz.GraphNone).CanWrite() {
-					if !onlyReads(r) {
-						http.Error(w, "this graph is read-only for you", http.StatusForbidden)
-						return
-					}
+				if caps, ok := capsFrom(r.Context()); !ok || !caps.Has(authz.CapWorkOrders) {
 					r.Header.Set(authz.HeaderReadOnly, "1")
 				}
 			}
@@ -157,11 +155,15 @@ func (g *graphResolver) Middleware(next http.Handler) http.Handler {
 			http.Error(w, "graph not found", http.StatusNotFound)
 			return
 		}
+		// In a named graph, membership caps what the capabilities allow: a viewer member cannot write there whatever
+		// their role grants elsewhere.
 		if !a.canWrite {
 			if !onlyReads(r) {
 				http.Error(w, "this graph is read-only for you", http.StatusForbidden)
 				return
 			}
+			r.Header.Set(authz.HeaderReadOnly, "1")
+		} else if caps, ok := capsFrom(r.Context()); !ok || !caps.Has(authz.CapWorkOrders) {
 			r.Header.Set(authz.HeaderReadOnly, "1")
 		}
 		r.Header.Set(authz.HeaderGraphKey, a.key)

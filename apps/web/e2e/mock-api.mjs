@@ -2,6 +2,16 @@
 import http from "node:http";
 
 const user = { id: "usr-1", org_id: "demo", email: "demo@rippleops.dev", name: "Demo Judge", role: "admin" };
+// What each test role may do, as the auth service reports it (packages/go/authz presets). "operator" is a Worker now.
+const ALL_CAPS = ["ask", "work_orders", "own_history", "activity_view", "conflicts_review", "knowledge_explore", "sources_manage", "agents_manage", "runs_export", "graphs_manage", "members_manage", "api_keys", "audit_view"];
+const CONSOLE_CAPS = ALL_CAPS.slice(3);
+const capsFor = (role) =>
+  role === "admin" ? ALL_CAPS
+  : role === "manager" ? ALL_CAPS.filter((c) => !["members_manage", "api_keys", "audit_view"].includes(c))
+  : role === "operator" || role === "worker" ? ["ask", "work_orders", "own_history"]
+  : role === "viewer" ? ["ask", "own_history"]
+  : [];
+const meFor = (role) => ({ capabilities: capsFor(role), console: capsFor(role).some((c) => CONSOLE_CAPS.includes(c)) });
 const org = { id: "demo", name: "Workspace", slug: "workspace" };
 const chunks = [
   { id: "chunk-ticket", doc_id: "doc-ticket-log", page: 1, language: "en", text: "Ticket MT-1042: Line 3 compressor pressure drop. Resolved by replacing discharge valve seal. Part SEAL-DV-22 used. Handled by Ravi." },
@@ -56,6 +66,16 @@ function st(req) {
   const id = String(req.headers["x-test-id"] || "");
   if (!states.has(id)) states.set(id, {
     connectors: structuredClone(baseConnectors),
+    roles: [
+      { id: "r-admin", name: "Admin", description: "Everything.", capabilities: ALL_CAPS, preset: "admin" },
+      { id: "r-manager", name: "Manager", description: "The console except people, keys and audit.", capabilities: capsFor("manager"), preset: "manager" },
+      { id: "r-worker", name: "Worker", description: "The voice page.", capabilities: capsFor("worker"), preset: "worker" },
+    ],
+    people: [
+      { user_id: "usr-1", email: "demo@rippleops.dev", name: "Demo Judge", legacy_role: "admin", roleId: "r-admin", overrides: [] },
+      { user_id: "usr-2", email: "sam@rippleops.dev", name: "Sam", legacy_role: "operator", roleId: "r-manager", overrides: [] },
+      { user_id: "usr-3", email: "lee@rippleops.dev", name: "Lee", legacy_role: "operator", roleId: "r-worker", overrides: [] },
+    ],
     conflicts: structuredClone(baseConflicts),
     graphs: [
       { id: "default", name: "Default", description: "", is_default: true, role: "admin" },
@@ -117,12 +137,59 @@ http.createServer((req, res) => {
   const S = st(req);
   if (p === "/healthz") return json(res, { ok: true });
   if (p === "/api/seed") {
-    const theme = u.searchParams.get("theme") || "light", to = u.searchParams.get("to") || "/app/ask", graph = u.searchParams.get("graph") || "";
+    const theme = u.searchParams.get("theme") === "dark" ? "dark" : "light";
+    const graph = u.searchParams.get("graph") || "";
+    // Only same-site paths; anything else goes to Ask (the page is test tooling, but it must not be a redirector).
+    const rawTo = u.searchParams.get("to") || "/app/ask";
+    const to = rawTo.startsWith("/") && !rawTo.startsWith("//") ? rawTo : "/app/ask";
     if (u.searchParams.get("role")) S.role = u.searchParams.get("role");
+    // Every value goes into the script as JSON with "<" escaped, so nothing in the query can break out of it.
+    const js = (v) => JSON.stringify(v).replace(/</g, "\\u003c");
+    const session = { token: "t", user: { ...user, role: S.role }, org, capabilities: capsFor(S.role) };
     res.writeHead(200, { "content-type": "text/html" });
-    return res.end(`<script>localStorage.setItem("rippleops.theme","${theme}");${graph ? `localStorage.setItem("rippleops.graph","${graph}");` : ""}localStorage.setItem("rippleops.auth",JSON.stringify({token:"t",user:${JSON.stringify({ ...user, role: S.role })},org:${JSON.stringify(org)}}));sessionStorage.clear();location.replace("${to}")</script>`);
+    return res.end(
+      `<script>localStorage.setItem("rippleops.theme",${js(theme)});` +
+        (graph ? `localStorage.setItem("rippleops.graph",${js(graph)});` : "") +
+        `localStorage.setItem("rippleops.auth",${js(JSON.stringify(session))});sessionStorage.clear();location.replace(${js(to)})</script>`,
+    );
   }
-  if (p === "/api/auth/me") return json(res, { user: { ...user, role: S.role }, org });
+  if (p === "/api/auth/me") return json(res, { user: { ...user, role: S.role }, org, ...meFor(S.role) });
+  if (p === "/api/audit-events" || p === "/api/audit-events/export") {
+    if (!capsFor(S.role).includes("audit_view")) { res.writeHead(403, { "content-type": "text/plain" }); return res.end("forbidden"); }
+    if (p.endsWith("/export")) { res.writeHead(200, { "content-type": "text/csv" }); return res.end("time,user,action,detail\n"); }
+    return json(res, { events: [
+      { id: 3, user_id: "usr-1", action: "member.capabilities.set", detail: { target: "usr-3" }, created_at: "2026-12-05T09:30:00Z" },
+      { id: 2, user_id: "usr-1", action: "agent.publish", detail: { target: "agent-stores" }, created_at: "2026-12-05T09:10:00Z" },
+      { id: 1, user_id: "usr-1", action: "auth.login", detail: {}, created_at: "2026-12-04T08:00:00Z" },
+    ], next_before: 0 });
+  }
+  // Members & access (the auth service's /v1/admin access API), people who may manage members only.
+  if (p.startsWith("/v1/admin/roles") || p === "/v1/admin/access" || /^\/v1\/admin\/users\/[^/]+\/(role|capabilities)$/.test(p)) {
+    if (!capsFor(S.role).includes("members_manage")) { res.writeHead(403, { "content-type": "text/plain" }); return res.end("forbidden"); }
+    const effOf = (pp) => {
+      const role = S.roles.find((r) => r.id === pp.roleId);
+      const set = new Set(role ? role.capabilities : []);
+      for (const o of pp.overrides.filter((o) => !o.graph_id)) o.granted ? set.add(o.capability) : set.delete(o.capability);
+      return ALL_CAPS.filter((c) => set.has(c));
+    };
+    if (p === "/v1/admin/roles" && req.method === "GET") return json(res, { roles: S.roles });
+    if (p === "/v1/admin/access") return json(res, { people: S.people.map((pp) => ({ ...pp, role: S.roles.find((r) => r.id === pp.roleId) || null, effective: effOf(pp), console: effOf(pp).some((c) => CONSOLE_CAPS.includes(c)) })) });
+    if (p === "/v1/admin/roles" && req.method === "POST") return readBody(req).then((b) => {
+      if (S.roles.some((r) => r.name.toLowerCase() === String(b.name).toLowerCase())) { res.writeHead(409); return res.end("a role with that name exists"); }
+      const r = { id: "r-" + S.roles.length, name: b.name, description: b.description || "", capabilities: b.capabilities || [] };
+      S.roles.push(r);
+      return json(res, r, 201);
+    });
+    const rm = p.match(/^\/v1\/admin\/roles\/([^/]+)$/);
+    if (rm && req.method === "PUT") return readBody(req).then((b) => { S.roles = S.roles.map((r) => (r.id === rm[1] ? { ...r, name: b.name, description: b.description, capabilities: r.preset === "admin" ? ALL_CAPS : b.capabilities } : r)); return json(res, S.roles.find((r) => r.id === rm[1])); });
+    if (rm && req.method === "DELETE") { S.roles = S.roles.filter((r) => r.id !== rm[1] || r.preset); res.writeHead(204); return res.end(); }
+    const um = p.match(/^\/v1\/admin\/users\/([^/]+)\/(role|capabilities)$/);
+    if (um && req.method === "PUT") return readBody(req).then((b) => {
+      if (um[1] === "usr-1" && um[2] === "role" && b.role_id !== "r-admin") { res.writeHead(409); return res.end("you cannot take away your own right to manage members; ask another admin"); }
+      S.people = S.people.map((pp) => (pp.user_id !== um[1] ? pp : um[2] === "role" ? { ...pp, roleId: b.role_id } : { ...pp, overrides: b.overrides || [] }));
+      res.writeHead(204); return res.end();
+    });
+  }
   if (p === "/api/schema") return json(res, { backend: "relate", chunk_count: 3, node_counts: { Machine: 1, Ticket: 1, Part: 1, Fix: 1, Person: 2, Bin: 1, Chunk: 3 }, edge_counts: { REPORTED_ON: 1, RESOLVED_BY: 1, USES_PART: 1 } });
   if (p === "/api/live/status") return json(res, { live_ready: false, missing: ["GEMINI_API_KEY"], mode: "text_turn" });
   if (p === "/api/claims/contradictions") return json(res, { conflicts: S.conflicts });

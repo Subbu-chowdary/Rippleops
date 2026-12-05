@@ -117,7 +117,9 @@ export function Composer(p: Props) {
           aria-label={micLabel}
           style={p.liveMode && p.liveActive ? { boxShadow: `0 0 0 ${Math.min(14, Math.round(p.micLevel * 90))}px color-mix(in srgb, var(--blue) 30%, transparent)` } : undefined}
           className={cx(
-            "pressable flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-blue text-on-accent disabled:opacity-50",
+            "pressable flex h-16 w-16 shrink-0 items-center justify-center rounded-full text-on-primary disabled:opacity-50",
+            // Ink while idle; the brand blue is reserved for "the assistant is live", so colour carries state.
+            p.liveMode ? (p.liveActive ? "bg-blue" : "bg-primary") : p.listening ? "bg-blue" : "bg-primary",
             (p.listening || p.liveConnecting) && "animate-pulse ring-4 ring-blue/30",
             p.liveMode && p.liveSpeaking && "ring-4 ring-ok/40",
           )}
@@ -128,7 +130,7 @@ export function Composer(p: Props) {
           type="submit"
           aria-label="Send"
           disabled={p.busy || !p.query.trim()}
-          className="pressable touch inline-flex w-11 items-center justify-center rounded-md bg-blue text-on-accent disabled:opacity-40"
+          className="pressable touch inline-flex w-11 items-center justify-center rounded-md bg-primary text-on-primary disabled:opacity-40"
         >
           <SendHorizontal aria-hidden size={18} />
         </button>

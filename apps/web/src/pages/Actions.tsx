@@ -94,7 +94,7 @@ export function Actions() {
             onRowClick={setOpen}
             empty={
               rows.length === 0 ? (
-                <EmptyState title="No work orders yet" description="Ask the agent to create one, or raise one here. They show up with their outcome." action={<Link to="/app/ask" className="pressable touch inline-flex items-center rounded-md bg-blue px-5 text-sm font-semibold text-on-accent">Open Ask</Link>} />
+                <EmptyState title="No work orders yet" description="Ask the agent to create one, or raise one here. They show up with their outcome." action={<Link to="/app/ask" className="pressable touch inline-flex items-center rounded-md bg-primary px-5 text-sm font-semibold text-on-primary">Open Ask</Link>} />
               ) : (
                 <EmptyState title="Nothing matches" description="Try another filter or search." />
               )

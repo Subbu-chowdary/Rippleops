@@ -109,18 +109,7 @@ func main() {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		if req.OrgID == "" {
-			req.OrgID = r.Header.Get(authz.HeaderOrgID)
-		}
-		if req.OrgID == "" {
-			req.OrgID = defaultOrg
-		}
-		if req.StoreKey == "" {
-			req.StoreKey = r.Header.Get(authz.HeaderStoreKey)
-		}
-		if req.StoreKey == "" {
-			req.StoreKey = req.OrgID
-		}
+		applyTenant(r, &req, defaultOrg)
 		// A configured agent: the auth service decides whether this caller may use it (with the caller's own token) and
 		// what it may do. The policy never comes from the request body.
 		if req.AgentID != "" {

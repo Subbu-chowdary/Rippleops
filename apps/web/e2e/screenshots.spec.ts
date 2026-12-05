@@ -7,7 +7,7 @@ test.skip(!process.env.SCREENSHOTS, "only when SCREENSHOTS=1");
 test("README screenshots", async ({ page }, info) => {
   const size = info.project.name === "phone" ? "390" : "1440";
   const out = (name: string) => `../../docs/screenshots/${name}-${size}.png`;
-  await openApp(page, "/app");
+  await openApp(page, "/app/ask");
   await page.getByText("Plant SOP drive").first().waitFor();
   await page.screenshot({ path: out("home") });
   await openApp(page, "/app/ask");

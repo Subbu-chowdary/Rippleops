@@ -7,7 +7,7 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 const VARIANT = {
-  primary: "bg-blue text-on-accent hover:bg-blue-deep",
+  primary: "bg-primary text-on-primary hover:bg-primary/85",
   secondary: "border border-line bg-surface text-fg hover:bg-fg/[0.06]",
   ghost: "text-muted hover:bg-fg/[0.06] hover:text-fg",
   danger: "border border-danger/40 text-danger hover:bg-danger/10",

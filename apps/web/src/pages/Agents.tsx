@@ -2,7 +2,7 @@ import { Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  canManageAgents, createAgent, deleteAgent, emptyInput, getAgentOptions, inputFromAgent, inputFromTemplate, listAgents, listTemplates, selectAgent,
+  createAgent, deleteAgent, emptyInput, getAgentOptions, inputFromAgent, inputFromTemplate, listAgents, listTemplates, selectAgent,
   setAgentPublished, toolLabels, updateAgent, type Agent, type AgentInput, type AgentOptions, type AgentTemplate,
 } from "../lib/agents";
 import { useAuth } from "../lib/auth";
@@ -19,9 +19,9 @@ type Editor = { mode: "create" | "edit"; id?: string; input: AgentInput } | null
 /** Agents: specialists with their own instructions, tools and model. A library to start from, a builder, and a record of what they did. */
 export function Agents() {
   const nav = useNavigate();
-  const { user } = useAuth();
+  const { can } = useAuth();
   const { graphs, current } = useGraph();
-  const isAdmin = canManageAgents(user?.role);
+  const isAdmin = can("agents_manage");
   const [tab, setTab] = useState<Tab>("agents");
   const [agents, setAgents] = useState<Agent[] | null>(null);
   const [templates, setTemplates] = useState<AgentTemplate[]>([]);

@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { openApp } from "./helpers";
+import { openApp, openAs } from "./helpers";
 
 // On a phone the table becomes a list with the same name.
 const agentList = (page: Page) => page.getByRole("table", { name: "Agents", exact: true }).or(page.getByRole("list", { name: "Agents", exact: true }));
@@ -77,18 +77,11 @@ test.describe("agents", () => {
     await expect(page.getByRole("combobox", { name: "Agent" }).locator("option")).toHaveText(["Assistant", "Stores and inventory"]);
   });
 
-  test("a member cannot build agents or read run history", async ({ page }) => {
-    await openApp(page, "/app/agents", "light", "", "operator");
+  test("a worker never gets the agents page: the voice page opens instead", async ({ page }) => {
+    await openAs(page, "/app/agents", "worker");
+    await expect(page).toHaveURL(/\/app$/);
     await expect(page.getByRole("button", { name: "New agent" })).toHaveCount(0);
-    await page.getByRole("tab", { name: "Library" }).click();
-    await expect(page.getByRole("button", { name: "Use this template" })).toHaveCount(0);
-    await expect(page.getByText("Ask an organisation admin to add this agent.").first()).toBeVisible();
-    await page.getByRole("tab", { name: "Your agents" }).click();
-    await page.getByRole("button", { name: /Stores and inventory/ }).filter({ visible: true }).first().click();
-    const d = page.getByRole("dialog", { name: "Stores and inventory" });
-    await expect(d.getByRole("button", { name: "Ask this agent" })).toBeVisible();
-    await expect(d.getByRole("button", { name: "Edit" })).toHaveCount(0);
-    await expect(d.getByRole("region", { name: "Runs", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "What can I help you find?" })).toBeVisible();
   });
 
   test("run history shows what an agent was asked and what it did", async ({ page }) => {
