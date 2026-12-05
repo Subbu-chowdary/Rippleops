@@ -46,7 +46,8 @@ function useInitialConversation(): Conversation {
   }, []);
 }
 
-export function VoiceConsole() {
+/** `bare` is the worker app: no console tab bar on phones, so the page uses the full height under the top bar. */
+export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
   const [params, setParams] = useSearchParams();
   const size = useSizeClass();
   const initial = useInitialConversation();
@@ -61,7 +62,8 @@ export function VoiceConsole() {
   const [evidenceSource, setEvidenceSource] = useState<number | undefined>();
   const [historyOpen, setHistoryOpen] = useState(false);
   const { current: graph } = useGraph();
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
+  const isAdmin = can("agents_manage"); // may see draft agents in the picker
   const [agents, setAgents] = useState<Agent[]>([]);
   const [agentId, setAgentId] = useState(() => selectedAgentId(graph.id));
   const [schema, setSchema] = useState<Schema | null>(null);
@@ -323,7 +325,7 @@ export function VoiceConsole() {
       : "grid-cols-[minmax(0,1fr)]";
 
   return (
-    <div className={cx("grid h-[calc(100dvh-7.5rem)] min-h-0 sm:h-[calc(100dvh-3.5rem)]", cols)} data-testid="ask-workspace" data-size={size}>
+    <div className={cx("grid min-h-0", bare ? "h-[calc(100dvh-3.5rem)]" : "h-[calc(100dvh-7.5rem)] sm:h-[calc(100dvh-3.5rem)]", cols)} data-testid="ask-workspace" data-size={size}>
       {showHistoryRail && <aside aria-label="History" className="min-h-0 border-r border-line bg-sunken">{historyRail}</aside>}
 
       <section aria-label="Conversation" className="flex min-h-0 min-w-0 flex-col">

@@ -29,7 +29,7 @@ function readCollapsed(): boolean {
  */
 export function AppShell() {
   const loc = useLocation();
-  const { isAdmin, logout } = useAuth();
+  const { can, logout } = useAuth();
   const { current: graph } = useGraph();
   const conflicts = useConflictCount();
   const [collapsed, setCollapsed] = useState(readCollapsed);
@@ -69,7 +69,7 @@ export function AppShell() {
   }, []);
 
   const fullBleed = ["/app/ask", "/app/knowledge/graph", "/app/knowledge/lineage", "/app/knowledge/relationships"].includes(loc.pathname);
-  const visible = (items: NavItem[]) => items.filter((n) => !n.adminOnly || isAdmin);
+  const visible = (items: NavItem[]) => items.filter((n) => !n.cap || can(n.cap));
 
   const badge = (n: NavItem) =>
     n.badge === "conflicts" && conflicts > 0 ? (
@@ -178,7 +178,7 @@ export function AppShell() {
       </div>
 
       <nav aria-label="Primary tabs" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-line bg-canvas pb-[env(safe-area-inset-bottom)] sm:hidden">
-        {TABS.map((n) => (
+        {visible(TABS).map((n) => (
           <NavLink
             key={n.to}
             to={n.to}
@@ -199,7 +199,7 @@ export function AppShell() {
       <Sheet open={more} onClose={() => setMore(false)} title="More">
         <div className="space-y-4 p-3">
           <ul className="space-y-1">
-            {[...EXPLORE, ...visible(MANAGE)].map((n) => (
+            {[...visible(EXPLORE), ...visible(MANAGE)].map((n) => (
               <li key={n.to}>
                 <NavLink to={n.to} onClick={() => setMore(false)} className="pressable flex min-h-12 items-center gap-3 rounded-md px-3 text-base font-medium text-fg hover:bg-fg/[0.06]">
                   <n.icon aria-hidden size={20} className="text-muted" />

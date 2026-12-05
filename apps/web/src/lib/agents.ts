@@ -46,9 +46,6 @@ export type AgentRun = {
 export const INSTRUCTIONS_LIMIT = 4000;
 
 /** Only organisation admins build agents; everyone else uses the published ones. */
-export function canManageAgents(role: string | undefined): boolean {
-  return role === "admin";
-}
 
 /** The agents a person can pick in Ask for the selected graph: published ones, plus drafts for admins to try. */
 export function pickableAgents(all: Agent[], graphId: string, isAdmin: boolean): Agent[] {

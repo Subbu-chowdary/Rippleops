@@ -5,6 +5,8 @@ import { ThemeProvider } from "./lib/theme";
 import { AppShell } from "./components/AppShell";
 import { Home } from "./pages/Home";
 import { VoiceConsole } from "./pages/VoiceConsole";
+import { WorkerApp } from "./components/worker/WorkerApp";
+import type { Capability } from "./lib/capabilities";
 import { lazy, Suspense, type ReactNode } from "react";
 
 const Landing = lazy(() => import("./pages/Landing").then((m) => ({ default: m.Landing })));
@@ -33,6 +35,57 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/**
+ * Someone with no console capability gets the voice-only app; everyone else the console. Decided from the
+ * capabilities the server reports, never the role name. The server refuses each screen's data on its own.
+ */
+function AppRoot() {
+  const { console } = useAuth();
+  return console ? <ConsoleRoutes /> : <WorkerApp />;
+}
+
+/** A console page the person may not use sends them to Ask, instead of a page full of refusals. */
+function Need({ cap, children }: { cap: Capability; children: ReactNode }) {
+  const { can } = useAuth();
+  return can(cap) ? <>{children}</> : <Navigate to="/app/ask" replace />;
+}
+
+function ConsoleRoutes() {
+  return (
+    <Routes>
+      <Route element={<AppShell />}>
+        <Route index element={<Home />} />
+        <Route path="ask" element={<VoiceConsole />} />
+        <Route path="actions" element={<Need cap="activity_view"><Actions /></Need>} />
+        <Route path="knowledge">
+          <Route index element={<Navigate to="graph" replace />} />
+          <Route path="graph" element={<Need cap="knowledge_explore"><GraphView /></Need>} />
+          <Route path="lineage" element={<Need cap="knowledge_explore"><LineageView /></Need>} />
+          <Route path="relationships" element={<Need cap="knowledge_explore"><Relationships /></Need>} />
+          <Route path="semantics" element={<Need cap="knowledge_explore"><SemanticsView /></Need>} />
+          <Route path="conflicts" element={<Need cap="conflicts_review"><Conflicts /></Need>} />
+          <Route path="docs" element={<Need cap="sources_manage"><DocsUpload /></Need>} />
+          <Route path="connectors" element={<Need cap="sources_manage"><Connectors /></Need>} />
+          <Route path="workflows" element={<Need cap="sources_manage"><Workflows /></Need>} />
+          <Route path="workloads" element={<Navigate to="/app/knowledge/workflows" replace />} />
+        </Route>
+        <Route path="agents" element={<Need cap="agents_manage"><Agents /></Need>} />
+        <Route path="graphs" element={<Need cap="graphs_manage"><Graphs /></Need>} />
+        <Route path="memory" element={<Memory />} />
+        <Route path="api-keys" element={<Need cap="api_keys"><ApiKeys /></Need>} />
+        <Route path="admin" element={<Need cap="members_manage"><Admin /></Need>} />
+        <Route path="voice" element={<Navigate to="/app/ask" replace />} />
+        <Route path="graph" element={<Navigate to="/app/knowledge/graph" replace />} />
+        <Route path="docs" element={<Navigate to="/app/knowledge/docs" replace />} />
+        <Route path="connectors" element={<Navigate to="/app/knowledge/connectors" replace />} />
+        <Route path="workloads" element={<Navigate to="/app/knowledge/workflows" replace />} />
+        <Route path="workflows" element={<Navigate to="/app/knowledge/workflows" replace />} />
+        <Route path="*" element={<Navigate to="/app" replace />} />
+      </Route>
+    </Routes>
+  );
+}
+
 export function App() {
   return (
     <ThemeProvider>
@@ -47,42 +100,15 @@ export function App() {
           <Route path="/home" element={<Navigate to="/app/ask" replace />} />
           <Route path="/admin" element={<Navigate to="/app/admin" replace />} />
           <Route
-            path="/app"
+            path="/app/*"
             element={
               <RequireAuth>
                 <GraphProvider>
-                  <AppShell />
+                  <AppRoot />
                 </GraphProvider>
               </RequireAuth>
             }
-          >
-            <Route index element={<Home />} />
-            <Route path="ask" element={<VoiceConsole />} />
-            <Route path="actions" element={<Actions />} />
-            <Route path="knowledge">
-              <Route index element={<Navigate to="graph" replace />} />
-              <Route path="graph" element={<GraphView />} />
-              <Route path="lineage" element={<LineageView />} />
-              <Route path="relationships" element={<Relationships />} />
-              <Route path="semantics" element={<SemanticsView />} />
-              <Route path="conflicts" element={<Conflicts />} />
-              <Route path="docs" element={<DocsUpload />} />
-              <Route path="connectors" element={<Connectors />} />
-              <Route path="workflows" element={<Workflows />} />
-              <Route path="workloads" element={<Navigate to="/app/knowledge/workflows" replace />} />
-            </Route>
-            <Route path="agents" element={<Agents />} />
-            <Route path="graphs" element={<Graphs />} />
-            <Route path="memory" element={<Memory />} />
-            <Route path="api-keys" element={<ApiKeys />} />
-            <Route path="admin" element={<Admin />} />
-            <Route path="voice" element={<Navigate to="/app/ask" replace />} />
-            <Route path="graph" element={<Navigate to="/app/knowledge/graph" replace />} />
-            <Route path="docs" element={<Navigate to="/app/knowledge/docs" replace />} />
-            <Route path="connectors" element={<Navigate to="/app/knowledge/connectors" replace />} />
-            <Route path="workloads" element={<Navigate to="/app/knowledge/workflows" replace />} />
-            <Route path="workflows" element={<Navigate to="/app/knowledge/workflows" replace />} />
-          </Route>
+          />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </Suspense>

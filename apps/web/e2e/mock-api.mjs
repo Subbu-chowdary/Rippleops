@@ -2,6 +2,16 @@
 import http from "node:http";
 
 const user = { id: "usr-1", org_id: "demo", email: "demo@rippleops.dev", name: "Demo Judge", role: "admin" };
+// What each test role may do, as the auth service reports it (packages/go/authz presets). "operator" is a Worker now.
+const ALL_CAPS = ["ask", "work_orders", "own_history", "activity_view", "conflicts_review", "knowledge_explore", "sources_manage", "agents_manage", "runs_export", "graphs_manage", "members_manage", "api_keys", "audit_view"];
+const CONSOLE_CAPS = ALL_CAPS.slice(3);
+const capsFor = (role) =>
+  role === "admin" ? ALL_CAPS
+  : role === "manager" ? ALL_CAPS.filter((c) => !["members_manage", "api_keys", "audit_view"].includes(c))
+  : role === "operator" || role === "worker" ? ["ask", "work_orders", "own_history"]
+  : role === "viewer" ? ["ask", "own_history"]
+  : [];
+const meFor = (role) => ({ capabilities: capsFor(role), console: capsFor(role).some((c) => CONSOLE_CAPS.includes(c)) });
 const org = { id: "demo", name: "Workspace", slug: "workspace" };
 const chunks = [
   { id: "chunk-ticket", doc_id: "doc-ticket-log", page: 1, language: "en", text: "Ticket MT-1042: Line 3 compressor pressure drop. Resolved by replacing discharge valve seal. Part SEAL-DV-22 used. Handled by Ravi." },
@@ -120,9 +130,9 @@ http.createServer((req, res) => {
     const theme = u.searchParams.get("theme") || "light", to = u.searchParams.get("to") || "/app/ask", graph = u.searchParams.get("graph") || "";
     if (u.searchParams.get("role")) S.role = u.searchParams.get("role");
     res.writeHead(200, { "content-type": "text/html" });
-    return res.end(`<script>localStorage.setItem("rippleops.theme","${theme}");${graph ? `localStorage.setItem("rippleops.graph","${graph}");` : ""}localStorage.setItem("rippleops.auth",JSON.stringify({token:"t",user:${JSON.stringify({ ...user, role: S.role })},org:${JSON.stringify(org)}}));sessionStorage.clear();location.replace("${to}")</script>`);
+    return res.end(`<script>localStorage.setItem("rippleops.theme","${theme}");${graph ? `localStorage.setItem("rippleops.graph","${graph}");` : ""}localStorage.setItem("rippleops.auth",JSON.stringify({token:"t",user:${JSON.stringify({ ...user, role: S.role })},org:${JSON.stringify(org)},capabilities:${JSON.stringify(capsFor(S.role))}}));sessionStorage.clear();location.replace("${to}")</script>`);
   }
-  if (p === "/api/auth/me") return json(res, { user: { ...user, role: S.role }, org });
+  if (p === "/api/auth/me") return json(res, { user: { ...user, role: S.role }, org, ...meFor(S.role) });
   if (p === "/api/schema") return json(res, { backend: "relate", chunk_count: 3, node_counts: { Machine: 1, Ticket: 1, Part: 1, Fix: 1, Person: 2, Bin: 1, Chunk: 3 }, edge_counts: { REPORTED_ON: 1, RESOLVED_BY: 1, USES_PART: 1 } });
   if (p === "/api/live/status") return json(res, { live_ready: false, missing: ["GEMINI_API_KEY"], mode: "text_turn" });
   if (p === "/api/claims/contradictions") return json(res, { conflicts: S.conflicts });

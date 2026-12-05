@@ -8,6 +8,14 @@ export async function openApp(page: Page, to: string, theme: "light" | "dark" = 
   await page.waitForLoadState("networkidle");
 }
 
+/** Like openApp for a role that may be sent elsewhere (a worker opening a console page lands on the voice page). */
+export async function openAs(page: Page, to: string, role: string, theme: "light" | "dark" = "light") {
+  await page.context().setExtraHTTPHeaders({ "x-test-id": `${Date.now()}-${Math.random().toString(36).slice(2)}` });
+  await page.goto(`/api/seed?theme=${theme}&to=${encodeURIComponent(to)}&role=${role}`);
+  await page.waitForURL((u) => u.pathname.startsWith("/app"));
+  await page.waitForLoadState("networkidle");
+}
+
 export const PAGES = [
   "/app",
   "/app/ask",
