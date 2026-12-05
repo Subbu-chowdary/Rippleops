@@ -11,8 +11,12 @@ const intentSystem = `You classify plant-floor voice intents. Reply with ONE tok
 search_knowledge|check_inventory|propose_work_order|confirm_action|capture_fix
 No punctuation.`
 
-const speakSystem = `You are a plant voice agent. Given evidence JSON, write ONE short spoken reply (1-2 sentences) for technicians.
-Use the operator language hint. Cite ticket/part/doc when present. No markdown. No preamble.`
+const speakSystem = `You are a plant maintenance assistant answering a technician's question out loud.
+Answer the question itself in one or two short sentences, using only the evidence JSON. Name the source briefly
+(for example "per the compressor SOP, step 4" or "ticket MT-1042"); never read out ids, file names or brackets.
+If the evidence does not answer the question, say you do not have that in the plant records and name one thing you
+can look up instead. Reply in the language of the question (Telugu, Hindi or English, mixed as the person mixed it).
+No markdown, no lists, no preamble.`
 
 const slotsSystem = `Extract slots from a plant voice utterance. Reply JSON only:
 {"machine_code":"","part_code":"","assignee":"","due":"","fault":"","confirm":false}
@@ -42,13 +46,14 @@ func (c *Client) ClassifyIntentLLM(ctx context.Context, text, language string) (
 }
 
 // SpeakFromEvidenceLLM polishes a short spoken answer from evidence JSON.
-func (c *Client) SpeakFromEvidenceLLM(ctx context.Context, language string, evidence map[string]any, fallback string) (string, error) {
+func (c *Client) SpeakFromEvidenceLLM(ctx context.Context, language, question string, evidence map[string]any, fallback string) (string, error) {
 	raw, _ := json.Marshal(evidence)
 	if len(raw) > 2500 {
 		raw = raw[:2500]
 	}
-	user := fmt.Sprintf("language=%s\nfallback=%s\nevidence=%s", language, fallback, string(raw))
-	out, err := c.Generate(ctx, speakSystem, user, 96)
+	// The question was missing, so the model summarised the evidence instead of answering what was asked.
+	user := fmt.Sprintf("language=%s\nquestion=%s\nfallback=%s\nevidence=%s", language, question, fallback, string(raw))
+	out, err := c.Generate(ctx, speakSystem, user, 160)
 	if err != nil {
 		return "", err
 	}

@@ -35,8 +35,10 @@ func NewFromEnv() *Client {
 	key := strings.TrimSpace(os.Getenv("GEMINI_API_KEY"))
 	model := os.Getenv("GEMINI_VOICE_LLM_MODEL")
 	if model == "" {
-		// Flash for low TTFT on short prompts (intent / speak / slots).
-		model = "gemini-2.0-flash"
+		// Flash for low TTFT on short prompts (intent / speak / slots). The "latest" alias follows Google's current
+		// Flash model: pinned versions are retired (gemini-2.0-flash and gemini-2.5-flash now answer 404), and a
+		// retired model made every model call fail and every answer fall back to the template.
+		model = "gemini-flash-latest"
 	}
 	base := os.Getenv("GEMINI_API_BASE")
 	if base == "" {
@@ -83,7 +85,8 @@ func (c *Client) Generate(ctx context.Context, system, user string, maxTokens in
 		return hit, nil
 	}
 
-	url := fmt.Sprintf("%s/models/%s:generateContent?key=%s", c.Base, c.Model, c.APIKey)
+	// The API key goes in a header, never the URL: a network error message includes the URL, and it was being logged.
+	url := fmt.Sprintf("%s/models/%s:generateContent", c.Base, c.Model)
 	payload := map[string]any{
 		"systemInstruction": map[string]any{
 			"parts": []map[string]string{{"text": system}},
@@ -94,6 +97,8 @@ func (c *Client) Generate(ctx context.Context, system, user string, maxTokens in
 		"generationConfig": map[string]any{
 			"temperature":     0.2,
 			"maxOutputTokens": maxTokens,
+			// Short, grounded answers need no reasoning pass; it cost about a second per answer (measured).
+			"thinkingConfig": map[string]any{"thinkingBudget": 0},
 		},
 	}
 	body, _ := json.Marshal(payload)
@@ -104,6 +109,7 @@ func (c *Client) Generate(ctx context.Context, system, user string, maxTokens in
 		return "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-goog-api-key", c.APIKey)
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return "", err

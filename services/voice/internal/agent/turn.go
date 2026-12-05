@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -203,7 +204,8 @@ func (r *Runner) resolveIntent(req TurnRequest) (string, string) {
 	// 2) Rules are enough for clear phrases — skip LLM round-trip
 	ruled := ClassifyIntent(req.Text, false, "")
 	ambiguous := ruled == "search_knowledge" && len(strings.Fields(req.Text)) >= 4
-	if r.UseLLM && r.LLM != nil && r.LLM.Enabled() && ambiguous {
+	// RIPPLEOPS_VOICE_LLM_INTENT=off keeps the rules (one model call per answer instead of two: quota and ~2 s saved).
+	if r.UseLLM && r.LLM != nil && r.LLM.Enabled() && ambiguous && os.Getenv("RIPPLEOPS_VOICE_LLM_INTENT") != "off" {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		if intent, err := r.LLM.ClassifyIntentLLM(ctx, req.Text, req.Language); err == nil {
@@ -308,7 +310,8 @@ func (r *Runner) search(out *TurnResponse, req TurnRequest) error {
 	instructions = withMemory(instructions, req.Memory)
 	agentSpeaks := instructions != ""
 	if r.UseLLM && r.LLM != nil && r.LLM.Enabled() && (agentSpeaks || os.Getenv("RIPPLEOPS_VOICE_LLM_SPEAK") == "on") {
-		sctx, scancel := context.WithTimeout(context.Background(), 2*time.Second)
+		// The model client has its own timeout (RIPPLEOPS_VOICE_LLM_TIMEOUT_MS); a fixed 2 s here cut current models off.
+		sctx, scancel := context.WithTimeout(context.Background(), r.LLM.Timeout+500*time.Millisecond)
 		defer scancel()
 		var polished string
 		var err error
@@ -319,11 +322,14 @@ func (r *Runner) search(out *TurnResponse, req TurnRequest) error {
 			}
 			polished, err = c.SpeakAsAgent(sctx, instructions, req.Language, evidence, fallback)
 		} else {
-			polished, err = r.LLM.SpeakFromEvidenceLLM(sctx, req.Language, evidence, fallback)
+			polished, err = r.LLM.SpeakFromEvidenceLLM(sctx, req.Language, req.Text, evidence, fallback)
 		}
 		if err == nil {
 			out.SpokenText = polished
 			out.LLMUsed = true
+		} else {
+			// Falling back is right, but silently hid a retired model for weeks: say so in the log.
+			slog.Warn("answer model failed, used the template answer", "error", err)
 		}
 	}
 	out.SpeakMS = time.Since(speakStart).Milliseconds()

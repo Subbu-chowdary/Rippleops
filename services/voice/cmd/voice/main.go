@@ -185,13 +185,14 @@ func main() {
 			Language string         `json:"language"`
 			Evidence map[string]any `json:"evidence"`
 			Fallback string         `json:"fallback"`
+			Question string         `json:"question"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		start := time.Now()
-		text, err := llmClient.SpeakFromEvidenceLLM(r.Context(), body.Language, body.Evidence, body.Fallback)
+		text, err := llmClient.SpeakFromEvidenceLLM(r.Context(), body.Language, body.Question, body.Evidence, body.Fallback)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
