@@ -221,6 +221,7 @@ func main() {
 
 	registerGraphRoutes(mux, st, jwtSecret)
 	registerAgentRoutes(mux, st, jwtSecret, modelsFromEnv())
+	registerWorkflowRoutes(mux, st, jwtSecret)
 	registerMemoryRoutes(mux, st, jwtSecret)
 	registerAPIClientRoutes(mux, st, jwtSecret)
 	registerAuditRoutes(mux, st, jwtSecret)

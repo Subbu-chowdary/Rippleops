@@ -202,6 +202,9 @@ var routeTable = []routeRule{
 	{prefix: "/v1/agents", has: "/versions", req: ReqCapability, cap: CapAgentsManage},
 	{method: "READ", prefix: "/v1/agents", req: ReqCapability, cap: CapAsk},
 	{prefix: "/v1/agents", req: ReqCapability, cap: CapAgentsManage},
+	// Workflows: fixed plans that can only propose. Defining and running them is part of managing agents.
+	{prefix: "/v1/workflows", req: ReqCapability, cap: CapAgentsManage},
+	{prefix: "/v1/voice/workflows", req: ReqCapability, cap: CapAgentsManage},
 	{prefix: "/v1/agent-runs/export", req: ReqCapability, cap: CapRunsExport},
 	{prefix: "/v1/agent-runs", req: ReqCapability, cap: CapActivityView},
 	{prefix: "/v1/audit-events", req: ReqCapability, cap: CapAuditView},

@@ -85,6 +85,10 @@ func main() {
 	mux.Handle("/v1/agent-runs/", proxy(authURL, "", "", ""))
 	mux.Handle("/api/agents", proxy(authURL, "/api/agents", "/v1/agents", ""))
 	mux.Handle("/api/agents/", proxy(authURL, "/api/agents", "/v1/agents", ""))
+	mux.Handle("/v1/workflows", proxy(authURL, "", "", ""))
+	mux.Handle("/v1/workflows/", proxy(authURL, "", "", ""))
+	mux.Handle("/api/workflows", proxy(authURL, "/api/workflows", "/v1/workflows", ""))
+	mux.Handle("/api/workflows/", proxy(authURL, "/api/workflows", "/v1/workflows", ""))
 	mux.Handle("/api/agent-runs", proxy(authURL, "/api/agent-runs", "/v1/agent-runs", ""))
 	mux.Handle("/api/agent-runs/", proxy(authURL, "/api/agent-runs", "/v1/agent-runs", ""))
 	mux.Handle("/v1/audit-events", proxy(authURL, "", "", ""))
@@ -194,6 +198,11 @@ func main() {
 	})))
 	mux.Handle("POST /api/turn", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, voiceURL+"/v1/turn", "")
+	}))
+	// Run a workflow (a fixed plan that can only propose). Needs agents_manage; the id is escaped so it cannot change
+	// the upstream path.
+	mux.Handle("POST /api/workflows/{id}/run", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, voiceURL+"/v1/workflows/"+url.PathEscape(r.PathValue("id"))+"/run", "")
 	}))
 	mux.Handle("POST /api/llm/intent", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, voiceURL+"/v1/llm/intent", "")

@@ -168,6 +168,9 @@ func (s *Store) Migrate(ctx context.Context) error {
 	if err := s.migrateAgentVersions(ctx, dir); err != nil {
 		return err
 	}
+	if err := s.migrateWorkflows(ctx, dir); err != nil {
+		return err
+	}
 	if err := s.migrateMemory(ctx, dir); err != nil {
 		return err
 	}

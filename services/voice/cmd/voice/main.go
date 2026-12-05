@@ -144,6 +144,15 @@ func main() {
 	})
 
 	// --- Fast LLM micro-APIs for the voice agent (Flash + cache) ---
+	// Workflows: a fixed plan that can only propose. Defined and stored by the auth service; run here, with the same
+	// tools and policy as an agent.
+	mux.HandleFunc("POST /v1/workflows/{id}/run", runWorkflow(workflowDeps{
+		Runner:  runner,
+		Plans:   agentclient.NewWorkflowClient(authURL, env("RIPPLEOPS_SERVICE_TOKEN", "")),
+		Default: defaultOrg,
+		Log:     log,
+	}))
+
 	mux.HandleFunc("POST /v1/llm/intent", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Text     string `json:"text"`
