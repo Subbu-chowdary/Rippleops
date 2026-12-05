@@ -3,12 +3,14 @@ import { AuthProvider, useAuth } from "./lib/auth";
 import { GraphProvider } from "./lib/graphContext";
 import { ThemeProvider } from "./lib/theme";
 import { AppShell } from "./components/AppShell";
-import { VoiceConsole } from "./pages/VoiceConsole";
 import { WorkerApp } from "./components/worker/WorkerApp";
 import { SectionLayout } from "./components/shell/SectionLayout";
 import { SECTIONS } from "./components/shell/nav";
 import type { Capability } from "./lib/capabilities";
 import { lazy, Suspense, type ReactNode } from "react";
+
+// Ask loads as its own chunk like every other page, so first load stays under budget with the React Bits pieces.
+const VoiceConsole = lazy(() => import("./pages/VoiceConsole").then((m) => ({ default: m.VoiceConsole })));
 
 const Landing = lazy(() => import("./pages/Landing").then((m) => ({ default: m.Landing })));
 const Login = lazy(() => import("./pages/Login").then((m) => ({ default: m.Login })));

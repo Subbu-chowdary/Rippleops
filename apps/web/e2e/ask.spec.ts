@@ -129,6 +129,8 @@ test.describe("ask workspace", () => {
       await openApp(page, "/app/ask", theme);
       await ask(page, "Line 3 compressor pressure drop");
       await expect(page.getByText("On LINE3-COMP").first()).toBeVisible();
+      // New answers fade in over 0.2 s; scan the settled page, not a frame where text is still half transparent.
+      await page.waitForTimeout(400);
       const r = await new AxeBuilder({ page }).analyze();
       const bad = r.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
       expect(bad.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);

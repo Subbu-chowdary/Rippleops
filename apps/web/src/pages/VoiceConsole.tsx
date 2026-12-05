@@ -439,6 +439,7 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
             {empty && !noKnowledge && (
               <EmptyHero
                 greeting={greetingFor(user?.name, new Date().getHours())}
+                live={orbState !== "idle"}
                 composer={composerEl}
                 busy={busy}
                 onPick={(text, l) => {

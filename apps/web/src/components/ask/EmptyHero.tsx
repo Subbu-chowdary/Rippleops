@@ -1,9 +1,13 @@
 import { BlurText } from "../../bits/BlurText";
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
+import { useReducedMotion } from "motion/react";
 import { ClipboardCheck, MessageSquare, Package, type LucideIcon } from "lucide-react";
 import { SAMPLE_PROMPTS, localeLabel, type SampleKind } from "../../lib/askModel";
 import type { FreeVoiceLang } from "../../freeVoice";
 import { cx } from "../ui";
+
+// The WebGL orb loads on its own, after the page; it is not part of first load.
+const HeroOrb = lazy(() => import("../../bits/HeroOrb"));
 
 const ICONS: Record<SampleKind, LucideIcon> = { ask: MessageSquare, stock: Package, action: ClipboardCheck };
 const TAGS: Record<FreeVoiceLang, string> = { "en-IN": "EN", "en-US": "EN", "te-IN": "TE", "hi-IN": "HI" };
@@ -29,6 +33,8 @@ type Props = {
   busy: boolean;
   onPick: (text: string, lang: FreeVoiceLang) => void;
   greeting?: string;
+  /** The assistant is live (listening, thinking or speaking): the orb brightens. */
+  live?: boolean;
 };
 
 /**
@@ -42,10 +48,13 @@ export function greetingFor(name: string | undefined, hour: number): string {
   return first ? `${part}, ${first}` : part;
 }
 
-export function EmptyHero({ composer, busy, onPick, greeting }: Props) {
+export function EmptyHero({ composer, busy, onPick, greeting, live = false }: Props) {
+  const reduce = useReducedMotion();
   return (
     <section aria-label="Sample questions" className="flex min-h-[min(70dvh,36rem)] flex-col items-center gap-6 py-6 text-center">
-      <RippleMark className="mt-auto" />
+      <div className="mt-auto">
+        <Suspense fallback={<RippleMark />}>{reduce ? <RippleMark /> : <HeroOrb live={live} />}</Suspense>
+      </div>
       <div className="space-y-2">
         {greeting && <p className="text-sm font-medium text-subtle">{greeting}</p>}
         <BlurText as="h2" text="What can I help you find?" className="text-2xl font-semibold tracking-tight text-fg" />

@@ -1,10 +1,11 @@
-import { lazy } from "react";
+import { lazy, Suspense } from "react";
 import { Link, Navigate, Route, Routes } from "react-router-dom";
-import { VoiceConsole } from "../../pages/VoiceConsole";
+
 import { PageContainer } from "../ui";
 import { AccountMenu } from "../shell/AccountMenu";
 import { GraphSwitcher } from "../shell/GraphSwitcher";
 
+const VoiceConsole = lazy(() => import("../../pages/VoiceConsole").then((m) => ({ default: m.VoiceConsole })));
 const Memory = lazy(() => import("../../pages/Memory").then((m) => ({ default: m.Memory })));
 
 /**
@@ -31,8 +32,12 @@ export function WorkerApp() {
         </div>
       </header>
       <main id="main" tabIndex={-1} className="min-w-0 flex-1 outline-none">
+        {/* A boundary right here, so the page area shows a quiet placeholder while Ask loads, not a blank screen. */}
+        <Suspense fallback={<div aria-busy="true" className="mx-auto mt-24 h-24 w-24 animate-pulse rounded-full bg-sunken" />}>
         <Routes>
           <Route index element={<VoiceConsole bare />} />
+          {/* Ask has one page here; serve its console address directly instead of redirecting to a page still loading. */}
+          <Route path="ask" element={<VoiceConsole bare />} />
           <Route
             path="memory"
             element={
@@ -43,6 +48,7 @@ export function WorkerApp() {
           />
           <Route path="*" element={<Navigate to="/app" replace />} />
         </Routes>
+        </Suspense>
       </main>
     </div>
   );
