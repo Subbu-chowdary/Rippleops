@@ -5,3 +5,7 @@ pytest>=8.3.0
 pytest-httpx>=0.30.0
 temporalio>=1.7.0
 mcp>=1.6.0,<2  # 2.x renamed FastMCP and the HTTP client; migrate before lifting this
+# File parsing, pure Python (no models): PDF, Word, Excel
+pypdf==7.2.0
+python-docx==1.2.0
+openpyxl==3.1.5

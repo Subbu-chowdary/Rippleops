@@ -7,6 +7,7 @@ from typing import Any
 
 import httpx
 
+from rippleops_ingest.parse import MIME_SUFFIX, text_from_bytes
 from rippleops_ingest.control_plane import (
     STAGE_DISCOVERY,
     STAGE_RECONCILE,
@@ -90,15 +91,19 @@ def sync_sharepoint(conn: dict[str, Any], org_id: str | None, *, job_id: str = "
                 metadata={"name": name},
             )
             text = f"SharePoint file: {name}\nModified: {modified}\nMIME: {mime}\n"
-            # Content download only for text-like types (MVP).
-            if mime.startswith("text/") or mime in ("application/json", "application/pdf"):
+            content_type = "txt"
+            # Download and parse what the parser understands: text, HTML, JSON, PDF, Word and Excel.
+            suffix = MIME_SUFFIX.get(mime.split(";")[0].strip())
+            if suffix:
                 drive = drive_id or "me"
                 cr = client.get(
                     f"https://graph.microsoft.com/v1.0/drives/{drive}/items/{fid}/content",
                     headers=headers,
                 )
-                if cr.status_code < 400 and mime.startswith("text/"):
-                    text = cr.text
+                if cr.status_code < 400:
+                    body, content_type = text_from_bytes(cr.content, suffix)
+                    if body.strip():
+                        text = f"{name}\n\n{body}"
             principals = ["*"]
             if drive_id and fid:
                 try:
@@ -121,7 +126,7 @@ def sync_sharepoint(conn: dict[str, Any], org_id: str | None, *, job_id: str = "
                 connector_id=connector_id,
                 title=name,
                 text=text,
-                content_type="txt",
+                content_type=content_type,
                 metadata={
                     "source": "sharepoint",
                     "external_id": fid,

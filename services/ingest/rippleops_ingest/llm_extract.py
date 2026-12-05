@@ -1,4 +1,10 @@
-"""LLM (or heuristic) entity extraction stage before ontology mapping."""
+"""Entity extraction before ontology mapping: rules by default, Gemini only when asked for.
+
+RIPPLEOPS_EXTRACT_MODE:
+  rules  - deterministic patterns only (rules_extract); no language model, no network. The default.
+  llm    - Gemini JSON extraction; falls back to rules when the call fails.
+  auto   - Gemini when a key is set, otherwise rules.
+"""
 
 from __future__ import annotations
 
@@ -8,15 +14,25 @@ from typing import Any
 
 import httpx
 
-from rippleops_ingest.extract import extract_from_text
+from rippleops_ingest.rules_extract import Resolver, extract_rules
 
 
-def llm_extract_chunk(text: str, chunk_id: str) -> dict[str, Any]:
-    """Prefer Gemini JSON extract when key present; else regex heuristics."""
+def extract_mode() -> str:
+    mode = os.getenv("RIPPLEOPS_EXTRACT_MODE", "rules").strip().lower()
+    return mode if mode in {"rules", "llm", "auto"} else "rules"
+
+
+def _rules(text: str, chunk_id: str, resolver: Resolver | None, mode: str) -> dict[str, Any]:
+    ex = extract_rules(text, chunk_id, resolver)
+    return {"entities": ex.entities, "edges": ex.edges, "mentions": ex.mentions, "mode": mode}
+
+
+def llm_extract_chunk(text: str, chunk_id: str, resolver: Resolver | None = None) -> dict[str, Any]:
+    """Extract entities and relationships from one chunk; see the module note for the modes."""
+    mode = extract_mode()
     key = os.getenv("GEMINI_API_KEY", "").strip()
-    if not key:
-        ex = extract_from_text(text, chunk_id)
-        return {"entities": ex.entities, "edges": ex.edges, "mentions": ex.mentions, "mode": "heuristic"}
+    if mode == "rules" or not key:
+        return _rules(text, chunk_id, resolver, "rules")
 
     model = os.getenv("GEMINI_EXTRACT_MODEL", "gemini-2.0-flash")
     prompt = (
@@ -49,5 +65,4 @@ def llm_extract_chunk(text: str, chunk_id: str) -> dict[str, Any]:
             "mode": "llm",
         }
     except Exception:  # noqa: BLE001
-        ex = extract_from_text(text, chunk_id)
-        return {"entities": ex.entities, "edges": ex.edges, "mentions": ex.mentions, "mode": "heuristic_fallback"}
+        return _rules(text, chunk_id, resolver, "rules_fallback")

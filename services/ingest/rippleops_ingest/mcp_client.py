@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+from rippleops_ingest.parse import SUPPORTED, parse_file
 from rippleops_ingest.connectors import get_connector, update_connector
 from rippleops_ingest.document_ingest import ingest_text_document
 from rippleops_ingest.logging_setup import get_logger
@@ -136,10 +137,11 @@ def _sync_filesystem(conn: dict[str, Any], org_id: str | None, *, job_id: str = 
     chunks = 0
     last_version = "0"
     files = sorted(
-        [p for p in path.rglob("*") if p.is_file() and p.suffix.lower() in {".md", ".txt", ".json", ".csv"}],
+        [p for p in path.rglob("*") if p.is_file() and not p.name.startswith(".") and p.suffix.lower() in SUPPORTED],
     )[:50]
     for f in files:
-        text = f.read_text(encoding="utf-8", errors="replace")
+        parsed = parse_file(f)
+        text = parsed.text if parsed else ""
         if not text.strip():
             continue
         rel = str(f.relative_to(path))
@@ -170,7 +172,7 @@ def _sync_filesystem(conn: dict[str, Any], org_id: str | None, *, job_id: str = 
             connector_id=connector_id,
             title=f.name,
             text=text,
-            content_type="md" if f.suffix.lower() == ".md" else "txt",
+            content_type=parsed.content_type if parsed else "txt",
             metadata={
                 "source_path": str(f),
                 "template": "filesystem",

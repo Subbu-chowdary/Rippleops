@@ -37,6 +37,10 @@ def chunk_is_relevant(text: str, mentions: list[str] | None = None) -> bool:
         return len(t) >= 24
     if len(t) < min_chars():
         return False
+    # RIPPLEOPS_RELEVANCE_GATE=off keeps every chunk of reasonable length, for sources that are not about plant
+    # equipment (policies, HR, general notes): the keyword gate would otherwise drop them.
+    if os.getenv("RIPPLEOPS_RELEVANCE_GATE", "on").strip().lower() in {"off", "0", "false", "no"}:
+        return True
     return bool(_SIGNAL.search(t))
 
 

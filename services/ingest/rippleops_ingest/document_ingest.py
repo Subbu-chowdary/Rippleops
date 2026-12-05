@@ -133,8 +133,11 @@ def ingest_text_document(
     edges: list[dict] = []
     chunk_payload = []
     claim_items: list[dict] = []
+    from rippleops_ingest.graph_resolver import make_graph_resolver
+
+    resolver = make_graph_resolver(api, _headers(org))
     for chunk, vec in zip(chunks, vectors, strict=True):
-        extracted = llm_extract_chunk(chunk.text, chunk.id)
+        extracted = llm_extract_chunk(chunk.text, chunk.id, resolver)
         for ent in extracted["entities"]:
             entities[ent["id"]] = ent
         edges.extend(extracted["edges"])
@@ -287,7 +290,7 @@ def ingest_text_document(
         "relevance": rel_stats,
         "staged_path": str(staged_path) if staged_path else None,
         "embed_model": embedder.model,
-        "pipeline": "mcp→data→llm→ontology→semantics→relevance→graph",
+        "pipeline": "mcp→data→extract→ontology→semantics→relevance→graph",
     }
     log.info("connector_doc_ingested", **{k: result[k] for k in ("connector_id", "doc_id", "chunks")})
     return result

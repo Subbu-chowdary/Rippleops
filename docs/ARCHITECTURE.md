@@ -52,6 +52,15 @@ Relate rules that shape the code: one writer per store (hence one Go service own
 
 **Ingest.** A connector fetches documents. Python parses, chunks, embeds and extracts claims, drops content that is not relevant, then posts a batch to the graph with the internal service token. Work is tracked in Postgres stage tables so it can retry and dead-letter. The target graph travels as the request's store key.
 
+No language model is needed to build the graph:
+
+| Step | How | Setting |
+|---|---|---|
+| Parse | Text, Markdown, CSV, JSON, HTML (tags stripped), PDF (`pypdf`), Word (`python-docx`), Excel (`openpyxl`); pure Python, 20 MB cap, a damaged file is skipped | — |
+| Extract | Rules (`rules_extract.py`): part, machine, ticket and bin codes, lines, faults, people named in a role, e-mails and @handles. Typed relationships only where the text says how things relate (a ticket's entry: REPORTED_ON, OF_TYPE, HANDLED_BY, USES_PART; a sentence: STOCKED_IN with quantity, ON_LINE, OWNED_BY). Things that only appear together are not linked | `RIPPLEOPS_EXTRACT_MODE=rules` (default), `llm` or `auto`; extra code prefixes in `RIPPLEOPS_EXTRACT_PART_PREFIXES` and `RIPPLEOPS_EXTRACT_MACHINE_PREFIXES` |
+| Resolve | Each code is looked up in the graph (`/v1/graph/entity`) so a new document joins the part or machine that already exists | `RIPPLEOPS_EXTRACT_RESOLVE=off` to skip |
+| Relevance | Chunks without plant keywords are dropped unless they mention an entity | `RIPPLEOPS_RELEVANCE_GATE=off` keeps every chunk |
+
 **Graphs.** An organisation owns its default graph (the original store) and others as sibling directories `{org key}--{graph id}`. The browser names a graph in a header. The gateway asks Auth whether this user may open it and with what role, then swaps the store key. A graph the user may not open answers 404. Viewers cannot write.
 
 **Agents.** An agent is a stored definition (instructions, tool allow list, graph, models). For each turn Voice asks Auth for the agent's policy using the caller's own token. Gemini Live is shown only the allowed tools; typed requests for a missing tool are refused before any service is called; models must be on an operator's list. Every turn is recorded.
