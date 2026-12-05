@@ -91,7 +91,7 @@ export function AppShell() {
         cx(
           "pressable relative flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium",
           collapsed ? "justify-center" : "justify-center xl:justify-start",
-          isActive ? "bg-blue/10 text-fg" : "text-muted hover:bg-fg/[0.06] hover:text-fg",
+          isActive ? "bg-surface text-fg ring-1 ring-line" : "text-muted hover:bg-fg/[0.05] hover:text-fg",
         )
       }
     >
@@ -106,7 +106,7 @@ export function AppShell() {
     if (list.length === 0) return null;
     return (
       <div className="space-y-1">
-        <p className={cx("px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wider text-subtle", collapsed ? "hidden" : "hidden xl:block")}>{title}</p>
+        <p className={cx("px-3 pb-1 pt-4 text-xs font-medium uppercase tracking-wider text-subtle", collapsed ? "hidden" : "hidden xl:block")}>{title}</p>
         {list.map(link)}
       </div>
     );
@@ -118,8 +118,8 @@ export function AppShell() {
         Skip to content
       </a>
 
-      <aside aria-label="Primary" className={cx("sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-sunken sm:flex", collapsed ? "w-16" : "w-16 xl:w-[248px]")}>
-        <NavLink to="/app" title="RippleOps home" className={cx("flex h-14 items-center gap-2 border-b border-line px-4 text-base font-semibold tracking-tight text-fg", collapsed ? "justify-center" : "justify-center xl:justify-start")}>
+      <aside aria-label="Primary" className={cx("sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-hairline bg-sunken sm:flex", collapsed ? "w-16" : "w-16 xl:w-[248px]")}>
+        <NavLink to="/app" title="RippleOps home" className={cx("flex h-14 items-center gap-2 px-4 text-base font-semibold tracking-tight text-fg", collapsed ? "justify-center" : "justify-center xl:justify-start")}>
           <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-md bg-blue text-sm font-bold text-on-accent">
             R
           </span>
@@ -142,7 +142,7 @@ export function AppShell() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas px-4 md:px-6">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-hairline bg-canvas px-4 md:px-6">
           <NavLink to="/app" aria-label="RippleOps home" className="flex items-center gap-2 text-base font-semibold text-fg sm:hidden">
             <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-md bg-blue text-sm font-bold text-on-accent">
               R
