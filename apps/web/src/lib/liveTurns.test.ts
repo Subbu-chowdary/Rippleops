@@ -31,6 +31,7 @@ describe("LiveTurnBuilder", () => {
     expect(t.graph_path).toEqual(["Machine:LINE3-COMP", "Part:SEAL-DV-22"]);
     expect(t.latency_ms).toBe(640);
     expect(t.retrieve_ms).toBe(37);
+    expect(t.model_ms).toBe(588); // 640 ms to first audio, 52 ms of it the tool call
     expect(t.cache_hit).toBe(true);
     expect(t.trace?.map((s) => s.name)).toEqual(["live.listen", "search_knowledge", "first_audio"]);
     expect(t.trace?.find((s) => s.name === "search_knowledge")?.detail).toContain("1 source");
