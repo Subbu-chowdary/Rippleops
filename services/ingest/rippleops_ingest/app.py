@@ -147,6 +147,27 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(500, {"error": str(e)})
             return
 
+        if path.rstrip("/") == "/v1/embed":
+            # Internal (service token; the gateway does not route it): the graph embeds a question with the same
+            # model that embedded the documents.
+            if not self._authorized():
+                return
+            try:
+                body = self._read_json()
+                texts = body.get("texts")
+                if not isinstance(texts, list) or not texts or len(texts) > 64 or not all(isinstance(t, str) for t in texts):
+                    self._json(400, {"error": "texts: 1 to 64 strings"})
+                    return
+                from rippleops_ingest.embeddings import make_embedder
+
+                emb = make_embedder()
+                vectors = emb.embed_documents([t[:8000] for t in texts])
+                self._json(200, {"vectors": vectors, "model": emb.model, "dims": emb.dimensions})
+            except Exception as e:  # noqa: BLE001
+                log.exception("embed_failed")
+                self._json(500, {"error": str(e)})
+            return
+
         if path.rstrip("/") == "/v1/connectors":
             if not self._authorized():
                 return

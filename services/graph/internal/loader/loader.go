@@ -24,6 +24,8 @@ type FastClient interface {
 type Loader struct {
 	Cache *graph.TenantCaches
 	Fast  FastClient
+	// Embed, when set, embeds the question with the documents' model (local embeddings); it wins over the hash.
+	Embed QueryEmbedder
 }
 
 // Retrieve runs the hot retrieval path and stamps Ripple Trace decision metadata.
@@ -55,6 +57,13 @@ func (l *Loader) RetrieveACL(ctx context.Context, store graph.Store, orgID, quer
 	emb := embedding
 	ranker := "builtin"
 
+	if len(emb) == 0 && l.Embed != nil {
+		t0 := time.Now()
+		if v, err := l.Embed.EmbedQuery(ctx, query); err == nil {
+			emb = v
+		}
+		embedMS = time.Since(t0).Milliseconds()
+	}
 	if len(emb) == 0 && l.Fast != nil && l.Fast.Enabled() && useHashQueryEmbed() {
 		t0 := time.Now()
 		vecs, err := l.Fast.HashEmbed(ctx, []string{query})

@@ -13,16 +13,18 @@ import (
 	"github.com/rippleops/rippleops/packages/go/logging"
 	"github.com/rippleops/rippleops/services/graph/internal/fast"
 	"github.com/rippleops/rippleops/services/graph/internal/graph"
+	"github.com/rippleops/rippleops/services/graph/internal/loader"
 	"go.opentelemetry.io/otel"
 )
 
 // Server is the graph microservice HTTP API (single writer per tenant store).
 type Server struct {
-	Store        graph.Store         // optional single-store mode (tests)
-	Tenants      *graph.TenantStores // distributive multi-tenant mode
-	Cache        *graph.TenantCaches // per-org semantic evidence cache
-	Fast         *fast.Client        // Rust embed + hybrid rank
-	DefaultOrg   string              // fallback when header missing (dev/service)
+	Store        graph.Store          // optional single-store mode (tests)
+	Tenants      *graph.TenantStores  // distributive multi-tenant mode
+	Cache        *graph.TenantCaches  // per-org semantic evidence cache
+	Fast         *fast.Client         // Rust embed + hybrid rank
+	QueryEmbed   loader.QueryEmbedder // local embeddings: the question is embedded by the documents' model
+	DefaultOrg   string               // fallback when header missing (dev/service)
 	Log          *slog.Logger
 	ServiceToken string // required for mutations (WO, seed, ingest, fixes)
 }

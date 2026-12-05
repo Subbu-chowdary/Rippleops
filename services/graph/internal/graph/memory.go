@@ -631,13 +631,11 @@ func bilingualSynonyms(tok string) []string {
 }
 
 func cosine(a, b []float32) float64 {
-	n := len(a)
-	if len(b) < n {
-		n = len(b)
-	}
-	if n == 0 {
+	// Vectors from different models (or sizes) are not comparable; truncating one to the other gave false scores.
+	if len(a) != len(b) || len(a) == 0 {
 		return 0
 	}
+	n := len(a)
 	var dot, na, nb float64
 	for i := 0; i < n; i++ {
 		dot += float64(a[i]) * float64(b[i])
