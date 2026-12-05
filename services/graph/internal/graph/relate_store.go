@@ -659,7 +659,7 @@ func (s *RelateStore) Overview(ctx context.Context, limit int) (OverviewBundle, 
 	}
 	res, err = s.query(`
 MATCH (n) WHERE NOT "Chunk" IN labels(n)
-OPTIONAL MATCH (n)-[r]-()
+OPTIONAL MATCH (n)-[r]-(m) WHERE NOT "Chunk" IN labels(m)
 RETURN n.id, labels(n), properties(n), count(r) AS deg
 ORDER BY deg DESC LIMIT $limit`, map[string]any{"limit": limit})
 	if err != nil {

@@ -657,10 +657,15 @@ func isChunkNode(n Node) bool {
 func (s *MemoryStore) Overview(ctx context.Context, limit int) (OverviewBundle, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	// Rank by the relationships the overview shows: a link to a hidden chunk does not make an entity central.
 	degree := map[string]int{}
 	for _, e := range s.edges {
-		degree[e.From]++
-		degree[e.To]++
+		a, aok := s.nodes[e.From]
+		b, bok := s.nodes[e.To]
+		if aok && bok && !isChunkNode(a) && !isChunkNode(b) {
+			degree[e.From]++
+			degree[e.To]++
+		}
 	}
 	var ents []Node
 	for _, n := range s.nodes {
