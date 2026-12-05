@@ -298,6 +298,42 @@ def run_checks(r: Run) -> None:
     s, raw, _ = r.gw("GET", f"/api/graphs/{gid}", token=admin_tok)
     r.expect("a deleted graph is gone", s, 404, raw)
 
+    print("\n== audit trail (the record admins read of who did what)")
+    s, raw, _ = r.gw("GET", "/api/audit-events?limit=200", token=admin_tok)
+    r.expect("GET /api/audit-events (through the gateway)", s, 200, raw)
+    trail = r.js(raw) or {}
+    events = trail.get("events") or []
+    seen = {e.get("action") for e in events}
+    wanted = {"user.register", "auth.login", "invite.create", "graph.create", "graph.member.set", "graph.delete", "agent.create",
+              "agent.update", "agent.publish", "agent.unpublish", "agent.delete", "apikey.create", "apikey.revoke"}
+    r.check("every admin action above was recorded", wanted <= seen, f"missing: {sorted(wanted - seen)}")
+    ids = [e.get("id", 0) for e in events]
+    r.check("newest first", ids == sorted(ids, reverse=True) and len(ids) > 5, f"{ids[:8]}")
+    r.check("every event belongs to this organisation and names its actor", all(e.get("org_id") == admin_user.get("org_id") and e.get("action") for e in events), f"{events[:2]}")
+    text = raw.decode()
+    leaks = [name for name, v in (("the invite code", code), ("the API key", key), ("a password", PASSWORD), ("agent instructions", "Give the bin first")) if v and v in text]
+    r.check("no invite code, API key, password or agent instructions in the trail", not leaks, f"found {leaks}")
+    s, raw, _ = r.gw("GET", "/api/audit-events?action=agent.create", token=admin_tok)
+    only = (r.js(raw) or {}).get("events") or []
+    r.check("filtering by action returns only that action", s == 200 and len(only) >= 1 and all(e.get("action") == "agent.create" for e in only), f"{s} {only[:1]}")
+    s, raw, _ = r.gw("GET", "/api/audit-events?limit=2", token=admin_tok)
+    page1 = r.js(raw) or {}
+    s2, raw2, _ = r.gw("GET", f"/api/audit-events?limit=2&before={page1.get('next_before', 0)}", token=admin_tok)
+    page2 = (r.js(raw2) or {}).get("events") or []
+    r.check("paging continues with older events", len(page1.get("events") or []) == 2 and page2 and max(e["id"] for e in page2) < min(e["id"] for e in page1["events"]), f"{page1} {page2[:1]}")
+    s, raw, h = r.gw("GET", "/api/audit-events/export", token=admin_tok)
+    r.expect("GET /api/audit-events/export", s, 200, raw)
+    r.check("the export is CSV and holds the actions", "text/csv" in h.get("Content-Type", "") and b"agent.create" in raw and raw.startswith(b"time,user,action,detail"), f"{h.get('Content-Type')} {raw[:60]!r}")
+    s, raw, _ = r.gw("GET", "/api/audit-events", token=op_tok)
+    r.expect("an operator cannot read the trail", s, (401, 403), raw)
+    s, raw, _ = r.gw("GET", "/api/audit-events", key=False)
+    r.expect("nobody signed out can read the trail", s, 401, raw)
+    s, raw, _ = r.gw("GET", "/api/audit-events?limit=200", token=other_tok)
+    theirs = raw.decode()
+    r.check("another organisation's trail holds none of ours", s == 200 and gid not in theirs and aid not in theirs and admin_email not in theirs and kid not in theirs, theirs[:200])
+    s, raw, _ = r.gw("GET", "/api/audit-events?limit=200&org_id=" + str(admin_user.get("org_id")), token=other_tok)
+    r.check("a query parameter cannot choose the organisation", s == 200 and gid not in raw.decode() and aid not in raw.decode(), raw.decode()[:200])
+
 
 def main() -> int:
     dsn = os.environ.get("DATABASE_URL", "")

@@ -136,6 +136,7 @@ func registerGraphRoutes(mux *http.ServeMux, st graphStore, jwtSecret string) {
 			graphErr(w, err)
 			return
 		}
+		audit(r.Context(), st, c, "graph.create", g.ID, map[string]string{"name": g.Name})
 		w.WriteHeader(http.StatusCreated)
 		writeJSON(w, graphView{Graph: g, Role: string(authz.GraphAdmin)})
 	})
@@ -194,6 +195,7 @@ func registerGraphRoutes(mux *http.ServeMux, st graphStore, jwtSecret string) {
 			graphErr(w, err)
 			return
 		}
+		audit(r.Context(), st, c, "graph.delete", g.ID, map[string]string{"name": g.Name})
 		w.WriteHeader(http.StatusNoContent)
 	})
 
@@ -232,7 +234,7 @@ func registerGraphRoutes(mux *http.ServeMux, st graphStore, jwtSecret string) {
 		}
 	})
 	mux.HandleFunc("PUT /v1/graphs/{id}/members/{userId}", func(w http.ResponseWriter, r *http.Request) {
-		_, g, ok := admin(w, r)
+		c, g, ok := admin(w, r)
 		if !ok {
 			return
 		}
@@ -243,14 +245,16 @@ func registerGraphRoutes(mux *http.ServeMux, st graphStore, jwtSecret string) {
 			http.Error(w, "invalid json", http.StatusBadRequest)
 			return
 		}
-		if err := st.SetMember(r.Context(), g, strings.TrimSpace(r.PathValue("userId")), authz.GraphRole(body.Role)); err != nil {
+		member := strings.TrimSpace(r.PathValue("userId"))
+		if err := st.SetMember(r.Context(), g, member, authz.GraphRole(body.Role)); err != nil {
 			graphErr(w, err)
 			return
 		}
+		audit(r.Context(), st, c, "graph.member.set", member, map[string]string{"graph_id": g.ID, "role": body.Role})
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("DELETE /v1/graphs/{id}/members/{userId}", func(w http.ResponseWriter, r *http.Request) {
-		_, g, ok := admin(w, r)
+		c, g, ok := admin(w, r)
 		if !ok {
 			return
 		}
@@ -258,6 +262,7 @@ func registerGraphRoutes(mux *http.ServeMux, st graphStore, jwtSecret string) {
 			graphErr(w, err)
 			return
 		}
+		audit(r.Context(), st, c, "graph.member.remove", r.PathValue("userId"), map[string]string{"graph_id": g.ID})
 		w.WriteHeader(http.StatusNoContent)
 	})
 }

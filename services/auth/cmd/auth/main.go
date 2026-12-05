@@ -170,6 +170,7 @@ func main() {
 			if errors.Is(err, store.ErrForbidden) || errors.Is(err, store.ErrNotFound) {
 				if attempts.Fail(body.Email, time.Now()) {
 					slog.Warn("sign-in locked after repeated failures")
+					auditLockout(r.Context(), st, body.Email)
 				}
 			}
 			writeStoreErr(w, err)
@@ -188,6 +189,7 @@ func main() {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		audit(r.Context(), st, &authz.Claims{UserID: u.ID, OrgID: u.OrgID}, "auth.login", u.ID, nil)
 		writeJSON(w, map[string]any{"token": token, "user": u, "org": org})
 	})
 
@@ -218,6 +220,7 @@ func main() {
 	registerAgentRoutes(mux, st, jwtSecret, modelsFromEnv())
 	registerMemoryRoutes(mux, st, jwtSecret)
 	registerAPIClientRoutes(mux, st, jwtSecret)
+	registerAuditRoutes(mux, st, jwtSecret)
 
 	// P8: OAuth browser consent — authorize URL + PKCE; tokens stay vault-backed (refs only).
 	mux.HandleFunc("POST /v1/auth/oauth/{provider}/start", func(w http.ResponseWriter, r *http.Request) {
@@ -423,6 +426,8 @@ func main() {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		// The event records the role and limit, never the invite code (it is a credential for joining).
+		audit(r.Context(), st, c, "invite.create", "", map[string]string{"role": inv.Role, "max_uses": strconv.Itoa(inv.MaxUses)})
 		writeJSON(w, map[string]any{
 			"invite":  inv,
 			"message": "Give this code to teammates so they can register: " + inv.Code,
@@ -765,6 +770,7 @@ func main() {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		audit(r.Context(), st, c, "ingest.requeue", strconv.FormatInt(id, 10), nil)
 		writeJSON(w, map[string]any{"status": "ok"})
 	})
 
