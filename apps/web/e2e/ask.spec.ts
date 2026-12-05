@@ -8,6 +8,20 @@ async function ask(page: import("@playwright/test").Page, text: string) {
 }
 
 test.describe("ask workspace", () => {
+  test("the composer has one primary action; Send appears with text, language sits in voice settings", async ({ page }) => {
+    await openApp(page, "/app/ask");
+    await expect(page.getByRole("button", { name: "Send" })).toHaveCount(0);
+    await page.getByRole("textbox", { name: "Ask a question" }).fill("pump 7 bearing");
+    await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+    const settings = page.getByRole("button", { name: /^Voice settings/ });
+    await settings.click();
+    await expect(settings).toHaveAttribute("aria-expanded", "true");
+    await page.getByLabel("Language").selectOption({ index: 1 });
+    await page.keyboard.press("Escape");
+    await expect(settings).toHaveAttribute("aria-expanded", "false");
+    await expect(settings).toBeFocused();
+  });
+
   test("empty state offers sample questions and fits the screen", async ({ page }) => {
     await openApp(page, "/app/ask");
     await expect(page.getByRole("heading", { name: "What can I help you find?" })).toBeVisible();

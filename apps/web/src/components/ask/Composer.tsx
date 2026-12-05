@@ -1,6 +1,6 @@
 import { ShinyText } from "../../bits/ShinyText";
-import { Mic, SendHorizontal, Square } from "lucide-react";
-import { useEffect, useRef, type FormEvent, type KeyboardEvent } from "react";
+import { ChevronDown, Languages, Mic, SendHorizontal, Square } from "lucide-react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { LOCALES } from "../../lib/askModel";
 import type { FreeVoiceLang } from "../../freeVoice";
 import { Button, cx } from "../ui";
@@ -30,7 +30,7 @@ type Props = {
   onStop: () => void;
 };
 
-/** Docked input: grows with the text, a 64px mic, language and engine in one tidy row. */
+/** Docked input: grows with the text; the mic is the one primary action. */
 export function Composer(p: Props) {
   const ta = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -68,47 +68,28 @@ export function Composer(p: Props) {
         placeholder="Ask about a machine, a part or a procedure…"
         className="block max-h-40 min-h-11 w-full resize-none bg-transparent px-2 py-2.5 text-base text-fg outline-none placeholder:text-subtle"
       />
-      <div className="flex flex-wrap items-center gap-2 px-1 pb-1">
-        <label className="sr-only" htmlFor="ask-lang">
-          Language
-        </label>
-        <select id="ask-lang" value={p.lang} onChange={(e) => p.onLang(e.target.value as FreeVoiceLang)} className="touch rounded-md border border-line bg-surface px-2 text-sm text-fg">
-          {LOCALES.map((l) => (
-            <option key={l.code} value={l.code}>
-              {l.label}
-            </option>
-          ))}
-        </select>
-        {p.liveAvailable && (
-          <div role="radiogroup" aria-label="Voice engine" className="grid grid-cols-2 gap-0.5 rounded-md bg-fg/[0.06] p-0.5 text-sm">
-            {(["live", "browser"] as const).map((e) => (
-              <button
-                key={e}
-                type="button"
-                role="radio"
-                aria-checked={p.engine === e}
-                disabled={p.liveActive}
-                onClick={() => p.onEngine(e)}
-                className={cx("touch rounded-[4px] px-2.5 font-semibold disabled:opacity-60", p.engine === e ? "bg-surface text-fg shadow-sm" : "text-muted hover:text-fg")}
-              >
-                {e === "live" ? "Live" : "Browser"}
-              </button>
-            ))}
-          </div>
-        )}
-        {!p.liveMode && (
-          <label className="flex cursor-pointer items-center gap-1.5 text-sm text-muted">
-            <input type="checkbox" checked={p.ttsOn} onChange={(e) => p.onTts(e.target.checked)} />
-            Speak replies
-          </label>
-        )}
-        <span role="status" className="min-w-0 flex-1 truncate text-right text-xs text-subtle max-sm:sr-only">
+      {/* One field, one primary action (the mic). Language, engine and spoken replies sit behind one settings button,
+          and Send appears only once there is something to send. */}
+      <div className="flex items-center gap-2 px-1 pb-1">
+        <VoiceSettings {...p} />
+        <span role="status" className="min-w-0 flex-1 truncate text-xs text-subtle max-sm:sr-only">
           {/working|thinking|connecting|listening|speaking|…/i.test(p.statusText) && !/^tap/i.test(p.statusText) ? <ShinyText text={p.statusText} /> : p.statusText}
         </span>
+        <span className="flex-1 sm:hidden" />
         {!p.liveMode && (p.speaking || p.busy) && (
           <Button variant="secondary" onClick={p.onStop}>
             Stop
           </Button>
+        )}
+        {p.query.trim() && (
+          <button
+            type="submit"
+            aria-label="Send"
+            disabled={p.busy}
+            className="pressable touch inline-flex w-11 items-center justify-center rounded-full border border-line bg-surface text-fg hover:bg-sunken disabled:opacity-40"
+          >
+            <SendHorizontal aria-hidden size={18} />
+          </button>
         )}
         <button
           type="button"
@@ -118,22 +99,14 @@ export function Composer(p: Props) {
           aria-label={micLabel}
           style={p.liveMode && p.liveActive ? { boxShadow: `0 0 0 ${Math.min(14, Math.round(p.micLevel * 90))}px color-mix(in srgb, var(--blue) 30%, transparent)` } : undefined}
           className={cx(
-            "pressable flex h-16 w-16 shrink-0 items-center justify-center rounded-full text-on-primary disabled:opacity-50",
+            "pressable flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-on-primary disabled:opacity-50 sm:h-12 sm:w-12",
             // Ink while idle; the brand blue is reserved for "the assistant is live", so colour carries state.
             p.liveMode ? (p.liveActive ? "bg-blue" : "bg-primary") : p.listening ? "bg-blue" : "bg-primary",
             (p.listening || p.liveConnecting) && "animate-pulse ring-4 ring-blue/30",
             p.liveMode && p.liveSpeaking && "ring-4 ring-ok/40",
           )}
         >
-          {p.liveMode && p.liveActive ? <Square aria-hidden size={20} fill="currentColor" /> : <Mic aria-hidden size={26} />}
-        </button>
-        <button
-          type="submit"
-          aria-label="Send"
-          disabled={p.busy || !p.query.trim()}
-          className="pressable touch inline-flex w-11 items-center justify-center rounded-md bg-primary text-on-primary disabled:opacity-40"
-        >
-          <SendHorizontal aria-hidden size={18} />
+          {p.liveMode && p.liveActive ? <Square aria-hidden size={18} fill="currentColor" /> : <Mic aria-hidden size={22} />}
         </button>
       </div>
       {p.micError && (
@@ -142,5 +115,94 @@ export function Composer(p: Props) {
         </p>
       )}
     </form>
+  );
+}
+
+/** Language, voice engine and spoken replies: set once, so they live behind one button instead of in the row. */
+function VoiceSettings(p: Props) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        btn.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  const current = LOCALES.find((l) => l.code === p.lang)?.label ?? p.lang;
+
+  return (
+    <div ref={wrap} className="relative">
+      <button
+        ref={btn}
+        type="button"
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
+        aria-label={`Voice settings: ${current}`}
+        onClick={() => setOpen((o) => !o)}
+        className="pressable touch inline-flex items-center gap-1.5 rounded-full px-3 text-sm text-muted hover:bg-sunken hover:text-fg"
+      >
+        <Languages aria-hidden size={16} />
+        <span className="max-w-[9rem] truncate">{current}</span>
+        <ChevronDown aria-hidden size={14} />
+      </button>
+      {open && (
+        <div id={panelId} role="group" aria-label="Voice settings" className="absolute bottom-full left-0 z-20 mb-2 w-64 space-y-3 rounded-xl border border-line bg-surface p-3 shadow-lg">
+          <div>
+            <label htmlFor="ask-lang" className="mb-1 block text-xs font-semibold text-muted">
+              Language
+            </label>
+            <select id="ask-lang" value={p.lang} onChange={(e) => p.onLang(e.target.value as FreeVoiceLang)} className="touch w-full rounded-md border border-line bg-surface px-2 text-sm text-fg">
+              {LOCALES.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          {p.liveAvailable && (
+            <div>
+              <p id={`${panelId}-engine`} className="mb-1 text-xs font-semibold text-muted">
+                Voice engine
+              </p>
+              <div role="radiogroup" aria-labelledby={`${panelId}-engine`} className="grid grid-cols-2 gap-0.5 rounded-md bg-fg/[0.06] p-0.5 text-sm">
+                {(["live", "browser"] as const).map((e) => (
+                  <button
+                    key={e}
+                    type="button"
+                    role="radio"
+                    aria-checked={p.engine === e}
+                    disabled={p.liveActive}
+                    onClick={() => p.onEngine(e)}
+                    className={cx("touch rounded-[4px] px-2.5 font-semibold disabled:opacity-60", p.engine === e ? "bg-surface text-fg shadow-sm" : "text-muted hover:text-fg")}
+                  >
+                    {e === "live" ? "Live" : "Browser"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {!p.liveMode && (
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-fg">
+              <input type="checkbox" checked={p.ttsOn} onChange={(e) => p.onTts(e.target.checked)} />
+              Speak replies
+            </label>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
