@@ -150,9 +150,12 @@ export class LiveTurnBuilder {
     const confirm = byName("confirm_and_execute")?.result;
 
     const citations = search ? asCitations(search.citations) : [];
+    const toolMs = done.reduce((n, t) => n + t.ms, 0);
     const turn: Turn = {
       spoken_text: this.said.trim(),
-      latency_ms: this.firstAudioMs ?? done.reduce((n, t) => n + t.ms, 0),
+      latency_ms: this.firstAudioMs ?? toolMs,
+      // Everything between the end of speech and the first audio that was not a tool call is Gemini's own time.
+      model_ms: this.firstAudioMs !== undefined && this.firstAudioMs > toolMs ? this.firstAudioMs - toolMs : undefined,
       intent,
       language: this.language,
       via: "live",

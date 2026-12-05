@@ -63,6 +63,8 @@ export type Turn = {
   intent_ms?: number;
   retrieve_ms?: number;
   speak_ms?: number;
+  /** Live voice only: from the end of speech to the first audio, minus tool calls (Gemini listening, thinking and starting to speak). */
+  model_ms?: number;
   cache_hit?: boolean;
   intent: string;
   intent_source?: string;

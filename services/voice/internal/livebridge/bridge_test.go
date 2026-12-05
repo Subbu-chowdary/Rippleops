@@ -467,3 +467,18 @@ func TestSystemInstructionNamesTheLanguageNotTheLocale(t *testing.T) {
 		t.Fatal("te-IN must be named Telugu")
 	}
 }
+
+func TestSystemInstructionKeepsToolNamesAndGuessesOutOfTheConversation(t *testing.T) {
+	got := SystemInstruction("te-IN")
+	for _, want := range []string{
+		"Never say the names of your tools",       // a refusal once read "search_knowledge has no company details"
+		"offer one or two things you can look up", // a dead end tells a new user nothing
+		"You cannot list or count everything",     // "what tickets are there" is not something the tools can do
+		"the owner of a machine is not the person who did a repair",
+		"Never guess a code", // a garbled "O-ring" once became a stock check for a part that does not exist
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("the instruction lost a conversation rule: %q", want)
+		}
+	}
+}
