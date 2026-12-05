@@ -61,6 +61,22 @@ No language model is needed to build the graph:
 | Resolve | Each code is looked up in the graph (`/v1/graph/entity`) so a new document joins the part or machine that already exists | `RIPPLEOPS_EXTRACT_RESOLVE=off` to skip |
 | Relevance | Chunks without plant keywords are dropped unless they mention an entity | `RIPPLEOPS_RELEVANCE_GATE=off` keeps every chunk |
 
+**Polling MCP servers** (`mcp_pull.py`, `poller.py`). RippleOps acts as an MCP client: it starts or connects to a source's MCP server, calls its read tools, and ingests what comes back like any other document.
+
+| Source | Server | Runs as | Tools RippleOps may call |
+|---|---|---|---|
+| Slack | korotovsky/slack-mcp-server 1.3.0 | `npx`, stdio | `channels_list`, `conversations_history`, `conversations_replies` |
+| Jira | sooperset/mcp-atlassian | `uvx`, stdio | `jira_search`, `jira_get_issue` |
+| Confluence | sooperset/mcp-atlassian | `uvx`, stdio | `confluence_search`, `confluence_get_page` |
+| GitHub | github/github-mcp-server, hosted | HTTPS | `list_issues`, `get_issue`, `search_issues` |
+| Any other | the server's URL | HTTPS | one tool named as a read (`list_`, `get_`, `search_`, `read_`, `fetch_`, `query_` …) with no write verb |
+
+- The command, arguments and tool list are fixed in code per source. Nothing in a connector's settings can change what runs, and a poll can never call a tool that writes.
+- A stdio server gets a minimal environment plus only the settings its recipe maps (for example the Slack token). Token settings are redacted whenever a connector leaves the service.
+- Each poll starts from where the last stopped (a watermark kept on the connector) and writes to the graph the first manual sync used. `store_key`, `watermark` and `last_tools_called` can only be set by the service.
+- Scheduled polling is off unless `RIPPLEOPS_CONNECTOR_POLL=on`, and then only for connectors with `poll_minutes` set (5 or more) that have been synced by hand once. A failure waits twice as long before the next try, up to six hours. Every stdio poll starts a Node or Python process, so keep intervals long on small machines.
+- Tested against a stand-in server over real stdio (`tests/fixtures/fake_slack_mcp.py`). The real Slack, Atlassian and GitHub servers have not been run against live accounts yet, so their tool argument shapes are taken from their documentation.
+
 **Graphs.** An organisation owns its default graph (the original store) and others as sibling directories `{org key}--{graph id}`. The browser names a graph in a header. The gateway asks Auth whether this user may open it and with what role, then swaps the store key. A graph the user may not open answers 404. Viewers cannot write.
 
 **Agents.** An agent is a stored definition (instructions, tool allow list, graph, models). For each turn Voice asks Auth for the agent's policy using the caller's own token. Gemini Live is shown only the allowed tools; typed requests for a missing tool are refused before any service is called; models must be on an operator's list. Every turn is recorded.

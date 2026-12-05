@@ -181,6 +181,13 @@ class Handler(BaseHTTPRequestHandler):
                 ):
                     if body.get(key):
                         metadata[key] = str(body[key])
+                from rippleops_ingest.mcp_pull import RECIPES, CUSTOM
+
+                recipe = RECIPES.get(template_id) or (CUSTOM if template_id == CUSTOM.id else None)
+                for key in recipe.fields if recipe else ():
+                    if body.get(key) not in (None, "") and key not in {"endpoint", "auth_headers"}:
+                        val = body[key]
+                        metadata[key] = val if isinstance(val, (dict, list, int, float)) else str(val)
                 if body.get("base_url") and not endpoint:
                     endpoint = body.get("base_url")
                 if template_id:
@@ -321,6 +328,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def serve() -> None:
+    from rippleops_ingest import poller
+
+    poller.start()
     addr = os.getenv("INGEST_HTTP_ADDR", "0.0.0.0:8084")
     host, port_s = addr.rsplit(":", 1)
     port = int(port_s)

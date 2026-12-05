@@ -279,6 +279,40 @@ def test_connector(connector_id: str, org_id: str | None = None) -> dict[str, An
         raise
 
 
+def _sync_recipe(conn: dict[str, Any], recipe: Any, org_id: str | None, *, job_id: str = "") -> dict[str, Any]:
+    """Poll an MCP server through its fixed recipe and ingest what came back; keep the watermark for the next poll."""
+    import hashlib
+
+    from rippleops_ingest.mcp_pull import pull
+    from rippleops_ingest.tenant_context import STORE_KEY
+
+    docs, mark, calls = pull(conn, recipe)
+    ingested = 0
+    chunks = 0
+    for d in docs:
+        if not d.text.strip():
+            continue
+        digest = hashlib.sha1(d.external_id.encode()).hexdigest()[:16]
+        result = ingest_text_document(
+            connector_id=conn["id"],
+            title=d.title,
+            text=d.text,
+            doc_id=f"doc-{conn['id']}-{digest}",
+            metadata={"source": recipe.id, "external_id": d.external_id, "source_version": d.version, "uri": d.uri},
+            org_id=org_id,
+            stage=True,
+        )
+        ingested += 1
+        chunks += int(result.get("chunks") or 0)
+    # The next poll (by hand or on the schedule) starts from here, into the same graph as this one.
+    meta_patch: dict[str, Any] = {"watermark": mark, "last_tools_called": calls}
+    store_key = (STORE_KEY.get() or "").strip()
+    if store_key:
+        meta_patch["store_key"] = store_key
+    update_connector(conn["id"], {"metadata": meta_patch}, org_id=org_id)
+    return {"docs": ingested, "chunks": chunks, "tools_called": calls, "recipe": recipe.id}
+
+
 def sync_connector(connector_id: str, org_id: str | None = None) -> dict[str, Any]:
     from uuid import uuid4
 
@@ -319,7 +353,12 @@ def sync_connector(connector_id: str, org_id: str | None = None) -> dict[str, An
     try:
         kind = conn.get("kind") or ""
         template = (conn.get("metadata") or {}).get("template_id")
-        if kind == "filesystem" or template == "filesystem":
+        from rippleops_ingest.mcp_pull import recipe_for
+
+        recipe = recipe_for(conn)
+        if recipe is not None:
+            stats = _sync_recipe(conn, recipe, org_id, job_id=job_id)
+        elif kind == "filesystem" or template == "filesystem":
             record_stage_run(
                 job_id=job_id,
                 org_id=org,

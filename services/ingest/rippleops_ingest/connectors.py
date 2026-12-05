@@ -40,6 +40,8 @@ def redact_secrets(value: Any) -> Any:
         return [redact_secrets(v) for v in value]
     return value
 
+SERVER_ONLY_METADATA = {"store_key", "watermark", "last_tools_called"}
+
 ALLOWED_KINDS = {
     "custom",
     "jira",
@@ -151,7 +153,8 @@ def register_connector(
     existing = reg.setdefault("connectors", {}).get(cid) or {}
     meta = dict(existing.get("metadata") or {})
     if metadata:
-        meta.update(metadata)
+        # Set only by the server: which graph a scheduled poll writes to, and where the last poll stopped.
+        meta.update({k: v for k, v in metadata.items() if k not in SERVER_ONLY_METADATA})
     if auth_headers:
         meta["auth_headers"] = {str(k): str(v) for k, v in auth_headers.items()}
     if template_id:
@@ -333,4 +336,11 @@ def catalog_templates() -> list[dict[str, Any]]:
             "fields": [],
             "capabilities": {"indexing": True, "tools": False},
         },
+        *_mcp_recipes(),
     ]
+
+
+def _mcp_recipes() -> list[dict[str, Any]]:
+    from rippleops_ingest.mcp_pull import catalog_entries
+
+    return catalog_entries()
