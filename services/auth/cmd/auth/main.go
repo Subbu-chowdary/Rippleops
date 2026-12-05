@@ -228,9 +228,10 @@ func main() {
 
 	// P8: OAuth browser consent — authorize URL + PKCE; tokens stay vault-backed (refs only).
 	mux.HandleFunc("POST /v1/auth/oauth/{provider}/start", func(w http.ResponseWriter, r *http.Request) {
-		c, err := claimsFrom(r, jwtSecret)
+		// Signing a source in to RippleOps is managing sources, not something every member may do.
+		c, err := requireCap(r, jwtSecret, st, authz.CapSourcesManage)
 		if err != nil {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			writeCapErr(w, err)
 			return
 		}
 		provider := strings.ToLower(r.PathValue("provider"))
@@ -369,9 +370,10 @@ func main() {
 	})
 
 	mux.HandleFunc("GET /v1/auth/oauth/refs", func(w http.ResponseWriter, r *http.Request) {
-		c, err := claimsFrom(r, jwtSecret)
+		// Signing a source in to RippleOps is managing sources, not something every member may do.
+		c, err := requireCap(r, jwtSecret, st, authz.CapSourcesManage)
 		if err != nil {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			writeCapErr(w, err)
 			return
 		}
 		refs, err := st.ListOAuthCredentialRefs(r.Context(), c.OrgID, r.URL.Query().Get("provider"))
