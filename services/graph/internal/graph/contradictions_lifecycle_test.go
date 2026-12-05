@@ -51,6 +51,14 @@ func runContradictionLifecycle(t *testing.T, store contradictionStore) {
 		t.Fatalf("subject filter must exclude other machines, got %d", n)
 	}
 
+	// A decision the system does not know is refused on every backend, and leaves the conflict open.
+	if _, err := store.ResolveContradiction(ctx, "conflict:claim-a:claim-b", "prefer_newest", ""); err == nil {
+		t.Fatal("an unknown resolution must be refused")
+	}
+	if n := len(list("LINE3-COMP", false)); n != 1 {
+		t.Fatalf("a refused resolution must leave the conflict open, got %d open", n)
+	}
+
 	if _, err := store.ResolveContradiction(ctx, "conflict:claim-a:claim-b", "escalate", "ask the owner"); err != nil {
 		t.Fatalf("escalate: %v", err)
 	}

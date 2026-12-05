@@ -178,6 +178,12 @@ func (s *MemoryStore) ResolveContradiction(ctx context.Context, conflictID, reso
 		return nil, fmt.Errorf("invalid conflict_id")
 	}
 	a, b := parts[1], parts[2]
+	// The same four decisions as the Relate store; anything else is refused, never quietly read as scope_both.
+	switch resolution {
+	case "prefer_a", "prefer_b", "scope_both", "escalate":
+	default:
+		return nil, fmt.Errorf("unknown resolution %q", resolution)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ca, oka := s.nodes[a]
