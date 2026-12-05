@@ -27,11 +27,13 @@ def llm_extract_chunk(text: str, chunk_id: str) -> dict[str, Any]:
     )
     url = (
         os.getenv("GEMINI_API_BASE", "https://generativelanguage.googleapis.com/v1beta")
-        + f"/models/{model}:generateContent?key={key}"
+        + f"/models/{model}:generateContent"
     )
     try:
+        # The key goes in a header, never the URL: error messages carry the URL and end up in logs.
         r = httpx.post(
             url,
+            headers={"x-goog-api-key": key},
             json={"contents": [{"parts": [{"text": prompt}]}]},
             timeout=60.0,
         )

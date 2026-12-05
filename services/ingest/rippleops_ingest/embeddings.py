@@ -158,9 +158,10 @@ class GeminiEmbedder:
             requests.append(req)
         payload = {"requests": requests}
         try:
+            # The key goes in a header, never the URL: the error log below would otherwise print it.
             r = httpx.post(
                 url,
-                params={"key": self._api_key},
+                headers={"x-goog-api-key": self._api_key},
                 json=payload,
                 timeout=60.0,
             )
@@ -190,7 +191,7 @@ class GeminiEmbedder:
         }
         if self._dims:
             body["outputDimensionality"] = self._dims
-        r = httpx.post(url, params={"key": self._api_key}, json=body, timeout=60.0)
+        r = httpx.post(url, headers={"x-goog-api-key": self._api_key}, json=body, timeout=60.0)
         r.raise_for_status()
         data = r.json()
         values = (data.get("embedding") or {}).get("values") or []
