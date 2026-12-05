@@ -95,7 +95,7 @@ func (s *Server) neighborhood(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, http.StatusOK, publicNeighborhood(bundle))
+	writeJSON(w, http.StatusOK, filterNeighborhood(publicNeighborhood(bundle), q["kind"], q["rel"]))
 }
 
 // StoreStats describes the graph store behind this organisation: what it is and how much it holds.

@@ -347,6 +347,8 @@ def run_checks(r: Run) -> None:
     # A worker is kept out of everything that is not the voice page, at the gateway, whatever the browser shows.
     for method, path, body in [
         ("GET", "/api/graph/overview", None), ("GET", "/api/lineage", None), ("GET", "/api/store/stats", None),
+        ("GET", "/api/graph/entity?id=x", None), ("GET", "/api/graph/entities?q=x", None), ("GET", "/api/graph/path?from=a&to=b", None),
+        ("GET", "/api/graph/hierarchy", None),
         ("GET", "/api/connectors", None), ("POST", "/api/connectors", {"app_id": "x"}), ("POST", "/v1/ingest/batch", {}),
         ("POST", "/v1/workers/run", {}), ("POST", "/v1/seed", {}), ("GET", "/api/claims/contradictions", None),
         ("POST", "/api/claims/conflicts/resolve", {}), ("GET", "/v1/admin/ingest-jobs", None), ("GET", "/v1/auth/oauth/refs", None),

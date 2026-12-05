@@ -153,6 +153,12 @@ func main() {
 	mux.Handle("GET /api/graph/overview", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, graphURL+"/v1/graph/overview?"+r.URL.RawQuery, "")
 	}))
+	// Focused exploration: one entity, search, the path between two, and the containment tree.
+	for _, name := range []string{"entity", "entities", "path", "hierarchy"} {
+		mux.Handle("GET /api/graph/"+name, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			forward(w, r, graphURL+"/v1/graph/"+name+"?"+r.URL.RawQuery, "")
+		}))
+	}
 	mux.Handle("GET /api/graph/relationships/summary", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, graphURL+"/v1/graph/relationships/summary", "")
 	}))
