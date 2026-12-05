@@ -94,7 +94,7 @@ export function GraphCanvas({ nodes, edges, selected, onSelect, seed, overview }
     <div
       ref={box}
       data-testid="graph-canvas"
-      className="relative h-full min-h-[320px] w-full touch-none select-none overflow-hidden bg-sunken"
+      className="relative h-full min-h-[320px] w-full touch-none select-none overflow-hidden bg-canvas bg-[radial-gradient(circle,var(--line)_1px,transparent_1px)] [background-size:20px_20px]"
       onWheel={onWheel}
       onPointerDown={down}
       onPointerMove={move}

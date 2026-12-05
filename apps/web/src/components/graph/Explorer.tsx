@@ -157,7 +157,7 @@ export function Explorer({ mode }: { mode: Mode }) {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Machine, part, ticket, or a question"
-              className="touch w-full rounded-md border border-line bg-surface pl-9 pr-3 text-sm text-fg placeholder:text-subtle"
+              className="touch w-full rounded-full border border-line bg-surface pl-9 pr-4 text-sm text-fg placeholder:text-subtle focus:border-blue focus:shadow-[0_0_0_3px_rgba(52,60,237,0.18)] focus:outline-none"
             />
           </label>
           <Button type="submit" variant="primary" disabled={!input.trim() || loading}>
@@ -270,7 +270,15 @@ export function Explorer({ mode }: { mode: Mode }) {
         </div>
         {docked && (
           <aside aria-label="Details" className="w-[360px] shrink-0 overflow-y-auto border-l border-line bg-surface">
-            {details || <p className="p-4 text-sm text-muted">Select a node to see its properties and connections.</p>}
+            {details || (
+              <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
+                <span aria-hidden className="flex h-10 w-10 items-center justify-center rounded-full bg-sunken text-subtle">
+                  <Search size={18} />
+                </span>
+                <p className="text-sm font-medium text-fg">Nothing selected</p>
+                <p className="max-w-[26ch] text-sm text-muted">Select a node to see what it is, where it came from and what it connects to.</p>
+              </div>
+            )}
           </aside>
         )}
       </div>
@@ -288,13 +296,18 @@ function NodeDetails({ node, nodes, edges, mode, onSelect, onRecenter }: { node:
   const props = Object.entries(node.meta ?? {});
   return (
     <div className="space-y-5 p-4">
-      <div>
-        <div className="flex items-center gap-2">
-          <span aria-hidden className="h-3 w-3 rounded-full" style={{ background: KIND_COLOR[node.kind] }} />
-          <StatusChip>{node.kind}</StatusChip>
+      {/* Inspector header like a workflow node: a tile in the node's colour, its name, its type. */}
+      <div className="flex items-start gap-3">
+        <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg" style={{ background: `color-mix(in srgb, ${KIND_COLOR[node.kind]} 14%, transparent)` }}>
+          <span className="h-3.5 w-3.5 rounded-full" style={{ background: KIND_COLOR[node.kind] }} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="break-words text-lg font-semibold text-fg">{node.label}</h2>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <StatusChip>{node.kind}</StatusChip>
+            <span className="break-all font-mono text-xs text-subtle">{node.id}</span>
+          </div>
         </div>
-        <h2 className="mt-2 break-words text-lg font-semibold text-fg">{node.label}</h2>
-        <p className="break-all font-mono text-xs text-subtle">{node.id}</p>
       </div>
 
       {props.length > 0 && (

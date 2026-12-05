@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { Plus, Bot } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -106,14 +106,31 @@ export function Agents() {
                   key: "name",
                   label: "Agent",
                   render: (a) => (
-                    <button type="button" onClick={(e) => { e.stopPropagation(); setOpenId(a.id); }} className="text-left">
-                      <span className="block font-medium text-fg hover:underline">{a.name}</span>
-                      <span className="block text-xs text-subtle">{a.description || "No description"}</span>
+                    <button type="button" onClick={(e) => { e.stopPropagation(); setOpenId(a.id); }} className="flex items-center gap-3 text-left">
+                      <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue/10 text-blue">
+                        <Bot size={18} />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block font-medium text-fg hover:underline">{a.name}</span>
+                        <span className="block text-xs text-subtle">{a.description || "No description"}</span>
+                      </span>
                     </button>
                   ),
                 },
                 { key: "status", label: "Status", render: (a) => <StatusChip tone={a.status === "published" ? "ok" : "neutral"} dot>{a.status === "published" ? "Published" : "Draft"}</StatusChip> },
-                { key: "tools", label: "Can do", render: (a) => <span className="text-muted">{toolLabels(a.tools, tools).join(", ")}</span> },
+                {
+                  key: "tools",
+                  label: "Can do",
+                  render: (a) => (
+                    <span className="flex flex-wrap gap-1.5">
+                      {toolLabels(a.tools, tools).map((t) => (
+                        <span key={t} className="rounded-full bg-sunken px-2.5 py-0.5 text-xs font-medium text-muted">
+                          {t}
+                        </span>
+                      ))}
+                    </span>
+                  ),
+                },
               ]}
             />
           )}
