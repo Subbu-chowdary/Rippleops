@@ -1,11 +1,11 @@
-import { Plus, Search } from "lucide-react";
+import { AlertTriangle, Check, ClipboardCheck, Clock, Plus, Search, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { createWorkOrder, getInventory, listProposals, proposeWorkOrder, type ProposalRow } from "../lib/api";
 import { countByFilter, describeStatus, filterActivity, type ActivityFilter } from "../lib/activity";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorNotice } from "../components/ErrorNotice";
-import { Button, Card, DataTable, EmptyState, Sheet, Skeleton, StatusChip, cx } from "../components/ui";
+import { Button, Card, EmptyState, Sheet, Skeleton, StatusChip, cx } from "../components/ui";
 
 const FILTERS: { id: ActivityFilter; label: string }[] = [
   { id: "all", label: "All" },
@@ -65,7 +65,7 @@ export function Actions() {
               type="button"
               aria-pressed={filter === f.id}
               onClick={() => setFilter(f.id)}
-              className={cx("pressable touch rounded-full border px-3 text-sm", filter === f.id ? "border-blue bg-blue/10 font-semibold text-fg" : "border-line text-muted hover:text-fg")}
+              className={cx("pressable touch rounded-md px-3 text-sm", filter === f.id ? "bg-fg/[0.07] font-semibold text-fg" : "text-muted hover:bg-fg/[0.04] hover:text-fg hover:text-fg")}
             >
               {f.label} <span className="ml-1 tabular-nums text-subtle">{counts[f.id]}</span>
             </button>
@@ -80,35 +80,20 @@ export function Actions() {
 
       {error && <ErrorNotice error={error} onRetry={() => void load()} />}
 
-      <Card padded={false} className="overflow-hidden">
-        {rows === null ? (
-          <div className="space-y-2 p-4">
-            <Skeleton className="h-8 w-full" />
-            <Skeleton className="h-8 w-full" />
-          </div>
+      {rows === null ? (
+        <Card className="space-y-2">
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-full" />
+        </Card>
+      ) : shown.length === 0 ? (
+        rows.length === 0 ? (
+          <EmptyState title="No work orders yet" description="Ask the agent to create one, or raise one here. They show up with their outcome." action={<Link to="/app/ask" className="pressable touch inline-flex items-center rounded-md bg-primary px-4 text-sm font-semibold text-on-primary">Ask the agent</Link>} />
         ) : (
-          <DataTable
-            caption="Work orders"
-            rows={shown}
-            rowKey={(r) => r.id}
-            onRowClick={setOpen}
-            empty={
-              rows.length === 0 ? (
-                <EmptyState title="No work orders yet" description="Ask the agent to create one, or raise one here. They show up with their outcome." action={<Link to="/app/ask" className="pressable touch inline-flex items-center rounded-md bg-primary px-5 text-sm font-semibold text-on-primary">Open Ask</Link>} />
-              ) : (
-                <EmptyState title="Nothing matches" description="Try another filter or search." />
-              )
-            }
-            columns={[
-              { key: "machine_code", label: "Machine", render: (r) => <span className="font-medium">{r.machine_code}</span> },
-              { key: "description", label: "Task" },
-              { key: "assignee", label: "Assigned to" },
-              { key: "status", label: "Status", render: (r) => { const s = describeStatus(r); return <StatusChip tone={s.tone} dot>{s.label}</StatusChip>; } },
-              { key: "created_at", label: "When", render: (r) => <span className="text-muted">{when(r.created_at) || "—"}</span> },
-            ]}
-          />
-        )}
-      </Card>
+          <EmptyState title="Nothing matches" description="Try another filter or search." />
+        )
+      ) : (
+        <Timeline rows={shown} onOpen={setOpen} />
+      )}
 
       <Sheet open={!!open} onClose={() => setOpen(null)} title="Work order" side="right">
         {open && <ProposalDetails row={open} />}
@@ -234,6 +219,73 @@ function NewWorkOrder({ onDone }: { onDone: () => void }) {
         </section>
       )}
       {error && <ErrorNotice error={error} />}
+    </div>
+  );
+}
+
+const NODE: Record<string, { icon: LucideIcon; ring: string; bar: string }> = {
+  ok: { icon: Check, ring: "bg-ok/15 text-ok", bar: "border-ok" },
+  info: { icon: Clock, ring: "bg-blue/10 text-blue", bar: "border-blue" },
+  neutral: { icon: ClipboardCheck, ring: "bg-blue/10 text-blue", bar: "border-blue" },
+  warn: { icon: AlertTriangle, ring: "bg-warn/15 text-warn", bar: "border-warn" },
+  danger: { icon: AlertTriangle, ring: "bg-danger/10 text-danger", bar: "border-danger" },
+};
+
+function dayOf(iso?: string): string {
+  const d = iso ? new Date(iso) : null;
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "Earlier";
+}
+
+function timeOf(iso?: string): string {
+  const d = iso ? new Date(iso) : null;
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : "";
+}
+
+/**
+ * What happened, as a timeline grouped by day: each work order is a node, and its outcome hangs under it with a
+ * coloured bar (green created, blue waiting, red needs attention). A row opens the details.
+ */
+function Timeline({ rows, onOpen }: { rows: ProposalRow[]; onOpen: (r: ProposalRow) => void }) {
+  const groups: { day: string; items: ProposalRow[] }[] = [];
+  for (const r of rows) {
+    const d = dayOf(r.created_at);
+    if (groups.at(-1)?.day !== d) groups.push({ day: d, items: [] });
+    groups.at(-1)!.items.push(r);
+  }
+  return (
+    <div aria-label="Work orders" role="list" className="space-y-6">
+      {groups.map((g) => (
+        <section key={g.day} aria-label={g.day} role="listitem" className="space-y-3">
+          <h2 className="text-sm font-semibold text-muted">{g.day}</h2>
+          <ol className="relative space-y-4 border-l border-line pl-7">
+            {g.items.map((r) => {
+              const st = describeStatus(r);
+              const n = NODE[st.tone] ?? NODE.neutral;
+              const Icon = n.icon;
+              return (
+                <li key={r.id} className="relative">
+                  <span aria-hidden className={cx("absolute -left-[45px] top-0 flex h-8 w-8 items-center justify-center rounded-full ring-4 ring-canvas", n.ring)}>
+                    <Icon size={15} />
+                  </span>
+                  <button type="button" onClick={() => onOpen(r)} className="pressable w-full space-y-2 rounded-lg text-left hover:bg-fg/[0.03]">
+                    <span className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                      <span className="font-mono text-xs tabular-nums text-subtle">{timeOf(r.created_at)}</span>
+                      <span className="text-sm font-semibold text-fg">{r.machine_code}</span>
+                      <span className="text-sm text-muted">{r.description}</span>
+                      {r.assignee && <span className="text-xs text-subtle">for {r.assignee}</span>}
+                    </span>
+                    <span className={cx("flex items-center gap-2 border-l-2 bg-sunken px-3 py-2 text-sm", n.bar)}>
+                      <span className="font-medium text-fg">{st.label}</span>
+                      {r.external_id && <span className="font-mono text-xs text-subtle">{r.external_id}</span>}
+                      {r.last_error && <span className="truncate text-xs text-danger">{r.last_error}</span>}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      ))}
     </div>
   );
 }
