@@ -52,7 +52,7 @@ export function AccountMenu({ status }: { status?: string }) {
           <div className="space-y-1 border-t border-line pt-2">
             {isAdmin && (
               <Link role="menuitem" to="/app/admin" onClick={() => setOpen(false)} className="touch flex items-center gap-2 rounded-md px-2 text-sm font-medium text-muted hover:bg-fg/[0.06] hover:text-fg">
-                <Shield aria-hidden size={16} /> Admin
+                <Shield aria-hidden size={16} /> Members & access
               </Link>
             )}
             <button type="button" role="menuitem" onClick={logout} className="touch flex w-full items-center gap-2 rounded-md px-2 text-left text-sm font-medium text-muted hover:bg-fg/[0.06] hover:text-fg">

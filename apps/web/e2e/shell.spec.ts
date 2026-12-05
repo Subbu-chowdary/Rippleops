@@ -58,7 +58,7 @@ test.describe("shell layout", () => {
     await openApp(page, "/app");
     await page.getByRole("button", { name: /More/ }).click();
     const sheet = page.getByRole("dialog", { name: "More" });
-    for (const name of ["Graph", "Lineage", "Relationships", "Semantics", "Graphs", "Documents", "Ingest runs", "Admin"]) await expect(sheet.getByRole("link", { name, exact: true })).toBeVisible();
+    for (const name of ["Graph", "Lineage", "Relationships", "Semantics", "Graphs", "Documents", "Ingest runs", "Members & access"]) await expect(sheet.getByRole("link", { name, exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
   });

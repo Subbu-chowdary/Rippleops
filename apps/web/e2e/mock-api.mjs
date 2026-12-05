@@ -66,6 +66,16 @@ function st(req) {
   const id = String(req.headers["x-test-id"] || "");
   if (!states.has(id)) states.set(id, {
     connectors: structuredClone(baseConnectors),
+    roles: [
+      { id: "r-admin", name: "Admin", description: "Everything.", capabilities: ALL_CAPS, preset: "admin" },
+      { id: "r-manager", name: "Manager", description: "The console except people, keys and audit.", capabilities: capsFor("manager"), preset: "manager" },
+      { id: "r-worker", name: "Worker", description: "The voice page.", capabilities: capsFor("worker"), preset: "worker" },
+    ],
+    people: [
+      { user_id: "usr-1", email: "demo@rippleops.dev", name: "Demo Judge", legacy_role: "admin", roleId: "r-admin", overrides: [] },
+      { user_id: "usr-2", email: "sam@rippleops.dev", name: "Sam", legacy_role: "operator", roleId: "r-manager", overrides: [] },
+      { user_id: "usr-3", email: "lee@rippleops.dev", name: "Lee", legacy_role: "operator", roleId: "r-worker", overrides: [] },
+    ],
     conflicts: structuredClone(baseConflicts),
     graphs: [
       { id: "default", name: "Default", description: "", is_default: true, role: "admin" },
@@ -133,6 +143,33 @@ http.createServer((req, res) => {
     return res.end(`<script>localStorage.setItem("rippleops.theme","${theme}");${graph ? `localStorage.setItem("rippleops.graph","${graph}");` : ""}localStorage.setItem("rippleops.auth",JSON.stringify({token:"t",user:${JSON.stringify({ ...user, role: S.role })},org:${JSON.stringify(org)},capabilities:${JSON.stringify(capsFor(S.role))}}));sessionStorage.clear();location.replace("${to}")</script>`);
   }
   if (p === "/api/auth/me") return json(res, { user: { ...user, role: S.role }, org, ...meFor(S.role) });
+  // Members & access (the auth service's /v1/admin access API), people who may manage members only.
+  if (p.startsWith("/v1/admin/roles") || p === "/v1/admin/access" || /^\/v1\/admin\/users\/[^/]+\/(role|capabilities)$/.test(p)) {
+    if (!capsFor(S.role).includes("members_manage")) { res.writeHead(403, { "content-type": "text/plain" }); return res.end("forbidden"); }
+    const effOf = (pp) => {
+      const role = S.roles.find((r) => r.id === pp.roleId);
+      const set = new Set(role ? role.capabilities : []);
+      for (const o of pp.overrides.filter((o) => !o.graph_id)) o.granted ? set.add(o.capability) : set.delete(o.capability);
+      return ALL_CAPS.filter((c) => set.has(c));
+    };
+    if (p === "/v1/admin/roles" && req.method === "GET") return json(res, { roles: S.roles });
+    if (p === "/v1/admin/access") return json(res, { people: S.people.map((pp) => ({ ...pp, role: S.roles.find((r) => r.id === pp.roleId) || null, effective: effOf(pp), console: effOf(pp).some((c) => CONSOLE_CAPS.includes(c)) })) });
+    if (p === "/v1/admin/roles" && req.method === "POST") return readBody(req).then((b) => {
+      if (S.roles.some((r) => r.name.toLowerCase() === String(b.name).toLowerCase())) { res.writeHead(409); return res.end("a role with that name exists"); }
+      const r = { id: "r-" + S.roles.length, name: b.name, description: b.description || "", capabilities: b.capabilities || [] };
+      S.roles.push(r);
+      return json(res, r, 201);
+    });
+    const rm = p.match(/^\/v1\/admin\/roles\/([^/]+)$/);
+    if (rm && req.method === "PUT") return readBody(req).then((b) => { S.roles = S.roles.map((r) => (r.id === rm[1] ? { ...r, name: b.name, description: b.description, capabilities: r.preset === "admin" ? ALL_CAPS : b.capabilities } : r)); return json(res, S.roles.find((r) => r.id === rm[1])); });
+    if (rm && req.method === "DELETE") { S.roles = S.roles.filter((r) => r.id !== rm[1] || r.preset); res.writeHead(204); return res.end(); }
+    const um = p.match(/^\/v1\/admin\/users\/([^/]+)\/(role|capabilities)$/);
+    if (um && req.method === "PUT") return readBody(req).then((b) => {
+      if (um[1] === "usr-1" && um[2] === "role" && b.role_id !== "r-admin") { res.writeHead(409); return res.end("you cannot take away your own right to manage members; ask another admin"); }
+      S.people = S.people.map((pp) => (pp.user_id !== um[1] ? pp : um[2] === "role" ? { ...pp, roleId: b.role_id } : { ...pp, overrides: b.overrides || [] }));
+      res.writeHead(204); return res.end();
+    });
+  }
   if (p === "/api/schema") return json(res, { backend: "relate", chunk_count: 3, node_counts: { Machine: 1, Ticket: 1, Part: 1, Fix: 1, Person: 2, Bin: 1, Chunk: 3 }, edge_counts: { REPORTED_ON: 1, RESOLVED_BY: 1, USES_PART: 1 } });
   if (p === "/api/live/status") return json(res, { live_ready: false, missing: ["GEMINI_API_KEY"], mode: "text_turn" });
   if (p === "/api/claims/contradictions") return json(res, { conflicts: S.conflicts });

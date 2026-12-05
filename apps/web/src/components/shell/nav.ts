@@ -34,7 +34,7 @@ export const MANAGE: NavItem[] = [
   { to: "/app/knowledge/docs", label: "Documents", icon: FileText, cap: "sources_manage" },
   { to: "/app/knowledge/workflows", label: "Ingest runs", icon: RefreshCw, cap: "sources_manage" },
   { to: "/app/api-keys", label: "API keys", icon: KeyRound, cap: "api_keys" },
-  { to: "/app/admin", label: "Admin", icon: Shield, cap: "members_manage" },
+  { to: "/app/admin", label: "Members & access", icon: Shield, cap: "members_manage" },
 ];
 
 /** Phone tab bar: all five primary destinations in one tap, plus More for the rest. */

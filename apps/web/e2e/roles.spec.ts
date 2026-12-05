@@ -27,7 +27,7 @@ test.describe("worker: the voice-only app", () => {
     await openAs(page, "/app", "worker");
     await page.getByRole("button", { name: /account menu/ }).click();
     await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "Admin" })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "Members & access" })).toHaveCount(0);
   });
 
   for (const theme of ["light", "dark"] as const) {
@@ -51,7 +51,7 @@ test.describe("manager: the console without people, keys and audit", () => {
     await openAs(page, "/app/ask", "manager");
     const nav = page.viewportSize()!.width >= 640 ? page.getByRole("navigation", { name: "Main" }) : page.getByRole("navigation", { name: "Primary tabs" });
     await expect(nav).toBeVisible();
-    await expect(page.getByRole("link", { name: "Admin", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Members & access", exact: true })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "API keys", exact: true })).toHaveCount(0);
   });
 
@@ -62,9 +62,9 @@ test.describe("manager: the console without people, keys and audit", () => {
 });
 
 test.describe("admin: everything", () => {
-  test("sees Admin in the navigation", async ({ page }) => {
-    test.skip(page.viewportSize()!.width < 640, "on a phone Admin is under More");
+  test("sees Members & access in the navigation", async ({ page }) => {
+    test.skip(page.viewportSize()!.width < 640, "on a phone it is under More");
     await openAs(page, "/app/ask", "admin");
-    await expect(page.getByRole("link", { name: "Admin", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Members & access", exact: true })).toBeVisible();
   });
 });
