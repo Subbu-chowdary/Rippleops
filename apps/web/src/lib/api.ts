@@ -439,3 +439,42 @@ export async function getRelationshipSummary(): Promise<{ groups: RelationshipGr
   if (!r.ok) throw new Error(await r.text());
   return r.json();
 }
+
+export type GNode = { id: string; labels?: string[]; properties?: Record<string, unknown> };
+export type Relation = { type: string; direction: "out" | "in"; node: GNode; properties?: Record<string, unknown> };
+export type SourceDoc = { id: string; title?: string; connector_id?: string; source_path?: string; chunks: number };
+export type EntityDetail = { node: GNode; relations: Relation[]; documents: SourceDoc[] };
+export type PathResult = { from: string; to: string; found: boolean; nodes: GNode[]; edges: { id?: string; type: string; from: string; to: string }[] };
+export type Hierarchy = { node?: GNode; ancestors: GNode[]; children: GNode[] };
+
+/** Thrown for an entity that does not exist or the person may not see (the server answers 404 for both). */
+export class NotFoundError extends Error {}
+
+async function graphGet<T>(path: string, qs: URLSearchParams): Promise<T> {
+  const r = await fetch(`${API}/api/graph/${path}?${qs}`, { headers: authHeaders() });
+  if (r.status === 404) throw new NotFoundError("not found");
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+/** One entity: its properties, relationships both ways and the documents that mention it. */
+export function getEntity(id: string): Promise<EntityDetail> {
+  return graphGet("entity", new URLSearchParams({ id }));
+}
+
+/** Entities by name, code or id, best match first; optionally only some kinds. */
+export async function findEntities(q: string, kinds: string[] = [], limit = 8): Promise<GNode[]> {
+  const qs = new URLSearchParams({ q, limit: String(limit) });
+  for (const k of kinds) qs.append("kind", k);
+  return (await graphGet<{ entities: GNode[] }>("entities", qs)).entities ?? [];
+}
+
+/** The shortest chain of relationships between two entities. */
+export function findPath(from: string, to: string, maxHops = 6): Promise<PathResult> {
+  return graphGet("path", new URLSearchParams({ from, to, max_hops: String(maxHops) }));
+}
+
+/** Where an entity sits in the plant tree (ancestors, children); with no id, the roots. */
+export function getHierarchy(id = ""): Promise<Hierarchy> {
+  return graphGet("hierarchy", new URLSearchParams(id ? { id } : {}));
+}

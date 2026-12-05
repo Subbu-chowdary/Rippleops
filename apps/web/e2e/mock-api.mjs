@@ -43,7 +43,7 @@ function turnFor(b) {
 }
 function readBody(req) { return new Promise((r) => { let d = ""; req.on("data", (c) => (d += c)); req.on("end", () => { try { r(JSON.parse(d || "{}")); } catch { r({}); } }); }); }
 const gnodes = [
-  { id: "LINE3-COMP", labels: ["Machine"], properties: { code: "LINE3-COMP", name: "Line 3 compressor", site: "Plant 1" } },
+  { id: "LINE3-COMP", labels: ["Machine"], properties: { code: "LINE3-COMP", name: "Line 3 compressor", site: "Plant 1", type: "screw_compressor" } },
   { id: "MT-1042", labels: ["Ticket"], properties: { code: "MT-1042", status: "resolved" } },
   { id: "F-PRESS-DROP", labels: ["Fault"], properties: { name: "Pressure drop" } },
   { id: "SEAL-DV-22", labels: ["Part"], properties: { code: "SEAL-DV-22", name: "Discharge valve seal" } },
@@ -59,6 +59,47 @@ const gedges = [
   { id: "e5", type: "HANDLED_BY", from: "MT-1042", to: "ravi" },
   { id: "e6", type: "RESOLVED_BY", from: "MT-1042", to: "fix-seal" },
 ];
+// One connected graph for focused exploration (entity, search, path, hierarchy), matching the server's behaviour.
+const xnodes = [
+  { id: "plant-1", labels: ["Plant"], properties: { name: "Plant 1" } },
+  { id: "line-3", labels: ["Line"], properties: { name: "Line 3" } },
+  ...gnodes,
+];
+const xedges = [
+  { id: "x1", type: "PART_OF", from: "line-3", to: "plant-1" },
+  { id: "x2", type: "ON_LINE", from: "LINE3-COMP", to: "line-3" },
+  ...gedges.map((e) => (e.type === "STORED_IN" ? { ...e, type: "STOCKED_IN", properties: { qty: 3 } } : e)),
+];
+const CONTAIN = new Set(["PART_OF", "ON_LINE"]);
+const xfind = (key) => xnodes.find((n) => n.id.toLowerCase() === String(key).toLowerCase() || String(n.properties.code ?? "").toLowerCase() === String(key).toLowerCase());
+const xrels = (id) =>
+  xedges.flatMap((e) =>
+    e.from === id ? [{ type: e.type, direction: "out", node: xfind(e.to), properties: e.properties }] : e.to === id ? [{ type: e.type, direction: "in", node: xfind(e.from), properties: e.properties }] : [],
+  );
+function xpath(a, b) {
+  const prev = new Map([[a, null]]);
+  const queue = [a];
+  while (queue.length) {
+    const cur = queue.shift();
+    if (cur === b) break;
+    for (const r of xrels(cur)) {
+      if (prev.has(r.node.id)) continue;
+      const edge = r.direction === "out" ? { type: r.type, from: cur, to: r.node.id } : { type: r.type, from: r.node.id, to: cur };
+      prev.set(r.node.id, { id: cur, edge: { id: `${edge.from}-${edge.type}-${edge.to}`, ...edge } });
+      queue.push(r.node.id);
+    }
+  }
+  if (!prev.has(b)) return { from: a, to: b, found: false, nodes: [], edges: [] };
+  const nodes = [];
+  const edges = [];
+  for (let cur = b; cur; cur = prev.get(cur)?.id ?? null) {
+    nodes.unshift(xfind(cur));
+    const step = prev.get(cur);
+    if (step) edges.unshift(step.edge);
+  }
+  return { from: a, to: b, found: true, nodes, edges };
+}
+
 const ENG = "g0123456789ab";
 const VIEW = "g0000000000a1";
 const states = new Map();
@@ -194,6 +235,39 @@ http.createServer((req, res) => {
   if (p === "/api/live/status") return json(res, { live_ready: false, missing: ["GEMINI_API_KEY"], mode: "text_turn" });
   if (p === "/api/claims/contradictions") return json(res, { conflicts: S.conflicts });
   if (p === "/api/claims/conflicts/resolve") { S.conflicts = []; return json(res, { status: "resolved" }); }
+  if (p === "/api/graph/entity") {
+    const n = xfind(u.searchParams.get("id") || "");
+    if (!n) { res.writeHead(404); return res.end("not found"); }
+    const documents = n.id === "LINE3-COMP" || n.id === "SEAL-DV-22" ? [{ id: "doc-sop", title: "Compressor SOP", connector_id: "plant-documents", source_path: "sop/compressor.md", chunks: 2 }] : [];
+    return json(res, { node: n, relations: xrels(n.id), documents });
+  }
+  if (p === "/api/graph/entities") {
+    const q = (u.searchParams.get("q") || "").toLowerCase();
+    const kinds = u.searchParams.getAll("kind");
+    const hits = xnodes.filter((n) => (!kinds.length || kinds.includes(n.labels[0])) && [n.id, n.properties.code, n.properties.name].some((f) => String(f ?? "").toLowerCase().includes(q)));
+    return json(res, { entities: hits.slice(0, 20) });
+  }
+  if (p === "/api/graph/path") {
+    const a = xfind(u.searchParams.get("from") || "");
+    const b = xfind(u.searchParams.get("to") || "");
+    if (!a || !b) { res.writeHead(404); return res.end("not found"); }
+    return json(res, xpath(a.id, b.id));
+  }
+  if (p === "/api/graph/hierarchy") {
+    const id = u.searchParams.get("id") || "";
+    if (!id) return json(res, { ancestors: [], children: [xfind("plant-1")] });
+    const n = xfind(id);
+    if (!n) { res.writeHead(404); return res.end("not found"); }
+    const ancestors = [];
+    for (let cur = n; ; ) {
+      const up = xrels(cur.id).find((r) => r.direction === "out" && CONTAIN.has(r.type));
+      if (!up) break;
+      ancestors.unshift(up.node);
+      cur = up.node;
+    }
+    const children = xrels(n.id).filter((r) => r.direction === "in" && CONTAIN.has(r.type)).map((r) => r.node);
+    return json(res, { node: n, ancestors, children });
+  }
   if (p === "/api/graph/neighborhood" || p === "/api/lineage") {
     const seed = u.searchParams.get("seed") || "";
     if (!gnodes.some((n) => n.id.toLowerCase() === seed.toLowerCase())) return json(res, { seed, nodes: [], edges: [] });
@@ -288,11 +362,10 @@ http.createServer((req, res) => {
     const org = [
       { id: "plant-1", labels: ["Plant"], properties: { name: "Plant 1" } },
       { id: "line-3", labels: ["Line"], properties: { name: "Line 3" } },
-      { id: "m-l3", labels: ["Machine"], properties: { code: "LINE3-COMP", name: "Line 3 compressor", type: "screw_compressor" } },
-      ...gnodes.slice(1),
+      ...gnodes,
       { id: "doc-sop", labels: ["Document"], properties: { name: "Compressor SOP" } },
     ];
-    const edges = [{ id: "o1", type: "PART_OF", from: "line-3", to: "plant-1" }, { id: "o2", type: "ON_LINE", from: "m-l3", to: "line-3" }, ...gedges.map((e) => ({ ...e, to: e.to === "LINE3-COMP" ? "m-l3" : e.to })), { id: "o3", type: "MENTIONS", from: "doc-sop", to: "m-l3" }];
+    const edges = [{ id: "o1", type: "PART_OF", from: "line-3", to: "plant-1" }, { id: "o2", type: "ON_LINE", from: "LINE3-COMP", to: "line-3" }, ...gedges, { id: "o3", type: "MENTIONS", from: "doc-sop", to: "LINE3-COMP" }];
     const kind_counts = {}; for (const n of org) kind_counts[n.labels[0]] = (kind_counts[n.labels[0]] || 0) + 1;
     return json(res, { nodes: org, edges, total_nodes: org.length, total_edges: edges.length, shown: org.length, truncated: false, kind_counts });
   }

@@ -175,3 +175,53 @@ export function filterKinds(nodes: GraphNode[], edges: GraphEdge[], hidden: Set<
   const ids = new Set(keep.map((n) => n.id));
   return { nodes: keep, edges: edges.filter((e) => ids.has(e.source) && ids.has(e.target)) };
 }
+
+type AnyNode = { id: string; labels?: string[]; properties?: Record<string, unknown> };
+
+/** The name a person knows a thing by: its name, then title, then code, then the id. */
+export function nodeName(n: AnyNode): string {
+  const p = n.properties ?? {};
+  return String(p.name ?? p.title ?? p.code ?? n.id);
+}
+
+/** The code shown beside a name when it adds something (SEAL-DV-22 beside "Discharge valve seal"). */
+export function nodeCode(n: AnyNode): string | null {
+  const code = n.properties?.code;
+  return typeof code === "string" && code && code !== nodeName(n) ? code : null;
+}
+
+export function nodeKind(n: AnyNode): NodeKind {
+  return asKind(n.labels?.[0]);
+}
+
+/** USES_PART -> "Uses part". */
+export function relationName(type: string): string {
+  const words = type.toLowerCase().split("_").filter(Boolean);
+  if (words.length === 0) return type;
+  return words[0][0].toUpperCase() + words[0].slice(1) + (words.length > 1 ? " " + words.slice(1).join(" ") : "");
+}
+
+export type RelationGroup<R> = { key: string; type: string; direction: "out" | "in"; title: string; items: R[] };
+
+/** Relationships grouped by type and direction, outgoing first. Incoming groups are titled "<Type> (from)". */
+export function groupRelations<R extends { type: string; direction: "out" | "in" }>(rels: R[]): RelationGroup<R>[] {
+  const groups = new Map<string, RelationGroup<R>>();
+  for (const r of rels) {
+    const key = `${r.direction}:${r.type}`;
+    if (!groups.has(key)) groups.set(key, { key, type: r.type, direction: r.direction, title: relationName(r.type) + (r.direction === "in" ? " (from)" : ""), items: [] });
+    groups.get(key)!.items.push(r);
+  }
+  return [...groups.values()].sort((a, b) => (a.direction === b.direction ? a.type.localeCompare(b.type) : a.direction === "out" ? -1 : 1));
+}
+
+/** Keep only edges of the chosen relationship types (all when none chosen), and the nodes they still join. */
+export function filterRelations(nodes: GraphNode[], edges: GraphEdge[], types: Set<string>, keepId?: string | null): { nodes: GraphNode[]; edges: GraphEdge[] } {
+  if (types.size === 0) return { nodes, edges };
+  const kept = edges.filter((e) => types.has(e.type));
+  const ids = new Set<string>(keepId ? [keepId] : []);
+  for (const e of kept) {
+    ids.add(e.source);
+    ids.add(e.target);
+  }
+  return { nodes: nodes.filter((n) => ids.has(n.id)), edges: kept };
+}
