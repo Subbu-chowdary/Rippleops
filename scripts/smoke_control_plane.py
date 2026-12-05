@@ -350,6 +350,7 @@ def run_checks(r: Run) -> None:
         ("GET", "/api/graph/entity?id=x", None), ("GET", "/api/graph/entities?q=x", None), ("GET", "/api/graph/path?from=a&to=b", None),
         ("GET", "/api/graph/hierarchy", None), ("POST", "/api/semantics", {}),
         ("DELETE", "/api/connectors/x", None), ("POST", "/v1/admin/dead-letters/1/requeue", {}), ("GET", "/v1/admin/ingest-jobs/x/stages", None),
+        ("GET", "/api/agents/x/versions", None),
         ("GET", "/api/connectors", None), ("POST", "/api/connectors", {"app_id": "x"}), ("POST", "/v1/ingest/batch", {}),
         ("POST", "/v1/workers/run", {}), ("POST", "/v1/seed", {}), ("GET", "/api/claims/contradictions", None),
         ("POST", "/api/claims/conflicts/resolve", {}), ("GET", "/v1/admin/ingest-jobs", None), ("GET", "/v1/auth/oauth/refs", None),

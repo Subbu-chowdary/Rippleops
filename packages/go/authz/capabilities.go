@@ -199,6 +199,7 @@ var routeTable = []routeRule{
 	{method: "READ", prefix: "/v1/graphs", req: ReqSignedIn},
 
 	{prefix: "/v1/agents", has: "/runs", req: ReqCapability, cap: CapActivityView},
+	{prefix: "/v1/agents", has: "/versions", req: ReqCapability, cap: CapAgentsManage},
 	{method: "READ", prefix: "/v1/agents", req: ReqCapability, cap: CapAsk},
 	{prefix: "/v1/agents", req: ReqCapability, cap: CapAgentsManage},
 	{prefix: "/v1/agent-runs/export", req: ReqCapability, cap: CapRunsExport},

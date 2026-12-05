@@ -9,6 +9,58 @@ const ask = async (page: Page, text: string) => {
   await page.getByRole("button", { name: "Send" }).click();
 };
 
+test.describe("agent history", () => {
+  const openStores = async (page: Page, as = "admin") => {
+    await openAs(page, "/app/agents", as);
+    await page.getByRole("button", { name: /Stores and inventory/ }).first().click();
+    return page.getByRole("dialog", { name: "Stores and inventory" });
+  };
+
+  test("lists every saved version with what changed and who changed it", async ({ page }) => {
+    const d = await openStores(page);
+    const versions = d.getByRole("list", { name: "Versions" });
+    await expect(versions.getByRole("listitem")).toHaveCount(3);
+    const [v3, v2, v1] = await versions.getByRole("listitem").all();
+    await expect(v3).toContainText("v3");
+    await expect(v3).toContainText("Published");
+    await expect(v3).toContainText("current");
+    await expect(v3).toContainText("You");
+    await expect(v3).toContainText("changed instructions, status");
+    await expect(v2).toContainText("A teammate");
+    await expect(v2).toContainText("changed instructions, tools");
+    await expect(v1).toContainText("Created");
+    await expect(v3.getByRole("button", { name: /Restore/ })).toHaveCount(0); // the current version has nothing to restore
+    await expect(v1.getByRole("button", { name: "Restore v1…" })).toBeVisible(); // any earlier one can be brought back
+  });
+
+  test("restoring asks first, says what stays, and saves the old definition as a new version with its reason", async ({ page }) => {
+    const d = await openStores(page);
+    const versions = d.getByRole("list", { name: "Versions" });
+    await expect(versions.getByRole("button", { name: /Restore v3/ })).toHaveCount(0); // the current one has nothing to restore
+    await versions.getByRole("button", { name: "Restore v2…" }).click();
+    const ask = versions.getByRole("group", { name: "Restore v2" });
+    await expect(ask).toContainText("The agent stays published");
+    await ask.getByRole("button", { name: "Keep current" }).click();
+    await expect(versions.getByRole("group", { name: "Restore v2" })).toHaveCount(0);
+    await versions.getByRole("button", { name: "Restore v2…" }).click();
+    await versions.getByRole("group", { name: "Restore v2" }).getByRole("button", { name: "Restore", exact: true }).click();
+    await expect(versions.getByRole("listitem")).toHaveCount(4);
+    await expect(versions.getByRole("listitem").first()).toContainText("v4");
+    await expect(versions.getByRole("listitem").first()).toContainText("Restored from v2");
+    await expect(d.getByText("Give the bin and the count.")).toBeVisible();
+  });
+
+  for (const theme of ["light", "dark"] as const) {
+    test(`history is accessible (${theme})`, async ({ page }) => {
+      await openAs(page, "/app/agents", "admin", theme);
+      await page.getByRole("button", { name: /Stores and inventory/ }).first().click();
+      await expect(page.getByRole("list", { name: "Versions" })).toBeVisible();
+      const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+      expect(r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
+    });
+  }
+});
+
 test.describe("agents", () => {
   test("starts from a library template, saves a draft, then publishes it", async ({ page }) => {
     await openApp(page, "/app/agents");
@@ -23,9 +75,9 @@ test.describe("agents", () => {
     await d.getByLabel("Name").fill("Line 3 advisor");
     await d.getByRole("button", { name: "Save as draft" }).click();
     const details = page.getByRole("dialog", { name: "Line 3 advisor" });
-    await expect(details.getByText("Draft", { exact: true })).toBeVisible();
+    await expect(details.getByText("Draft", { exact: true }).first()).toBeVisible();
     await details.getByRole("button", { name: "Publish" }).click();
-    await expect(details.getByText("Published", { exact: true })).toBeVisible();
+    await expect(details.getByText("Published", { exact: true }).first()).toBeVisible();
   });
 
   test("the builder explains mistakes instead of failing silently", async ({ page }) => {

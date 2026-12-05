@@ -124,8 +124,41 @@ export async function listTemplates(): Promise<AgentTemplate[]> {
 export async function createAgent(input: AgentInput): Promise<Agent> {
   return json<Agent>(await fetch(`${API}/api/agents`, { method: "POST", headers: jsonHeaders(), body: JSON.stringify(input) }));
 }
-export async function updateAgent(id: string, input: AgentInput): Promise<Agent> {
-  return json<Agent>(await fetch(`${API}/api/agents/${id}`, { method: "PUT", headers: jsonHeaders(), body: JSON.stringify(input) }));
+/** Save a change. The note (for example "Restored from v3") is kept with the version it creates. */
+export async function updateAgent(id: string, input: AgentInput, note?: string): Promise<Agent> {
+  return json<Agent>(await fetch(`${API}/api/agents/${id}`, { method: "PUT", headers: jsonHeaders(), body: JSON.stringify(note ? { ...input, note } : input) }));
+}
+
+/** One saved state of an agent: the whole definition after a change, and who made it. */
+export type AgentVersion = Omit<Agent, "id" | "updated_at"> & { agent_id: string; version: number; note: string; created_by?: string; created_at: string };
+
+export async function listAgentVersions(id: string): Promise<AgentVersion[]> {
+  return (await json<{ versions: AgentVersion[] }>(await fetch(`${API}/api/agents/${id}/versions`, { headers: authHeaders() }))).versions ?? [];
+}
+
+export function inputFromVersion(v: AgentVersion): AgentInput {
+  return { name: v.name, description: v.description, instructions: v.instructions, tools: [...v.tools], text_model: v.text_model, live_model: v.live_model, graph_id: v.graph_id };
+}
+
+type Definition = Pick<Agent, "name" | "description" | "instructions" | "tools" | "text_model" | "live_model" | "graph_id" | "status">;
+
+/** What differs between two states of an agent, in the words the builder uses. */
+export function changedFields(now: Definition, before?: Definition): string[] {
+  if (!before) return [];
+  const out: string[] = [];
+  if (now.name !== before.name) out.push("name");
+  if (now.description !== before.description) out.push("description");
+  if (now.instructions !== before.instructions) out.push("instructions");
+  if ([...now.tools].sort().join() !== [...before.tools].sort().join()) out.push("tools");
+  if (now.text_model !== before.text_model || now.live_model !== before.live_model) out.push("models");
+  if (now.graph_id !== before.graph_id) out.push("graph");
+  if (now.status !== before.status) out.push("status");
+  return out;
+}
+
+/** Whether restoring a version would change anything: its definition against the agent's own (status is not restored). */
+export function differsFrom(v: AgentVersion, current: Definition): boolean {
+  return changedFields({ ...v, status: current.status }, current).length > 0;
 }
 export async function setAgentPublished(id: string, published: boolean): Promise<Agent> {
   return json<Agent>(await fetch(`${API}/api/agents/${id}/${published ? "publish" : "unpublish"}`, { method: "POST", headers: authHeaders() }));

@@ -171,6 +171,8 @@ func TestRouteRequirements(t *testing.T) {
 		{"POST", "/v1/ingest/batch", ReqCapability, CapSourcesManage},
 		{"POST", "/v1/fixes", ReqCapability, CapSourcesManage},
 		{"POST", "/v1/workers/run", ReqCapability, CapSourcesManage},
+		{"GET", "/api/agents/a1/versions", ReqCapability, CapAgentsManage},
+		{"GET", "/v1/agents/a1/versions", ReqCapability, CapAgentsManage},
 		{"GET", "/api/semantics", ReqCapability, CapKnowledgeExplore},
 		{"POST", "/api/semantics", ReqCapability, CapSourcesManage},
 		{"GET", "/v1/semantics", ReqCapability, CapKnowledgeExplore},

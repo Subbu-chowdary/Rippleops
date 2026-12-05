@@ -28,6 +28,7 @@ type agentStore interface {
 	DeleteAgent(ctx context.Context, id string) error
 	RecordRun(ctx context.Context, r store.AgentRun) error
 	ListRuns(ctx context.Context, orgID, agentID string, limit int) ([]store.AgentRun, error)
+	ListAgentVersions(ctx context.Context, orgID, agentID string, limit int) ([]store.AgentVersion, error)
 	ExportRuns(ctx context.Context, orgID string, from, to time.Time, limit int) ([]store.AgentRun, error)
 }
 
@@ -63,6 +64,8 @@ type agentBody struct {
 	LiveModel    string   `json:"live_model"`
 	GraphID      string   `json:"graph_id"`
 	TemplateID   string   `json:"template_id"`
+	// Note says why, for the version it creates ("Restored from v3"). Optional, and cut to 120 characters.
+	Note string `json:"note"`
 }
 
 func (b agentBody) input() agentpolicy.Input {
@@ -201,7 +204,7 @@ func registerAgentRoutes(mux *http.ServeMux, st agentStore, jwtSecret string, mo
 			http.Error(w, "graph not found", http.StatusNotFound)
 			return
 		}
-		a, err := st.CreateAgent(r.Context(), store.AgentFromInput(c.OrgID, c.UserID, in, body.TemplateID))
+		a, err := st.CreateAgent(store.WithChange(r.Context(), store.Change{By: c.UserID}), store.AgentFromInput(c.OrgID, c.UserID, in, body.TemplateID))
 		if err != nil {
 			agentErr(w, err)
 			return
@@ -272,7 +275,7 @@ func registerAgentRoutes(mux *http.ServeMux, st agentStore, jwtSecret string, mo
 			return
 		}
 		cur.Name, cur.Description, cur.Instructions, cur.Tools, cur.TextModel, cur.LiveModel, cur.GraphID = in.Name, in.Description, in.Instructions, in.Tools, in.TextModel, in.LiveModel, in.GraphID
-		out, err := st.UpdateAgent(r.Context(), cur)
+		out, err := st.UpdateAgent(store.WithChange(r.Context(), store.Change{By: c.UserID, Note: body.Note}), cur)
 		if err != nil {
 			agentErr(w, err)
 			return
@@ -291,7 +294,7 @@ func registerAgentRoutes(mux *http.ServeMux, st agentStore, jwtSecret string, mo
 				agentErr(w, err)
 				return
 			}
-			out, err := st.SetAgentStatus(r.Context(), r.PathValue("id"), status)
+			out, err := st.SetAgentStatus(store.WithChange(r.Context(), store.Change{By: c.UserID}), r.PathValue("id"), status)
 			if err != nil {
 				agentErr(w, err)
 				return
@@ -304,6 +307,26 @@ func registerAgentRoutes(mux *http.ServeMux, st agentStore, jwtSecret string, mo
 			writeJSON(w, out)
 		}
 	}
+	// An agent's saved versions: what changed, when, by whom. Managing agents is needed to read them, because a
+	// version holds the whole definition including its instructions.
+	mux.HandleFunc("GET /v1/agents/{id}/versions", func(w http.ResponseWriter, r *http.Request) {
+		c := need(w, r, authz.CapAgentsManage)
+		if c == nil {
+			return
+		}
+		a, err := usable(r.Context(), c, r.PathValue("id"))
+		if err != nil {
+			agentErr(w, err)
+			return
+		}
+		vs, err := st.ListAgentVersions(r.Context(), c.OrgID, a.ID, 50)
+		if err != nil {
+			agentErr(w, err)
+			return
+		}
+		writeJSON(w, map[string]any{"versions": vs})
+	})
+
 	mux.HandleFunc("POST /v1/agents/{id}/publish", setStatus("published"))
 	mux.HandleFunc("POST /v1/agents/{id}/unpublish", setStatus("draft"))
 

@@ -2,14 +2,15 @@ import { Plus, Bot } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  createAgent, deleteAgent, emptyInput, getAgentOptions, inputFromAgent, inputFromTemplate, listAgents, listTemplates, selectAgent,
-  setAgentPublished, toolLabels, updateAgent, type Agent, type AgentInput, type AgentOptions, type AgentTemplate,
+  createAgent, deleteAgent, emptyInput, getAgentOptions, inputFromAgent, inputFromTemplate, inputFromVersion, listAgents, listTemplates, selectAgent,
+  setAgentPublished, toolLabels, updateAgent, type Agent, type AgentInput, type AgentOptions, type AgentTemplate, type AgentVersion,
 } from "../lib/agents";
 import { useAuth } from "../lib/auth";
 import { useGraph } from "../lib/graphContext";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorNotice } from "../components/ErrorNotice";
 import { AgentForm } from "../components/agents/AgentForm";
+import { VersionHistory } from "../components/agents/VersionHistory";
 import { RunsTable } from "../components/agents/RunsTable";
 import { Button, Card, DataTable, EmptyState, Sheet, Skeleton, StatusChip, cx } from "../components/ui";
 
@@ -180,6 +181,10 @@ export function Agents() {
               setOpenId(null);
               await load();
             }}
+            onRestore={async (v: AgentVersion) => {
+              await updateAgent(open.id, inputFromVersion(v), `Restored from v${v.version}`);
+              await load();
+            }}
           />
         )}
       </Sheet>
@@ -190,7 +195,7 @@ export function Agents() {
   );
 }
 
-function AgentDetails({ agent, tools, graphName, isAdmin, onUse, onEdit, onPublish, onDelete }: { agent: Agent; tools: { id: string; label: string }[]; graphName: string; isAdmin: boolean; onUse: () => void; onEdit: () => void; onPublish: (p: boolean) => Promise<void>; onDelete: () => Promise<void> }) {
+function AgentDetails({ agent, tools, graphName, isAdmin, onUse, onEdit, onPublish, onDelete, onRestore }: { agent: Agent; tools: { id: string; label: string }[]; graphName: string; isAdmin: boolean; onUse: () => void; onEdit: () => void; onPublish: (p: boolean) => Promise<void>; onDelete: () => Promise<void>; onRestore: (v: AgentVersion) => Promise<void> }) {
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -236,6 +241,12 @@ function AgentDetails({ agent, tools, graphName, isAdmin, onUse, onEdit, onPubli
         )}
       </div>
       {error && <ErrorNotice error={error} />}
+      {isAdmin && (
+        <section aria-label="History" className="space-y-2 border-t border-line pt-4">
+          <h3 className="text-sm font-semibold text-fg">History</h3>
+          <VersionHistory agent={agent} onRestore={onRestore} />
+        </section>
+      )}
       {isAdmin && (
         <section aria-label="Runs" className="space-y-2 border-t border-line pt-4">
           <h3 className="text-sm font-semibold text-fg">Recent runs</h3>

@@ -346,13 +346,34 @@ http.createServer((req, res) => {
     if (S.agents.some((x) => x.graph_id === a.graph_id && x.name.toLowerCase() === a.name.toLowerCase())) { res.writeHead(409, { "content-type": "text/plain" }); return res.end("an agent with that name already exists in this graph"); }
     S.agents = [...S.agents, a]; res.writeHead(201, { "content-type": "application/json" }); return res.end(JSON.stringify(a));
   });
+  // Versions of an agent: seeded for the first agent, otherwise one "Created" version, and one more for every change.
+  const defOf = (a) => ({ graph_id: a.graph_id, name: a.name, description: a.description, instructions: a.instructions, tools: [...a.tools], text_model: a.text_model, live_model: a.live_model, status: a.status });
+  const versionsOf = (a) => {
+    S.versions ||= {};
+    S.versions[a.id] ||= a.id === "a00000000001"
+      ? [
+          { agent_id: a.id, version: 3, ...defOf(a), note: "Published", created_by: "usr-1", created_at: "2026-11-29T10:00:00Z" },
+          { agent_id: a.id, version: 2, ...defOf(a), status: "draft", instructions: "Give the bin and the count.", note: "Edited", created_by: "usr-2", created_at: "2026-11-28T10:00:00Z" },
+          { agent_id: a.id, version: 1, ...defOf(a), status: "draft", instructions: "", tools: ["search_knowledge"], note: "Created", created_by: "usr-1", created_at: "2026-11-27T10:00:00Z" },
+        ]
+      : [{ agent_id: a.id, version: 1, ...defOf(a), note: "Created", created_by: "usr-1", created_at: a.updated_at }];
+    return S.versions[a.id];
+  };
+  const snap = (a, note) => { const v = versionsOf(a); v.unshift({ agent_id: a.id, version: v[0].version + 1, ...defOf(a), note, created_by: "usr-1", created_at: "2026-12-05T10:00:00Z" }); a.updated_at = "2026-12-05T10:00:00Z"; };
+  const vm = p.match(/^\/api\/agents\/([^/]+)\/versions$/);
+  if (vm) {
+    if (S.role !== "admin") { res.writeHead(403, { "content-type": "text/plain" }); return res.end("you do not have permission to do this"); }
+    const a = S.agents.find((x) => x.id === vm[1]);
+    if (!a) { res.writeHead(404, { "content-type": "text/plain" }); return res.end("agent not found"); }
+    return json(res, { versions: versionsOf(a) });
+  }
   const am = p.match(/^\/api\/agents\/([^/]+)(?:\/(publish|unpublish))?$/);
   if (am && !["options", "templates"].includes(am[1])) {
     const found = S.agents.find((x) => x.id === am[1]);
     if (!found) { res.writeHead(404, { "content-type": "text/plain" }); return res.end("agent not found"); }
     if (req.method === "DELETE") { S.agents = S.agents.filter((x) => x.id !== am[1]); res.writeHead(204); return res.end(); }
-    if (req.method === "POST" && am[2]) { found.status = am[2] === "publish" ? "published" : "draft"; return json(res, found); }
-    if (req.method === "PUT") return readBody(req).then((b) => { Object.assign(found, { name: b.name, description: b.description, instructions: b.instructions, tools: b.tools, text_model: b.text_model, live_model: b.live_model, graph_id: b.graph_id }); return json(res, found); });
+    if (req.method === "POST" && am[2]) { found.status = am[2] === "publish" ? "published" : "draft"; snap(found, am[2] === "publish" ? "Published" : "Unpublished"); return json(res, found); }
+    if (req.method === "PUT") return readBody(req).then((b) => { Object.assign(found, { name: b.name, description: b.description, instructions: b.instructions, tools: b.tools, text_model: b.text_model, live_model: b.live_model, graph_id: b.graph_id }); snap(found, String(b.note || "").trim().slice(0, 120) || "Edited"); S.lastAgentPut = b; return json(res, found); });
     return json(res, found);
   }
   if (p === "/api/me/memory" || p.startsWith("/api/me/memory/")) {

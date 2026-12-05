@@ -72,6 +72,14 @@ func (f *fakeAgents) SetAgentStatus(_ context.Context, id, status string) (store
 	f.agents[id] = a
 	return a, nil
 }
+func (f *fakeAgents) ListAgentVersions(_ context.Context, orgID, agentID string, _ int) ([]store.AgentVersion, error) {
+	f.amu.Lock()
+	defer f.amu.Unlock()
+	if a, ok := f.agents[agentID]; !ok || a.OrgID != orgID {
+		return []store.AgentVersion{}, nil
+	}
+	return []store.AgentVersion{{AgentID: agentID, Version: 1, Name: f.agents[agentID].Name, Status: "draft", Note: "Created"}}, nil
+}
 func (f *fakeAgents) DeleteAgent(_ context.Context, id string) error {
 	f.amu.Lock()
 	defer f.amu.Unlock()
@@ -156,7 +164,7 @@ func (e agentHarness) create(t *testing.T, tok string, body map[string]any) stri
 
 func TestAgentEndpointsNeedAToken(t *testing.T) {
 	e := newAgentHarness(t)
-	for _, p := range []string{"/v1/agents", "/v1/agents/options", "/v1/agents/templates", "/v1/agents/a1/policy", "/v1/agent-runs"} {
+	for _, p := range []string{"/v1/agents", "/v1/agents/options", "/v1/agents/templates", "/v1/agents/a1/policy", "/v1/agents/a1/versions", "/v1/agent-runs"} {
 		if c := e.do("GET", p, "", nil).Code; c != http.StatusUnauthorized {
 			t.Errorf("%s: %d", p, c)
 		}
@@ -195,7 +203,7 @@ func TestOnlyOrganisationAdminsManageAgents(t *testing.T) {
 		t.Fatalf("operator creating: %d", c)
 	}
 	id := e.create(t, admin, body)
-	for _, req := range [][2]string{{"PUT", "/v1/agents/" + id}, {"POST", "/v1/agents/" + id + "/publish"}, {"POST", "/v1/agents/" + id + "/unpublish"}, {"DELETE", "/v1/agents/" + id}} {
+	for _, req := range [][2]string{{"PUT", "/v1/agents/" + id}, {"POST", "/v1/agents/" + id + "/publish"}, {"POST", "/v1/agents/" + id + "/unpublish"}, {"DELETE", "/v1/agents/" + id}, {"GET", "/v1/agents/" + id + "/versions"}} {
 		if c := e.do(req[0], req[1], op, body).Code; c != http.StatusForbidden {
 			t.Errorf("%s %s by an operator: %d", req[0], req[1], c)
 		}
@@ -285,7 +293,7 @@ func TestAnotherOrganisationCannotSeeOrChangeAnAgent(t *testing.T) {
 	id := e.create(t, token(t, "admin-a", "org-a", "admin"), map[string]any{"name": "Stores", "tools": []string{"check_inventory"}})
 	e.do("POST", "/v1/agents/"+id+"/publish", token(t, "admin-a", "org-a", "admin"), nil)
 	other := token(t, "admin-b", "org-b", "admin") // an admin, but of the wrong organisation
-	for _, req := range [][2]string{{"GET", "/v1/agents/" + id}, {"GET", "/v1/agents/" + id + "/policy"}, {"PUT", "/v1/agents/" + id}, {"DELETE", "/v1/agents/" + id}, {"POST", "/v1/agents/" + id + "/publish"}, {"GET", "/v1/agent-runs?agent=" + id}} {
+	for _, req := range [][2]string{{"GET", "/v1/agents/" + id}, {"GET", "/v1/agents/" + id + "/policy"}, {"GET", "/v1/agents/" + id + "/versions"}, {"PUT", "/v1/agents/" + id}, {"DELETE", "/v1/agents/" + id}, {"POST", "/v1/agents/" + id + "/publish"}, {"GET", "/v1/agent-runs?agent=" + id}} {
 		if c := e.do(req[0], req[1], other, map[string]any{"name": "Hijack", "tools": []string{"search_knowledge"}}).Code; c != http.StatusNotFound {
 			t.Errorf("%s %s from another organisation: %d (must be 404)", req[0], req[1], c)
 		}
