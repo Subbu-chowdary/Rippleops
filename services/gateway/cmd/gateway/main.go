@@ -170,6 +170,8 @@ func main() {
 	mux.Handle("POST /api/claims/conflicts/resolve", mut(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, graphURL+"/v1/claims/conflicts/resolve", serviceToken)
 	})))
+	mux.Handle("POST /v1/claims/conflicts/resolve", mut(resolveConflict(graphURL, serviceToken)))
+	mux.Handle("POST /v1/claims/conflicts/{id}/resolve", mut(resolveConflict(graphURL, serviceToken)))
 	mux.Handle("GET /api/inventory/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		code := strings.TrimPrefix(r.URL.Path, "/api/inventory/")
 		forward(w, r, graphURL+"/v1/inventory/"+code, "")
