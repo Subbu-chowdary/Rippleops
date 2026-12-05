@@ -56,7 +56,15 @@ export const PRIMARY: NavItem[] = [
       { to: "/app/knowledge/docs", label: "How documents arrive", cap: "sources_manage" },
     ],
   },
-  { to: "/app/agents", label: "Studio", icon: Bot, tabs: [{ to: "/app/agents", label: "Agents", cap: "agents_manage" }] },
+  {
+    to: "/app/agents",
+    label: "Studio",
+    icon: Bot,
+    tabs: [
+      { to: "/app/agents", label: "Agents", cap: "agents_manage" },
+      { to: "/app/workflows", label: "Workflows", cap: "agents_manage" },
+    ],
+  },
 ];
 
 /** Settings sit apart from the daily work: people and access, graphs, keys for other tools. */

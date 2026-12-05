@@ -19,6 +19,7 @@ const Register = lazy(() => import("./pages/Register").then((m) => ({ default: m
 const Admin = lazy(() => import("./pages/Admin").then((m) => ({ default: m.Admin })));
 const GraphView = lazy(() => import("./pages/GraphView").then((m) => ({ default: m.GraphView })));
 const LineageView = lazy(() => import("./pages/LineageView").then((m) => ({ default: m.LineageView })));
+const Workflows = lazy(() => import("./pages/Workflows").then((m) => ({ default: m.Workflows })));
 const Agents = lazy(() => import("./pages/Agents").then((m) => ({ default: m.Agents })));
 const Graphs = lazy(() => import("./pages/Graphs").then((m) => ({ default: m.Graphs })));
 const Memory = lazy(() => import("./pages/Memory").then((m) => ({ default: m.Memory })));
@@ -84,6 +85,7 @@ function ConsoleRoutes() {
         </Route>
         <Route element={<SectionLayout section={section("Studio")} />}>
           <Route path="agents" element={<Need cap="agents_manage"><Agents /></Need>} />
+          <Route path="workflows" element={<Need cap="agents_manage"><Workflows /></Need>} />
         </Route>
         <Route element={<SectionLayout section={section("Settings")} />}>
           <Route path="admin" element={<Need cap="members_manage"><Admin /></Need>} />
@@ -99,7 +101,6 @@ function ConsoleRoutes() {
         <Route path="docs" element={<Navigate to="/app/knowledge/docs" replace />} />
         <Route path="connectors" element={<Navigate to="/app/knowledge/connectors" replace />} />
         <Route path="workloads" element={<Navigate to="/app/knowledge/runs" replace />} />
-        <Route path="workflows" element={<Navigate to="/app/knowledge/runs" replace />} />
         <Route path="*" element={<Navigate to="/app/ask" replace />} />
       </Route>
     </Routes>

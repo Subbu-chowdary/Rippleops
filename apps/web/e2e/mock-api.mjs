@@ -346,6 +346,54 @@ http.createServer((req, res) => {
     if (S.agents.some((x) => x.graph_id === a.graph_id && x.name.toLowerCase() === a.name.toLowerCase())) { res.writeHead(409, { "content-type": "text/plain" }); return res.end("an agent with that name already exists in this graph"); }
     S.agents = [...S.agents, a]; res.writeHead(201, { "content-type": "application/json" }); return res.end(JSON.stringify(a));
   });
+  // Workflows: definitions and a small stand-in for the runner (stock by part, condition, propose, result).
+  const wfBad = (def) => {
+    const types = new Set(["search", "stock", "stop_unless", "propose", "result"]);
+    const steps = def?.steps || [];
+    if (!steps.length) return "add at least one step";
+    const t = steps.find((x) => !types.has(x.type));
+    if (t) return `step: "${t.type}" is not a step this workflow can run`;
+    return "";
+  };
+  const wm = p.match(/^\/api\/workflows(?:\/([^/]+))?(?:\/(runs|run))?$/);
+  if (wm) {
+    if (S.role !== "admin") { res.writeHead(403, { "content-type": "text/plain" }); return res.end("you do not have permission to do this"); }
+    S.workflows ||= []; S.wfRuns ||= {};
+    const [, id, sub] = wm;
+    const bad = (code, m) => { res.writeHead(code, { "content-type": "text/plain" }); return res.end(m); };
+    if (!id && req.method === "GET") return json(res, { workflows: S.workflows });
+    if (!id && req.method === "POST") return readBody(req).then((b) => {
+      if (String(b.name || "").trim().length < 2) return bad(400, "give the workflow a name of 2 to 60 characters");
+      const e = wfBad(b.definition); if (e) return bad(400, e);
+      if (S.workflows.some((w) => w.graph_id === b.graph_id && w.name.toLowerCase() === b.name.trim().toLowerCase())) return bad(409, "a workflow with that name already exists in this graph");
+      const w = { id: "w" + String(S.workflows.length + 1).padStart(11, "0"), graph_id: b.graph_id || "default", name: b.name.trim(), description: b.description || "", definition: b.definition, created_at: "2026-12-05T10:00:00Z", updated_at: "2026-12-05T10:00:00Z" };
+      S.workflows.push(w); S.lastWorkflowSaved = b; res.writeHead(201, { "content-type": "application/json" }); return res.end(JSON.stringify(w));
+    });
+    const wf = S.workflows.find((w) => w.id === id);
+    if (!wf) return bad(404, "workflow not found");
+    if (!sub && req.method === "DELETE") { S.workflows = S.workflows.filter((w) => w.id !== id); res.writeHead(204); return res.end(); }
+    if (!sub && req.method === "PUT") return readBody(req).then((b) => { const e = wfBad(b.definition); if (e) return bad(400, e); Object.assign(wf, { name: b.name, description: b.description, definition: b.definition, updated_at: "2026-12-05T11:00:00Z" }); S.lastWorkflowSaved = b; return json(res, wf); });
+    if (sub === "runs") return json(res, { runs: S.wfRuns[id] || [] });
+    if (sub === "run" && req.method === "POST") return readBody(req).then((b) => {
+      const stockOf = { "SEAL-DV-22": { qty: 1, bin: "B-14" }, "BRG-6205": { qty: 6, bin: "B-03" } };
+      const scope = {}; for (const [k, v] of Object.entries(b.inputs || {})) scope["input." + k] = v;
+      const sub2 = (t) => String(t || "").replace(/\{\{\s*([a-z0-9_.]+)\s*\}\}/g, (_, r) => scope[r] ?? "");
+      const steps = []; const proposals = []; let status = "completed"; let message = "";
+      for (const st of wf.definition.steps) {
+        const row = { id: st.id, type: st.type, title: st.title, status: "completed", started_at: "2026-12-05T10:00:00Z", duration_ms: 12 };
+        if (st.type === "stock") { const part = sub2(st.params.part_code); const r = stockOf[part] || { qty: 0, bin: "" }; row.input = { part_code: part }; row.output = { part_code: part, qty: String(r.qty), bin: r.bin }; for (const [k, v] of Object.entries(row.output)) scope[`steps.${st.id}.${k}`] = v; }
+        else if (st.type === "search") { row.input = { query: sub2(st.params.query) }; row.output = { found: "true", summary: "Two tickets match.", sources: "2" }; for (const [k, v] of Object.entries(row.output)) scope[`steps.${st.id}.${k}`] = v; }
+        else if (st.type === "stop_unless") { const a = Number(scope[st.unless.ref]); const w = Number(st.unless.value); const ok = st.unless.op === "lt" ? a < w : st.unless.op === "gt" ? a > w : st.unless.op === "eq" ? a === w : false; row.input = { ref: st.unless.ref, op: st.unless.op, value: st.unless.value, actual: scope[st.unless.ref] ?? "" }; if (!ok) { row.status = "stopped"; steps.push(row); status = "stopped"; message = sub2(st.message) || "Stopped: the condition was not met."; break; } }
+        else if (st.type === "propose") { row.input = Object.fromEntries(Object.entries(st.params).map(([k, v]) => [k, sub2(v)])); row.output = { proposal_id: "p-demo", read_back: "Reorder for " + row.input.machine_code + ". Confirm?", blocked: "false" }; for (const [k, v] of Object.entries(row.output)) scope[`steps.${st.id}.${k}`] = v; proposals.push("p-demo"); }
+        else if (st.type === "result") { message = sub2(st.message); }
+        steps.push(row);
+      }
+      const result = { status, message, steps, proposals };
+      (S.wfRuns[id] ||= []).unshift({ id: (S.wfRuns[id]?.length || 0) + 1, workflow_id: id, user_id: "usr-1", status, message, inputs: b.inputs || {}, trace: steps, proposals, duration_ms: 31, created_at: "2026-12-05T10:00:00Z" });
+      S.lastWorkflowRun = b;
+      return json(res, { workflow_id: id, name: wf.name, duration_ms: 31, result });
+    });
+  }
   // Versions of an agent: seeded for the first agent, otherwise one "Created" version, and one more for every change.
   const defOf = (a) => ({ graph_id: a.graph_id, name: a.name, description: a.description, instructions: a.instructions, tools: [...a.tools], text_model: a.text_model, live_model: a.live_model, status: a.status });
   const versionsOf = (a) => {

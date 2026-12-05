@@ -51,6 +51,7 @@ Postgres-backed tests are skipped unless `DATABASE_URL` is set. CI sets it (a Po
 7. **Be honest about verification.** Say what you ran and what you did not. Never quote latency or quality numbers measured against the simulator (`fakelive`) as Gemini's. A feature is not "done" because it compiles.
 8. **Secure by default in production.** `RIPPLEOPS_ENV=production` means every route needs a signed-in user, weak secrets stop the service from starting, and nothing defaults to the `demo` org. Do not add a public route without adding it to `authz.RequireLogin`'s allow list and a test. New expensive endpoints go in a class in `services/gateway/cmd/gateway/edge.go`.
 9. **Agents (configured assistants) are enforced in the voice service**, twice for tools. If you add a tool, add it to `agentpolicy` and write a refusal test that proves a refused call touches no service.
+10. **Workflows can only propose.** `packages/go/workflow` runs a fixed plan through the agent tools: search, stock and propose, never confirm. Keep confirming out of the step set, the runner's tool list and the voice tool box (each refuses it, and tests count calls to prove it). A new step type needs a refusal test, and a definition is validated when saved and again when run.
 
 ## Conventions
 
