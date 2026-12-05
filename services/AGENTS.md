@@ -2,7 +2,7 @@
 
 Read the root [`AGENTS.md`](../AGENTS.md) first.
 
-- Each Go service is its own module (`go.mod`, Go 1.22). Shared rules live in `packages/go`; change a shared package and run every service's tests.
+- Each Go service is its own module (`go.mod`, Go 1.26). Shared rules live in `packages/go`; change a shared package and run every service's tests.
 - **Auth** (`services/auth`): handlers take small interfaces (`graphStore`, `agentStore`) so tests use in-memory fakes; the real store is `internal/store` (pgx). Migrations are SQL files plus an embedded copy in a Go constant; keep both in sync. New tables go in a new numbered migration.
 - **Gateway** (`services/gateway`): the only place that decides tenant and graph. `graphscope.go` swaps the store key after asking Auth; `injectOrgHeader` is called from every proxy and forward. Add routes there, and decide whether each needs `mut` (signed-in or service token).
 - **Voice** (`services/voice`): `agent.Runner.Handle` is the typed pipeline, `CallTool` the Live tool executor, `livebridge` the WebSocket bridge, `agentclient` talks to Auth. `fakelive` simulates Gemini Live for tests; its numbers are not Gemini's.

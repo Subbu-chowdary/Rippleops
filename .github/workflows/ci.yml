@@ -36,7 +36,7 @@ jobs:
 
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.22"
+          go-version: "1.26"
 
       - name: Go packages
         run: |
@@ -119,15 +119,16 @@ jobs:
         working-directory: packages/rust/rippleops-fast
         run: cargo test
 
-  # Static checks that do not need a database or a browser. Runs on the newest Go so the analysers build; the tests above still
-  # run on Go 1.22. Each check was clean when it was added, so a failure here is a new problem, not an old one.
+  # Static checks that do not need a database or a browser. Each check was clean when it was added, so a failure here is a new
+  # problem, not an old one. govulncheck fails the build when a dependency or the Go standard library has a known vulnerability
+  # that the code can reach; the fix is to upgrade the dependency or the Go version (a new advisory can fail an unrelated PR).
   quality:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version: stable
+          go-version: "1.26"
 
       - name: gofmt (every Go file is formatted)
         run: |
@@ -146,6 +147,14 @@ jobs:
           for d in packages/go services/gateway services/auth services/voice services/actions services/graph; do
             echo "== $d"
             (cd "$d" && go vet ./... && "$(go env GOPATH)/bin/staticcheck" -checks 'SA*,S1*,ST1005' ./...)
+          done
+
+      - name: govulncheck (known vulnerabilities in dependencies and the Go standard library)
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+          for d in packages/go services/gateway services/auth services/voice services/actions services/graph; do
+            echo "== $d"
+            (cd "$d" && "$(go env GOPATH)/bin/govulncheck" ./...)
           done
 
       - uses: actions/setup-python@v5
