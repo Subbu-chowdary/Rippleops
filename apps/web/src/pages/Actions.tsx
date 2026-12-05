@@ -1,10 +1,9 @@
 import { motion, useReducedMotion } from "motion/react";
-import { CountUp } from "../bits/CountUp";
 import { AlertTriangle, Check, ClipboardCheck, Clock, Plus, Search, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { createWorkOrder, getInventory, listProposals, proposeWorkOrder, type ProposalRow } from "../lib/api";
-import { countByFilter, describeStatus, filterActivity, type ActivityFilter } from "../lib/activity";
+import { createWorkOrder, getInventory, listProposals, proposeWorkOrder, type ProposalPage, type ProposalRow } from "../lib/api";
+import { describeStatus, narrowing, NO_FILTERS, type ActivityFilter, type ActivityFilters } from "../lib/activity";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorNotice } from "../components/ErrorNotice";
 import { Button, Card, EmptyState, Sheet, Skeleton, StatusChip, cx } from "../components/ui";
@@ -22,30 +21,61 @@ function when(iso?: string): string {
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
-/** Work orders the agent proposed or created, with a way to raise one by hand. */
+const PAGE = 25;
+const SELECT = "touch rounded-md border border-line bg-surface px-2 text-sm text-fg";
+
+/** Work orders the agent proposed or created, searchable and filterable on the server, with a way to raise one by hand. */
 export function Actions() {
-  const [rows, setRows] = useState<ProposalRow[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<ActivityFilter>("all");
+  const [filters, setFilters] = useState<ActivityFilters>(NO_FILTERS);
   const [term, setTerm] = useState("");
+  const [rows, setRows] = useState<ProposalRow[] | null>(null);
+  const [page, setPage] = useState<Pick<ProposalPage, "total" | "counts" | "machines" | "assignees" | "next_before"> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [open, setOpen] = useState<ProposalRow | null>(null);
   const [creating, setCreating] = useState(false);
 
+  // The search box waits for a pause in typing before asking the server.
+  useEffect(() => {
+    const t = setTimeout(() => setFilters((f) => (f.q === term ? f : { ...f, q: term })), 250);
+    return () => clearTimeout(t);
+  }, [term]);
+
+  const query = useMemo(() => ({ q: filters.q.trim(), group: filters.group, machine: filters.machine, assignee: filters.assignee, from: filters.from, to: filters.to, limit: PAGE }), [filters]);
+
   const load = useCallback(async () => {
     try {
-      setRows((await listProposals()).proposals ?? []);
+      const r = await listProposals(query);
+      setRows(r.proposals);
+      setPage(r);
       setError(null);
     } catch (e) {
-      setError(String(e));
-      setRows((r) => r ?? []);
+      setError(String((e as Error).message ?? e));
+      setRows((x) => x ?? []);
     }
-  }, []);
+  }, [query]);
   useEffect(() => {
     void load();
   }, [load]);
 
-  const counts = useMemo(() => countByFilter(rows ?? []), [rows]);
-  const shown = useMemo(() => filterActivity(rows ?? [], filter, term), [rows, filter, term]);
+  async function more() {
+    if (!page?.next_before) return;
+    setLoadingMore(true);
+    try {
+      const r = await listProposals({ ...query, before: page.next_before });
+      setRows((x) => [...(x ?? []), ...r.proposals]);
+      setPage(r);
+    } catch (e) {
+      setError(String((e as Error).message ?? e));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  const set = (patch: Partial<ActivityFilters>) => setFilters((f) => ({ ...f, ...patch }));
+  const counts = page?.counts ?? { all: 0, awaiting: 0, done: 0, attention: 0 };
+  const narrowed = narrowing(filters);
+  const nothingYet = rows !== null && rows.length === 0 && narrowed === 0 && filters.group === "all";
 
   return (
     <div className="space-y-5">
@@ -59,26 +89,63 @@ export function Actions() {
         }
       />
 
-      <div className="flex flex-wrap items-center gap-3">
-        <div role="group" aria-label="Filter by status" className="flex flex-wrap gap-1.5">
-          {FILTERS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              aria-pressed={filter === f.id}
-              onClick={() => setFilter(f.id)}
-              className={cx("pressable touch rounded-md px-3 text-sm", filter === f.id ? "bg-fg/[0.07] font-semibold text-fg" : "text-muted hover:bg-fg/[0.04] hover:text-fg hover:text-fg")}
-            >
-              {f.label} <CountUp to={counts[f.id]} className="ml-1 text-subtle" />
-            </button>
-          ))}
+      {!nothingYet && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div role="group" aria-label="Filter by status" className="flex flex-wrap gap-1.5">
+              {FILTERS.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  aria-pressed={filters.group === f.id}
+                  onClick={() => set({ group: f.id })}
+                  className={cx("pressable touch rounded-md px-3 text-sm", filters.group === f.id ? "bg-fg/[0.07] font-semibold text-fg" : "text-muted hover:bg-fg/[0.04] hover:text-fg")}
+                >
+                  {f.label} <span className="ml-1 tabular-nums text-subtle">{counts[f.id]}</span>
+                </button>
+              ))}
+            </div>
+            <label className="relative ml-auto block w-full sm:w-72">
+              <span className="sr-only">Search activity</span>
+              <Search aria-hidden size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle" />
+              <input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Search machine, person, id" className="touch w-full rounded-md border border-line bg-surface pl-9 pr-3 text-sm text-fg placeholder:text-subtle" />
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted">
+            <label className="flex items-center gap-2">
+              Machine
+              <select value={filters.machine} onChange={(e) => set({ machine: e.target.value })} className={SELECT}>
+                <option value="">Any</option>
+                {(page?.machines ?? []).map((m) => (
+                  <option key={m}>{m}</option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-2">
+              Assigned to
+              <select value={filters.assignee} onChange={(e) => set({ assignee: e.target.value })} className={SELECT}>
+                <option value="">Anyone</option>
+                {(page?.assignees ?? []).map((a) => (
+                  <option key={a}>{a}</option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-2">
+              From
+              <input type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => set({ from: e.target.value })} className={SELECT} />
+            </label>
+            <label className="flex items-center gap-2">
+              To
+              <input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => set({ to: e.target.value })} className={SELECT} />
+            </label>
+            {narrowed > 0 && (
+              <Button variant="ghost" onClick={() => { setTerm(""); setFilters({ ...NO_FILTERS, group: filters.group }); }}>
+                Clear filters
+              </Button>
+            )}
+          </div>
         </div>
-        <label className="relative ml-auto block w-full sm:w-72">
-          <span className="sr-only">Search activity</span>
-          <Search aria-hidden size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle" />
-          <input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Search machine, person, id" className="touch w-full rounded-md border border-line bg-surface pl-9 pr-3 text-sm text-fg placeholder:text-subtle" />
-        </label>
-      </div>
+      )}
 
       {error && <ErrorNotice error={error} onRetry={() => void load()} />}
 
@@ -87,14 +154,26 @@ export function Actions() {
           <Skeleton className="h-8 w-full" />
           <Skeleton className="h-8 w-full" />
         </Card>
-      ) : shown.length === 0 ? (
-        rows.length === 0 ? (
-          <EmptyState title="No work orders yet" description="Ask the agent to create one, or raise one here. They show up with their outcome." action={<Link to="/app/ask" className="pressable touch inline-flex items-center rounded-md bg-primary px-4 text-sm font-semibold text-on-primary">Ask the agent</Link>} />
+      ) : rows.length === 0 ? (
+        nothingYet ? (
+          <EmptyState title="No work orders yet" description="Ask the agent to create one, or raise one here. They show up with their outcome." action={<Link to="/app/ask" className="pressable touch inline-flex items-center rounded-full bg-primary px-4 text-sm font-semibold text-on-primary">Ask the agent</Link>} />
         ) : (
-          <EmptyState title="Nothing matches" description="Try another filter or search." />
+          <EmptyState title="Nothing matches" description="No work order fits these filters. Widen the dates, or clear the filters." />
         )
       ) : (
-        <Timeline rows={shown} onOpen={setOpen} />
+        <>
+          <p role="status" className="text-sm text-muted">
+            Showing {rows.length} of {page?.total ?? rows.length}
+          </p>
+          <Timeline rows={rows} onOpen={setOpen} />
+          {page?.next_before && (
+            <div className="flex justify-center">
+              <Button disabled={loadingMore} onClick={() => void more()}>
+                {loadingMore ? "Loading…" : "Show older"}
+              </Button>
+            </div>
+          )}
+        </>
       )}
 
       <Sheet open={!!open} onClose={() => setOpen(null)} title="Work order" side="right">

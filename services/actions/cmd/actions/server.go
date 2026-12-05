@@ -159,7 +159,12 @@ func (s *Server) listProposals(w http.ResponseWriter, r *http.Request) {
 		}
 		all = mine
 	}
-	writeJSON(w, map[string]any{"proposals": sortedProposals(all, 200)})
+	q, err := parseListQuery(r.URL.Query())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	writeJSON(w, filterProposals(all, q))
 }
 
 func (s *Server) getProposal(w http.ResponseWriter, r *http.Request) {

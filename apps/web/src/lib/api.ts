@@ -423,11 +423,36 @@ export type ProposalRow = {
   created_at?: string;
 };
 
-/** This organisation's work-order proposals and their outcomes, newest first. */
-export async function listProposals(): Promise<{ proposals: ProposalRow[] }> {
-  const r = await fetch(`${API}/api/actions/proposals`, { headers: authHeaders() });
+export type ProposalFilters = { q?: string; group?: string; machine?: string; assignee?: string; from?: string; to?: string; before?: string; limit?: number };
+
+export type ProposalPage = {
+  proposals: ProposalRow[];
+  /** Everything that matches the filters, not only this page. */
+  total: number;
+  /** Matches per status group with every filter except the status applied, for the tabs. */
+  counts: { all: number; awaiting: number; done: number; attention: number };
+  /** What the person can filter by, taken from everything they may see. */
+  machines: string[];
+  assignees: string[];
+  /** Pass as `before` for the next page; absent on the last. */
+  next_before?: string;
+};
+
+/** This organisation's work-order proposals and their outcomes, newest first, filtered and paged by the server. */
+export async function listProposals(f: ProposalFilters = {}): Promise<ProposalPage> {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== "" && v !== "all") qs.set(k, String(v));
+  const r = await fetch(`${API}/api/actions/proposals${qs.size ? `?${qs}` : ""}`, { headers: authHeaders() });
   if (!r.ok) throw new Error(await r.text());
-  return r.json();
+  const body = (await r.json()) as Partial<ProposalPage>;
+  return {
+    proposals: body.proposals ?? [],
+    total: body.total ?? body.proposals?.length ?? 0,
+    counts: body.counts ?? { all: body.proposals?.length ?? 0, awaiting: 0, done: 0, attention: 0 },
+    machines: body.machines ?? [],
+    assignees: body.assignees ?? [],
+    next_before: body.next_before,
+  };
 }
 
 export type OverviewResponse = GraphBundle & {

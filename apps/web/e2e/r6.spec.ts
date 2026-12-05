@@ -167,6 +167,45 @@ test.describe("activity", () => {
     await expect(page.getByRole("dialog", { name: "Work order" }).getByText("Awaiting confirmation")).toBeVisible();
     await noHScroll(page);
   });
+  test("search, machine, person and dates narrow the list on the server, and clearing brings it back", async ({ page }) => {
+    await openApp(page, url);
+    await expect(page.getByRole("status").filter({ hasText: "Showing 25 of 33" })).toBeVisible();
+    await page.getByLabel("Machine").selectOption("PUMP-7");
+    await expect(page.getByRole("status").filter({ hasText: "Showing 1 of 1" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^All/ })).toContainText("1");
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await page.getByLabel("Assigned to").selectOption("Meena");
+    await expect(vis(page.getByText("LINE1-CONV"))).toBeVisible();
+    await expect(page.getByText("PUMP-7").filter({ visible: true })).toHaveCount(0);
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await page.getByLabel("From").fill("2026-11-29");
+    await expect(page.getByRole("status").filter({ hasText: "Showing 2 of 2" })).toBeVisible();
+    await page.getByLabel("To", { exact: true }).fill("2026-11-29");
+    await page.getByRole("textbox", { name: "Search activity" }).fill("bearing");
+    await expect(page.getByRole("status").filter({ hasText: "Showing 1 of 1" })).toBeVisible();
+    await page.getByRole("textbox", { name: "Search activity" }).fill("nothing like this");
+    await expect(page.getByText("Nothing matches")).toBeVisible();
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "of 33" })).toBeVisible();
+  });
+
+  test("older work orders load a page at a time, each shown once", async ({ page }) => {
+    await openApp(page, url);
+    await expect(page.getByRole("status").filter({ hasText: "Showing 25 of 33" })).toBeVisible();
+    await page.getByRole("button", { name: "Show older" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Showing 33 of 33" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Show older" })).toHaveCount(0);
+    const ids = await page.getByRole("button", { name: /Routine check/ }).count();
+    expect(ids).toBe(30);
+  });
+
+  test("the status tabs count what the other filters leave", async ({ page }) => {
+    await openApp(page, url);
+    await page.getByLabel("Machine").selectOption("LINE1-CONV");
+    await expect(page.getByRole("button", { name: /^Needs attention/ })).toContainText("1");
+    await expect(page.getByRole("button", { name: /^Created/ })).toContainText("0");
+  });
+
   for (const theme of ["light", "dark"] as const) {
     test(`accessible (${theme})`, async ({ page }) => {
       await openApp(page, url, theme);

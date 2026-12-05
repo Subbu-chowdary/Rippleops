@@ -32,6 +32,13 @@ const baseConnectors = [
   { id: "c2", name: "Maintenance tickets", kind: "jira", status: "syncing", docs_ingested: 412, last_sync_at: "2026-11-29T06:10:00Z" },
   { id: "c3", name: "Shift chat", kind: "slack", status: "needs_reauth", docs_ingested: 0, last_sync_at: null },
 ];
+const ACTIVITY = [
+  { id: "prop-3", machine_code: "LINE3-COMP", assignee: "Ravi", description: "Replace discharge valve seal", confirmed: true, status: "SUCCEEDED", external_id: "WO-49338756", created_at: "2026-11-29T06:16:37Z" },
+  { id: "prop-2", machine_code: "PUMP-7", assignee: "Suresh", description: "Check bearing noise", confirmed: false, status: "PROPOSED", created_at: "2026-11-29T05:10:00Z" },
+  { id: "prop-1", machine_code: "LINE1-CONV", assignee: "Meena", description: "Belt tension", confirmed: true, status: "FAILED", last_error: "graph write failed: 502", created_at: "2026-11-28T09:00:00Z" },
+  // Thirty older orders, so the list has more than one page.
+  ...Array.from({ length: 30 }, (_, i) => ({ id: `prop-g${String(i).padStart(2, "0")}`, machine_code: "PRESS-1", assignee: "Kiran", description: `Routine check ${i + 1}`, confirmed: true, status: "SUCCEEDED", external_id: `WO-${1000 + i}`, created_at: `2026-10-${String(1 + (i % 28)).padStart(2, "0")}T08:00:00Z` })),
+];
 const baseJobs = [
   { id: "job-ok00001", status: "completed", stage: "graph-write", created_at: "2026-12-04T09:00:00Z", updated_at: "2026-12-04T09:00:09Z" },
   { id: "job-bad0001", status: "failed", stage: "embed", created_at: "2026-12-03T09:00:00Z", updated_at: "2026-12-03T09:00:30Z" },
@@ -448,11 +455,27 @@ http.createServer((req, res) => {
   }
   if (/^\/api\/connectors\/[^/]+\/(test|sync)$/.test(p)) return json(res, p.endsWith("sync") ? { sync: { docs: 12, chunks: 40 } } : { capabilities: { tools: [] } });
   if (p === "/api/connectors" || p === "/v1/connectors") return json(res, { connectors: S.connectors });
-  if (p === "/api/actions/proposals") return json(res, { proposals: [
-    { id: "prop-3", machine_code: "LINE3-COMP", assignee: "Ravi", description: "Replace discharge valve seal", confirmed: true, status: "SUCCEEDED", external_id: "WO-49338756", created_at: "2026-11-29T06:16:37Z" },
-    { id: "prop-2", machine_code: "PUMP-7", assignee: "Suresh", description: "Check bearing noise", confirmed: false, status: "PROPOSED", created_at: "2026-11-29T05:10:00Z" },
-    { id: "prop-1", machine_code: "LINE1-CONV", assignee: "Meena", description: "Belt tension", confirmed: true, status: "FAILED", last_error: "graph write failed: 502", created_at: "2026-11-28T09:00:00Z" },
-  ] });
+  if (p === "/api/actions/proposals") {
+    // Filters, counts, choices and paging as the actions service does them.
+    const grp = (r) => (r.status === "SUCCEEDED" ? "done" : ["FAILED", "UNKNOWN_OUTCOME", "COMPENSATION_REQUIRED"].includes(r.status) ? "attention" : "awaiting");
+    const g = (k) => (u.searchParams.get(k) || "").trim();
+    const day = (r) => (r.created_at || "").slice(0, 10);
+    const base = (r) => (!g("machine") || r.machine_code.toLowerCase() === g("machine").toLowerCase()) && (!g("assignee") || r.assignee.toLowerCase() === g("assignee").toLowerCase())
+      && (!g("from") || day(r) >= g("from")) && (!g("to") || day(r) <= g("to"))
+      && (!g("q") || [r.id, r.machine_code, r.assignee, r.description, r.external_id].some((f) => String(f || "").toLowerCase().includes(g("q").toLowerCase())));
+    const sorted = [...ACTIVITY].sort((a, b) => (a.created_at === b.created_at ? (a.id < b.id ? 1 : -1) : a.created_at < b.created_at ? 1 : -1));
+    const within = sorted.filter(base);
+    const counts = { all: within.length, awaiting: 0, done: 0, attention: 0 };
+    for (const r of within) counts[grp(r)]++;
+    let matched = within.filter((r) => !g("group") || g("group") === "all" || grp(r) === g("group"));
+    const total = matched.length;
+    const before = g("before");
+    if (before) { const [c, id] = before.split("|"); matched = matched.filter((r) => r.created_at < c || (r.created_at === c && r.id < id)); }
+    const limit = Math.min(200, Number(g("limit")) || 200);
+    const page = matched.slice(0, limit);
+    const next = matched.length > limit ? `${page.at(-1).created_at}|${page.at(-1).id}` : undefined;
+    return json(res, { proposals: page, total, counts, machines: [...new Set(sorted.map((r) => r.machine_code))].sort(), assignees: [...new Set(sorted.map((r) => r.assignee))].sort(), next_before: next });
+  }
   if (p === "/v1/admin/ingest-jobs" && req.method === "POST") {
     const job = { id: "job-new0001", status: "running", stage: "parse", created_at: "2026-12-05T10:00:00Z", updated_at: "2026-12-05T10:00:00Z" };
     S.jobs = [job, ...(S.jobs || baseJobs)];
