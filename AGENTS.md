@@ -26,11 +26,12 @@ make accept                 # one command: PASS / FAIL / NOT RUN for every check
 # Web
 cd apps/web && npm run typecheck && npm test && npm run build && npm run check:bundle
 cd apps/web && npx playwright test e2e/<file>.spec.ts --project=laptop --project=phone   # one spec, two sizes
-# Go (per module; CI uses Go 1.22)
+# Go (per module; Go 1.26, set in go.mod; the first build downloads the toolchain)
 cd services/<name> && OTEL_SDK_DISABLED=true go vet ./... && OTEL_SDK_DISABLED=true go test ./... -count=1
 cd services/graph && ../../scripts/test.sh --relate      # tests that need the native Relate library (-tags relate)
 # Control plane end to end: real gateway + auth service + a Postgres you point DATABASE_URL at (CI runs it; no Docker)
 DATABASE_URL=postgres://... python3 scripts/smoke_control_plane.py   # add a check here when you add a console route
+# Static checks CI runs (job `quality`): gofmt -l packages services must print nothing; go vet; staticcheck -checks 'SA*,S1*,ST1005'; govulncheck ./...; ruff check services/ingest services/mcp scripts
 # Python
 cd services/ingest && RIPPLEOPS_EMBEDDING_MODE=mock python3 -m pytest -q
 make inspect Q='"MATCH (n) RETURN labels(n), count(*)"'   # read the Relate store
@@ -45,7 +46,7 @@ Postgres-backed tests are skipped unless `DATABASE_URL` is set. CI sets it (a Po
 2. **The tenant comes from the verified token, never from the client.** The gateway sets `X-RippleOps-Org`, `-Store-Key` and `-User`. Every new endpoint needs a cross-organisation test. A graph or agent the caller may not see answers 404, not 403.
 3. **Graph access is decided in one place** (`authz.GraphAccess`, auth service). Do not re-implement role checks.
 4. **No secrets in git.** `.env` is ignored. Never print, log or echo keys. Never put a key in a command line you will leave in shell history.
-5. **Go 1.22 compatibility.** CI builds with it. No `t.Context()`, no APIs newer than 1.22. Check with `GOTOOLCHAIN=go1.22.12 go test ./...`.
+5. **Go version.** Every module needs Go 1.26 (`go.mod`, CI, Dockerfiles). It is not negotiable downward: the fixed versions of pgx, x/net, OpenTelemetry and the standard library need it. Run `govulncheck ./...` in a module after you change its dependencies; CI fails on a known vulnerability.
 6. **Relate rules.** One writer per store. Keep `.cypherlite.lock` and `.writer` files. A store cannot be inside another store's directory (graphs are sibling directories). Do not delete store files to "fix" an open error.
 7. **Be honest about verification.** Say what you ran and what you did not. Never quote latency or quality numbers measured against the simulator (`fakelive`) as Gemini's. A feature is not "done" because it compiles.
 8. **Secure by default in production.** `RIPPLEOPS_ENV=production` means every route needs a signed-in user, weak secrets stop the service from starting, and nothing defaults to the `demo` org. Do not add a public route without adding it to `authz.RequireLogin`'s allow list and a test. New expensive endpoints go in a class in `services/gateway/cmd/gateway/edge.go`.

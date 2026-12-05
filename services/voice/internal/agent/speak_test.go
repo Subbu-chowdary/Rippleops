@@ -7,9 +7,9 @@ func TestSpeakFromEvidence(t *testing.T) {
 		"chunks": []map[string]any{
 			{"text": "Replaced discharge valve seal with SEAL-DV-22", "doc_id": "sop-1", "page": 4},
 		},
-		"graph_path":  []string{"Machine:LINE3-COMP"},
-		"ticket_ids":  []string{"MT-1042"},
-		"part_codes":  []string{"SEAL-DV-22"},
+		"graph_path": []string{"Machine:LINE3-COMP"},
+		"ticket_ids": []string{"MT-1042"},
+		"part_codes": []string{"SEAL-DV-22"},
 	})
 	if got == "" {
 		t.Fatal("empty spoken text")

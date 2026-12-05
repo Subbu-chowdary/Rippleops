@@ -80,9 +80,7 @@ func (a *Adapter) Discover(ctx context.Context) ([]connector.SourceObject, error
 
 func (a *Adapter) Fetch(_ context.Context, obj connector.SourceObject) (*connector.RawObject, error) {
 	path := obj.URI
-	if strings.HasPrefix(path, "file://") {
-		path = strings.TrimPrefix(path, "file://")
-	}
+	path = strings.TrimPrefix(path, "file://")
 	if path == "" {
 		path = filepath.Join(a.Root, obj.ExternalID)
 	}

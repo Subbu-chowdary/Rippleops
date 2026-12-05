@@ -11,7 +11,7 @@ func TestKeysAreRandomPrefixedAndOnlyTheirHashIsStored(t *testing.T) {
 	if a == b || !strings.HasPrefix(a, KeyPrefix) || len(a) != len(KeyPrefix)+64 || !strings.HasPrefix(a, pa) || len(pa) >= len(a) {
 		t.Fatalf("%q %q", a, pa)
 	}
-	if HashKey(a) == a || HashKey(a) != HashKey(a) || HashKey(a) == HashKey(b) || strings.Contains(HashKey(a), a[len(KeyPrefix):]) {
+	if HashKey(a) == a || HashKey(a) != HashKey(string([]byte(a))) || HashKey(a) == HashKey(b) || strings.Contains(HashKey(a), a[len(KeyPrefix):]) {
 		t.Fatal("hash must be deterministic, different per key and not contain the key")
 	}
 }

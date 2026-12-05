@@ -1,6 +1,6 @@
 # Debian trixie, not bookworm: the prebuilt Relate library for x86-64 needs glibc 2.38 or newer (bookworm has 2.36),
 # which showed up as "undefined reference to fmod@GLIBC_2.38" when linking on amd64.
-FROM golang:1.24-trixie AS build
+FROM golang:1.26-trixie AS build
 ARG RELATE_FFI_VERSION=v1.4.0
 WORKDIR /src
 # Relate native library (arm64 + amd64 Linux resolved by uname inside the build stage)

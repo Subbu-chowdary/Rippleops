@@ -34,7 +34,7 @@ So the format fits what we have today. The `primitive` idea (Entity, Event, Clai
 
 From the Go library pages and `go.mod`:
 
-- It requires **Go 1.25.6**. The repository must stay buildable with Go 1.22 (AGENTS.md rule 5).
+- It requires **Go 1.25.6**. The repository now builds with Go 1.26 (AGENTS.md rule 5), so this no longer blocks adopting it.
 - It is pre-1.0: the newest tags are `v0.13` to `v0.14`, while the docs say to install `v1.0.0`. That mismatch is unresolved.
 - It loads an embedded **Kotlin/Native shared library at run time** (through `purego`), for glibc Linux on amd64 or arm64 and macOS arm64 only (no Alpine). That is a new native dependency beside Relate's.
 - In Go it reads JSON only, and no data-validation or diff function was found.

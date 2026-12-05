@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	ToolProposeWO = "propose_work_order"
-	ToolConfirmWO = "confirm_work_order"
+	ToolProposeWO  = "propose_work_order"
+	ToolConfirmWO  = "confirm_work_order"
 	ToolCaptureFix = "capture_fix"
 )
 

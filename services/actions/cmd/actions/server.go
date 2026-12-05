@@ -2,12 +2,12 @@ package main
 
 import (
 	"bytes"
-	"sort"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
+	"sort"
 	"sync"
 	"time"
 
@@ -327,11 +327,11 @@ func (s *Server) confirmWO(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 		writeJSON(w, map[string]any{
-			"status":           statusUnknownOutcome,
-			"proposal_id":      req.ProposalID,
-			"idempotency_key":  req.IdempotencyKey,
-			"message":          "provider outcome uncertain; reconcile before retry",
-			"reconcile_hint":   "/v1/actions/proposals/" + req.ProposalID + "/reconcile",
+			"status":          statusUnknownOutcome,
+			"proposal_id":     req.ProposalID,
+			"idempotency_key": req.IdempotencyKey,
+			"message":         "provider outcome uncertain; reconcile before retry",
+			"reconcile_hint":  "/v1/actions/proposals/" + req.ProposalID + "/reconcile",
 		})
 		return
 	}

@@ -71,9 +71,9 @@ func (c *Client) HybridRank(ctx context.Context, query string, texts []string, q
 		topK = 5
 	}
 	payload := map[string]any{
-		"query":  query,
-		"texts":  texts,
-		"top_k":  topK,
+		"query": query,
+		"texts": texts,
+		"top_k": topK,
 	}
 	if len(queryEmb) > 0 {
 		payload["query_embedding"] = queryEmb

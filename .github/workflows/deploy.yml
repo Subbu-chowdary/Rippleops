@@ -44,7 +44,7 @@ jobs:
           npm run check:bundle
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.24"
+          go-version: "1.26"
       - name: Service tests
         env:
           OTEL_SDK_DISABLED: "true"

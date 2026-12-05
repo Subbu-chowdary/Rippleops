@@ -103,10 +103,10 @@ func (a *Adapter) ListChanges(ctx context.Context, cursor connector.Cursor) (con
 	}
 	var resp struct {
 		Value []struct {
-			ID               string `json:"id"`
-			Name             string `json:"name"`
+			ID                   string `json:"id"`
+			Name                 string `json:"name"`
 			LastModifiedDateTime string `json:"lastModifiedDateTime"`
-			Deleted          *struct {
+			Deleted              *struct {
 				State string `json:"state"`
 			} `json:"deleted"`
 			File *struct {
@@ -231,7 +231,7 @@ func (a *Adapter) VerifyWebhook(r *http.Request, body []byte) error {
 func (a *Adapter) HandleWebhook(_ context.Context, _ http.Header, body []byte) ([]connector.ChangeEvent, error) {
 	var payload struct {
 		Value []struct {
-			Resource string `json:"resource"`
+			Resource   string `json:"resource"`
 			ChangeType string `json:"changeType"`
 		} `json:"value"`
 	}

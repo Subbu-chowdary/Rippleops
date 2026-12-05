@@ -10,24 +10,24 @@ import (
 
 // Provider identifiers used across connectors.
 const (
-	ProviderGoogle  = "google"
+	ProviderGoogle    = "google"
 	ProviderMicrosoft = "microsoft"
-	ProviderSlack   = "slack"
+	ProviderSlack     = "slack"
 	ProviderAtlassian = "atlassian"
-	ProviderGitHub  = "github"
-	ProviderCustom  = "custom"
+	ProviderGitHub    = "github"
+	ProviderCustom    = "custom"
 )
 
 // CredentialRef points at a secret; never stores plaintext tokens in the DB.
 type CredentialRef struct {
-	ID           string            `json:"id"`
-	OrgID        string            `json:"org_id"`
-	ConnectorID  string            `json:"connector_id,omitempty"`
-	Provider     string            `json:"provider"`
-	SecretRef    string            `json:"secret_ref"`
-	Scopes       []string          `json:"scopes,omitempty"`
-	ExpiresAt    *time.Time        `json:"expires_at,omitempty"`
-	Metadata     map[string]string `json:"metadata,omitempty"`
+	ID          string            `json:"id"`
+	OrgID       string            `json:"org_id"`
+	ConnectorID string            `json:"connector_id,omitempty"`
+	Provider    string            `json:"provider"`
+	SecretRef   string            `json:"secret_ref"`
+	Scopes      []string          `json:"scopes,omitempty"`
+	ExpiresAt   *time.Time        `json:"expires_at,omitempty"`
+	Metadata    map[string]string `json:"metadata,omitempty"`
 }
 
 // TokenSet is the short-lived material resolved from a CredentialRef.

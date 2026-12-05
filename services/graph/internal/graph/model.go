@@ -3,9 +3,9 @@ package graph
 
 // Node is a typed graph entity.
 type Node struct {
-	ID         string                 `json:"id"`
-	Labels     []string               `json:"labels"`
-	Properties map[string]any         `json:"properties"`
+	ID         string         `json:"id"`
+	Labels     []string       `json:"labels"`
+	Properties map[string]any `json:"properties"`
 }
 
 // Edge is a typed relationship.
@@ -19,46 +19,46 @@ type Edge struct {
 
 // ChunkEvidence is a citable text unit with optional embedding.
 type ChunkEvidence struct {
-	ID                   string    `json:"id"`
-	Text                 string    `json:"text"`
-	Language             string    `json:"language"`
-	Page                 int       `json:"page"`
-	DocID                string    `json:"doc_id"`
-	DocVersion           string    `json:"doc_version,omitempty"`
-	Mentions             []string  `json:"mentions"` // entity ids
-	Embedding            []float32 `json:"embedding,omitempty"`
-	Principals           []string  `json:"principals,omitempty"` // empty or ["*"] = tenant-wide
-	PermissionPolicyID   string    `json:"permission_policy_id,omitempty"`
+	ID                 string    `json:"id"`
+	Text               string    `json:"text"`
+	Language           string    `json:"language"`
+	Page               int       `json:"page"`
+	DocID              string    `json:"doc_id"`
+	DocVersion         string    `json:"doc_version,omitempty"`
+	Mentions           []string  `json:"mentions"` // entity ids
+	Embedding          []float32 `json:"embedding,omitempty"`
+	Principals         []string  `json:"principals,omitempty"` // empty or ["*"] = tenant-wide
+	PermissionPolicyID string    `json:"permission_policy_id,omitempty"`
 }
 
 // DecisionTrace is Ripple Trace output from the Context Loader (why chunks were selected).
 type DecisionTrace struct {
-	TraceID     string            `json:"trace_id,omitempty"`
-	OrgID       string            `json:"org_id,omitempty"`
-	WhySelected []string          `json:"why_selected,omitempty"`
-	Filters     []string          `json:"filters,omitempty"`
-	Ranker      string            `json:"ranker,omitempty"`
-	CacheHit    bool              `json:"cache_hit,omitempty"`
+	TraceID     string             `json:"trace_id,omitempty"`
+	OrgID       string             `json:"org_id,omitempty"`
+	WhySelected []string           `json:"why_selected,omitempty"`
+	Filters     []string           `json:"filters,omitempty"`
+	Ranker      string             `json:"ranker,omitempty"`
+	CacheHit    bool               `json:"cache_hit,omitempty"`
 	Scores      map[string]float64 `json:"scores,omitempty"`
 }
 
 // EvidenceBundle is what the voice agent speaks from.
 type EvidenceBundle struct {
-	Query      string          `json:"query"`
-	Chunks     []ChunkEvidence `json:"chunks"`
-	GraphPath  []string        `json:"graph_path"`
-	TicketIDs  []string        `json:"ticket_ids"`
-	PartCodes  []string        `json:"part_codes"`
-	Stock      []StockHit      `json:"stock,omitempty"`
-	Owners     []string        `json:"owners,omitempty"`
-	LatencyMS  int64           `json:"latency_ms"`
-	EmbedMS    int64           `json:"embed_ms,omitempty"`
-	RankMS     int64           `json:"rank_ms,omitempty"`
-	CacheHit   bool            `json:"cache_hit,omitempty"`
-	Ranker     string          `json:"ranker,omitempty"` // rust|builtin|cache
-	OrgID      string          `json:"org_id,omitempty"`
-	TraceID    string          `json:"trace_id,omitempty"`
-	Decision   *DecisionTrace  `json:"decision,omitempty"` // Ripple Trace / Context Loader
+	Query     string          `json:"query"`
+	Chunks    []ChunkEvidence `json:"chunks"`
+	GraphPath []string        `json:"graph_path"`
+	TicketIDs []string        `json:"ticket_ids"`
+	PartCodes []string        `json:"part_codes"`
+	Stock     []StockHit      `json:"stock,omitempty"`
+	Owners    []string        `json:"owners,omitempty"`
+	LatencyMS int64           `json:"latency_ms"`
+	EmbedMS   int64           `json:"embed_ms,omitempty"`
+	RankMS    int64           `json:"rank_ms,omitempty"`
+	CacheHit  bool            `json:"cache_hit,omitempty"`
+	Ranker    string          `json:"ranker,omitempty"` // rust|builtin|cache
+	OrgID     string          `json:"org_id,omitempty"`
+	TraceID   string          `json:"trace_id,omitempty"`
+	Decision  *DecisionTrace  `json:"decision,omitempty"` // Ripple Trace / Context Loader
 }
 
 // StockHit is inventory for a part.

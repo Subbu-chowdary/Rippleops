@@ -40,13 +40,13 @@ func TestEmptyTextDoesNotPanic(t *testing.T) {
 
 func TestFalsePositiveIntents(t *testing.T) {
 	cases := map[string]string{
-		"shaadi plans":                 "search_knowledge",
-		"who is assigned to line 3":    "search_knowledge",
-		"bin layout diagram":           "search_knowledge",
-		"Haan":                         "confirm_action",
-		"Haan confirm":                 "confirm_action",
+		"shaadi plans":                     "search_knowledge",
+		"who is assigned to line 3":        "search_knowledge",
+		"bin layout diagram":               "search_knowledge",
+		"Haan":                             "confirm_action",
+		"Haan confirm":                     "confirm_action",
 		"Create work order assign to Ravi": "propose_work_order",
-		"Bin B-14 spare seal qty":      "check_inventory",
+		"Bin B-14 spare seal qty":          "check_inventory",
 	}
 	for in, want := range cases {
 		if got := ClassifyIntent(in, false, ""); got != want {

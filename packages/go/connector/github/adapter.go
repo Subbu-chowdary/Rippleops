@@ -20,9 +20,9 @@ import (
 
 // Adapter lists repository issues (incl. PRs) with since= watermark.
 type Adapter struct {
-	Token string
-	Owner string
-	Repo  string
+	Token  string
+	Owner  string
+	Repo   string
 	Client *http.Client
 }
 
@@ -102,9 +102,9 @@ func (a *Adapter) ListChanges(ctx context.Context, cursor connector.Cursor) (con
 		return connector.ChangePage{}, err
 	}
 	var issues []struct {
-		Number    int    `json:"number"`
-		UpdatedAt string `json:"updated_at"`
-		Title     string `json:"title"`
+		Number      int       `json:"number"`
+		UpdatedAt   string    `json:"updated_at"`
+		Title       string    `json:"title"`
 		PullRequest *struct{} `json:"pull_request"`
 	}
 	if err := json.Unmarshal(raw, &issues); err != nil {

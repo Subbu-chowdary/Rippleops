@@ -238,8 +238,8 @@ func main() {
 			return
 		}
 		var body struct {
-			RedirectURI string `json:"redirect_uri"`
-			ConnectorID string `json:"connector_id"`
+			RedirectURI string   `json:"redirect_uri"`
+			ConnectorID string   `json:"connector_id"`
 			Scopes      []string `json:"scopes"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -666,10 +666,10 @@ func main() {
 			return
 		}
 		var body struct {
-			Stage       string `json:"stage"`
-			Owner       string `json:"owner"`
-			Limit       int    `json:"limit"`
-			LeaseSeconds int   `json:"lease_seconds"`
+			Stage        string `json:"stage"`
+			Owner        string `json:"owner"`
+			Limit        int    `json:"limit"`
+			LeaseSeconds int    `json:"lease_seconds"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)

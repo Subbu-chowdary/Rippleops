@@ -279,7 +279,7 @@ func (s *MemoryStore) HybridSearch(ctx context.Context, query string, embedding 
 // HybridSearchACL applies principal filtering before ranking (P4 / S11).
 func (s *MemoryStore) HybridSearchACL(ctx context.Context, query string, embedding []float32, topK int, principals []string) (EvidenceBundle, error) {
 	start := time.Now()
-	ctx, span := otel.Tracer("rippleops/graph").Start(ctx, "memory.HybridSearch")
+	_, span := otel.Tracer("rippleops/graph").Start(ctx, "memory.HybridSearch")
 	defer span.End()
 	if topK <= 0 {
 		topK = 5

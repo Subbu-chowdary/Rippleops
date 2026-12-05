@@ -42,26 +42,26 @@ type Config map[string]any
 
 // SourceObject is a discovered external item.
 type SourceObject struct {
-	ExternalID   string            `json:"external_id"`
-	URI          string            `json:"uri,omitempty"`
-	Name         string            `json:"name,omitempty"`
-	MIMEType     string            `json:"mime_type,omitempty"`
-	ParentID     string            `json:"parent_id,omitempty"`
-	Owner        string            `json:"owner,omitempty"`
-	Version      string            `json:"version,omitempty"`
-	ContentHash  string            `json:"content_hash,omitempty"`
-	ModifiedAt   *time.Time        `json:"modified_at,omitempty"`
-	Metadata     map[string]string `json:"metadata,omitempty"`
+	ExternalID  string            `json:"external_id"`
+	URI         string            `json:"uri,omitempty"`
+	Name        string            `json:"name,omitempty"`
+	MIMEType    string            `json:"mime_type,omitempty"`
+	ParentID    string            `json:"parent_id,omitempty"`
+	Owner       string            `json:"owner,omitempty"`
+	Version     string            `json:"version,omitempty"`
+	ContentHash string            `json:"content_hash,omitempty"`
+	ModifiedAt  *time.Time        `json:"modified_at,omitempty"`
+	Metadata    map[string]string `json:"metadata,omitempty"`
 }
 
 // RawObject is fetched content or a pointer to immutable object storage.
 type RawObject struct {
-	Object       SourceObject `json:"object"`
-	Body         []byte       `json:"-"`
-	StorageKey   string       `json:"storage_key,omitempty"`
-	ContentType  string       `json:"content_type,omitempty"`
-	ContentHash  string       `json:"content_hash,omitempty"`
-	Permissions  PermissionSet `json:"permissions,omitempty"`
+	Object      SourceObject  `json:"object"`
+	Body        []byte        `json:"-"`
+	StorageKey  string        `json:"storage_key,omitempty"`
+	ContentType string        `json:"content_type,omitempty"`
+	ContentHash string        `json:"content_hash,omitempty"`
+	Permissions PermissionSet `json:"permissions,omitempty"`
 }
 
 // Cursor is a durable incremental sync position (never advance before record).
@@ -114,14 +114,14 @@ func IdempotencyKey(tenantID, sourceID, externalID, sourceVersion, transformVers
 
 // Stages mirror the production ETL queues.
 const (
-	StageDiscovery   = "connector-discovery"
-	StageFetch       = "connector-fetch"
-	StageParse       = "document-parse"
-	StageChunk       = "document-chunk"
-	StageEmbed       = "embedding-generate"
-	StageExtract     = "knowledge-extract"
-	StageResolve     = "entity-resolve"
-	StageValidate    = "knowledge-validate"
-	StageGraphWrite  = "graph-write"
-	StageReconcile   = "reconciliation"
+	StageDiscovery  = "connector-discovery"
+	StageFetch      = "connector-fetch"
+	StageParse      = "document-parse"
+	StageChunk      = "document-chunk"
+	StageEmbed      = "embedding-generate"
+	StageExtract    = "knowledge-extract"
+	StageResolve    = "entity-resolve"
+	StageValidate   = "knowledge-validate"
+	StageGraphWrite = "graph-write"
+	StageReconcile  = "reconciliation"
 )

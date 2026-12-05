@@ -38,7 +38,7 @@ func TestProductFlowEndToEnd(t *testing.T) {
 			t.Error("missing store key on propose")
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"proposal": map[string]any{"id": "prop-1", "machine_code": "LINE3-COMP", "assignee": "Ravi", "due": "today"},
+			"proposal":  map[string]any{"id": "prop-1", "machine_code": "LINE3-COMP", "assignee": "Ravi", "due": "today"},
 			"read_back": "Create work order for LINE3-COMP?",
 		})
 	})

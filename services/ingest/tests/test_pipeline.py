@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 
 import httpx
-import pytest
 
 from rippleops_ingest.chunker import chunk_document
 from rippleops_ingest.embeddings import MockEmbedder, _fit_dims, make_embedder
@@ -83,8 +82,6 @@ def test_pipeline_posts_batch(monkeypatch):
         return httpx.Response(200, json={"status": "ok"})
 
     transport = httpx.MockTransport(handler)
-
-    real_client = httpx.Client
 
     class PatchedClient(httpx.Client):
         def __init__(self, *a, **k):
