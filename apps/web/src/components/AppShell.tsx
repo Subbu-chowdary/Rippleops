@@ -203,6 +203,11 @@ export function AppShell() {
       <Sheet open={more} onClose={() => setMore(false)} title="More">
         <div className="space-y-4 p-3">
           <ul className="space-y-1">
+            <li>
+              <NavLink to="/app/overview" onClick={() => setMore(false)} className="pressable flex min-h-12 items-center gap-3 rounded-md px-3 text-base font-medium text-fg hover:bg-fg/[0.06]">
+                Overview
+              </NavLink>
+            </li>
             {visible(SETTINGS).flatMap((n) => allowedTabs(n, can)).map((t) => (
               <li key={t.to}>
                 <NavLink to={t.to} onClick={() => setMore(false)} className="pressable flex min-h-12 items-center gap-3 rounded-md px-3 text-base font-medium text-fg hover:bg-fg/[0.06]">

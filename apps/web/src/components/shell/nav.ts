@@ -1,4 +1,4 @@
-import { Bot, ListChecks, MessageSquare, Network, Plug, Settings, type LucideIcon } from "lucide-react";
+import { Bot, LayoutDashboard, ListChecks, MessageSquare, Network, Plug, Settings, type LucideIcon } from "lucide-react";
 import type { Capability } from "../../lib/capabilities";
 
 /** One tab inside a section. Its label equals the page title. */
@@ -21,6 +21,8 @@ export type NavItem = {
  * one destination instead of separate entries, so nothing is listed twice and no destination is a near-empty page.
  */
 export const PRIMARY: NavItem[] = [
+  // For anyone in the console; each section on the page appears only if the person holds what feeds it.
+  { to: "/app/overview", label: "Overview", icon: LayoutDashboard },
   { to: "/app/ask", label: "Ask", icon: MessageSquare, cap: "ask" },
   {
     to: "/app/actions",
@@ -71,8 +73,8 @@ export const SETTINGS: NavItem[] = [
   },
 ];
 
-/** Phone tab bar: the five destinations. Settings is under More. */
-export const TABS: NavItem[] = PRIMARY;
+/** Phone tab bar: the five working destinations. Overview and Settings are under More. */
+export const TABS: NavItem[] = PRIMARY.filter((n) => n.label !== "Overview");
 
 export const SECTIONS: NavItem[] = [...PRIMARY, ...SETTINGS];
 

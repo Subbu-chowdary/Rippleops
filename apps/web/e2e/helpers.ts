@@ -17,6 +17,7 @@ export async function openAs(page: Page, to: string, role: string, theme: "light
 }
 
 export const PAGES = [
+  "/app/overview",
   "/app/ask",
   "/app/activity/audit",
   "/app/api-keys",

@@ -12,6 +12,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 // Ask loads as its own chunk like every other page, so first load stays under budget with the React Bits pieces.
 const VoiceConsole = lazy(() => import("./pages/VoiceConsole").then((m) => ({ default: m.VoiceConsole })));
 
+const Overview = lazy(() => import("./pages/Overview").then((m) => ({ default: m.Overview })));
 const Landing = lazy(() => import("./pages/Landing").then((m) => ({ default: m.Landing })));
 const Login = lazy(() => import("./pages/Login").then((m) => ({ default: m.Login })));
 const Register = lazy(() => import("./pages/Register").then((m) => ({ default: m.Register })));
@@ -61,6 +62,7 @@ function ConsoleRoutes() {
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<Navigate to="/app/ask" replace />} />
+        <Route path="overview" element={<Overview />} />
         <Route path="ask" element={<VoiceConsole />} />
         <Route path="memory" element={<Memory />} />
 
