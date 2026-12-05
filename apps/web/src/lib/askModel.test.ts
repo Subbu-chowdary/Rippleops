@@ -26,6 +26,15 @@ describe("latencySegments", () => {
     expect(latencySegments(t).find((s) => s.key === "other")?.ms).toBe(65);
   });
 
+  it("shows Gemini's own time for a Live turn instead of leaving it in Other", () => {
+    // 13.8 s from end of speech to first audio, 52 ms of it a tool call: the rest is the model, not "Other".
+    const t = { latency_ms: 13849, retrieve_ms: 5, model_ms: 13797 };
+    const segs = latencySegments(t);
+    expect(segs.find((s) => s.key === "model")?.ms).toBe(13797);
+    expect(segs.find((s) => s.key === "other")?.ms).toBe(47);
+    expect(turnTotalMs(t)).toBe(13849);
+  });
+
   it("never shows a negative bucket when measured parts exceed the total", () => {
     const t = { latency_ms: 10, intent_ms: 8, retrieve_ms: 9, speak_ms: 3 };
     expect(latencySegments(t).every((s) => s.ms > 0)).toBe(true);

@@ -34,22 +34,24 @@ export function stripInlineCite(text: string): string {
 export type LatencySegment = { key: string; label: string; ms: number };
 
 /** Intent, retrieve and speak are measured; anything left over (network, tool calls) is "other". Segments always sum to the total. */
-export function latencySegments(turn: Pick<Turn, "latency_ms" | "intent_ms" | "retrieve_ms" | "speak_ms">): LatencySegment[] {
+export function latencySegments(turn: Pick<Turn, "latency_ms" | "intent_ms" | "retrieve_ms" | "speak_ms" | "model_ms">): LatencySegment[] {
   const intent = Math.max(0, turn.intent_ms ?? 0);
   const retrieve = Math.max(0, turn.retrieve_ms ?? 0);
   const speak = Math.max(0, turn.speak_ms ?? 0);
-  const measured = intent + retrieve + speak;
+  const model = Math.max(0, turn.model_ms ?? 0);
+  const measured = intent + retrieve + speak + model;
   const total = Math.max(turn.latency_ms, measured);
   const segs: LatencySegment[] = [
     { key: "intent", label: "Understand", ms: intent },
     { key: "retrieve", label: "Retrieve", ms: retrieve },
     { key: "speak", label: "Compose", ms: speak },
+    { key: "model", label: "Gemini", ms: model },
     { key: "other", label: "Other", ms: total - measured },
   ];
   return segs.filter((s) => s.ms > 0);
 }
 
-export function turnTotalMs(turn: Pick<Turn, "latency_ms" | "intent_ms" | "retrieve_ms" | "speak_ms">): number {
+export function turnTotalMs(turn: Pick<Turn, "latency_ms" | "intent_ms" | "retrieve_ms" | "speak_ms" | "model_ms">): number {
   return latencySegments(turn).reduce((n, s) => n + s.ms, 0);
 }
 
