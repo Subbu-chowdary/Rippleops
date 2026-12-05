@@ -31,6 +31,7 @@ cd services/<name> && OTEL_SDK_DISABLED=true go vet ./... && OTEL_SDK_DISABLED=t
 cd services/graph && ../../scripts/test.sh --relate      # tests that need the native Relate library (-tags relate)
 # Control plane end to end: real gateway + auth service + a Postgres you point DATABASE_URL at (CI runs it; no Docker)
 DATABASE_URL=postgres://... python3 scripts/smoke_control_plane.py   # add a check here when you add a console route
+# Static checks CI runs (job `quality`): gofmt -l packages services must print nothing; go vet; staticcheck -checks 'SA*,S1*,ST1005'; ruff check services/ingest services/mcp scripts
 # Python
 cd services/ingest && RIPPLEOPS_EMBEDDING_MODE=mock python3 -m pytest -q
 make inspect Q='"MATCH (n) RETURN labels(n), count(*)"'   # read the Relate store

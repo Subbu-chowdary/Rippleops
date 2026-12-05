@@ -9,14 +9,14 @@ import (
 
 // Decision explains why a retrieval result was selected (Ripple Trace on Context Loader).
 type Decision struct {
-	TraceID     string            `json:"trace_id,omitempty"`
-	OrgID       string            `json:"org_id,omitempty"`
-	WhySelected []string          `json:"why_selected,omitempty"`
-	Filters     []string          `json:"filters,omitempty"`
-	Ranker      string            `json:"ranker,omitempty"`
-	CacheHit    bool              `json:"cache_hit,omitempty"`
+	TraceID     string             `json:"trace_id,omitempty"`
+	OrgID       string             `json:"org_id,omitempty"`
+	WhySelected []string           `json:"why_selected,omitempty"`
+	Filters     []string           `json:"filters,omitempty"`
+	Ranker      string             `json:"ranker,omitempty"`
+	CacheHit    bool               `json:"cache_hit,omitempty"`
 	Scores      map[string]float64 `json:"scores,omitempty"`
-	At          time.Time         `json:"at,omitempty"`
+	At          time.Time          `json:"at,omitempty"`
 }
 
 // Event is one durable-ish audit step (confirm, propose, refuse).

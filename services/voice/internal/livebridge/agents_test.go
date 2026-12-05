@@ -294,7 +294,6 @@ func TestSavedPreferencesJoinTheLiveInstructionWithoutLoosingTheRules(t *testing
 	}
 }
 
-
 // --- a member who may only read -----------------------------------------------------------------------------------------------
 
 func TestAReadOnlyMemberIsOnlyOfferedTheReadTools(t *testing.T) {

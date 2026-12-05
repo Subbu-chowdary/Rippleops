@@ -10,10 +10,10 @@ import (
 
 // TenantCaches is a per-org semantic evidence cache for sub-ms warm hits.
 type TenantCaches struct {
-	TTL     time.Duration
-	MaxPer  int
-	mu      sync.Mutex
-	byOrg   map[string]*orgCache
+	TTL    time.Duration
+	MaxPer int
+	mu     sync.Mutex
+	byOrg  map[string]*orgCache
 }
 
 type orgCache struct {

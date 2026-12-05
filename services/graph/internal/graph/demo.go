@@ -44,20 +44,20 @@ func DemoPlantBatch() IngestBatch {
 	chunks := []ChunkEvidence{
 		{
 			ID: "chunk-sop-4", DocID: "doc-sop-comp", Language: "en", Page: 4,
-			Text: "SOP Step 4: For compressor pressure drop, isolate the discharge line, remove the discharge valve seal, and replace with part SEAL-DV-22. Torque to spec and verify pressure recovery.",
-			Mentions: []string{"machine-l3-comp", "fault-pressure-drop", "part-seal-dv"},
+			Text:      "SOP Step 4: For compressor pressure drop, isolate the discharge line, remove the discharge valve seal, and replace with part SEAL-DV-22. Torque to spec and verify pressure recovery.",
+			Mentions:  []string{"machine-l3-comp", "fault-pressure-drop", "part-seal-dv"},
 			Embedding: demoEmbed("sop pressure drop seal replace discharge valve"),
 		},
 		{
 			ID: "chunk-ticket-1042", DocID: "doc-ticket-log", Language: "en", Page: 1,
-			Text: "Ticket MT-1042: Line 3 compressor pressure drop. Resolved by replacing discharge valve seal. Part SEAL-DV-22 used. Handled by Ravi.",
-			Mentions: []string{"machine-l3-comp", "fault-pressure-drop", "MT-1042", "part-seal-dv"},
+			Text:      "Ticket MT-1042: Line 3 compressor pressure drop. Resolved by replacing discharge valve seal. Part SEAL-DV-22 used. Handled by Ravi.",
+			Mentions:  []string{"machine-l3-comp", "fault-pressure-drop", "MT-1042", "part-seal-dv"},
 			Embedding: demoEmbed("ticket MT-1042 pressure drop seal replaced"),
 		},
 		{
 			ID: "chunk-inventory", DocID: "doc-ticket-log", Language: "en", Page: 2,
-			Text: "Spare SEAL-DV-22 stocked in bin B-14. Current quantity 3.",
-			Mentions: []string{"part-seal-dv", "bin-b14"},
+			Text:      "Spare SEAL-DV-22 stocked in bin B-14. Current quantity 3.",
+			Mentions:  []string{"part-seal-dv", "bin-b14"},
 			Embedding: demoEmbed("seal stock bin inventory SEAL-DV-22"),
 		},
 	}
