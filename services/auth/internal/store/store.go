@@ -66,14 +66,14 @@ type Invite struct {
 }
 
 type IngestJob struct {
-	ID         string    `json:"id"`
-	OrgID      string    `json:"org_id"`
-	WorkflowID string    `json:"workflow_id,omitempty"`
-	Status     string    `json:"status"`
-	Stage      string    `json:"stage"`
-	Detail     []byte    `json:"detail,omitempty"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	ID         string          `json:"id"`
+	OrgID      string          `json:"org_id"`
+	WorkflowID string          `json:"workflow_id,omitempty"`
+	Status     string          `json:"status"`
+	Stage      string          `json:"stage"`
+	Detail     json.RawMessage `json:"detail,omitempty"` // JSON, not base64: the console reads it
+	CreatedAt  time.Time       `json:"created_at"`
+	UpdatedAt  time.Time       `json:"updated_at"`
 }
 
 func Open(ctx context.Context, dsn string) (*Store, error) {

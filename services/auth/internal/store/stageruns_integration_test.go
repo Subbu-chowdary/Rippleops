@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -38,5 +40,18 @@ func TestStageRunsAreScopedAgainstPostgres(t *testing.T) {
 	theirs, err := st.ListStageRunsForJob(ctx, orgB, job.ID)
 	if err != nil || len(theirs) != 0 {
 		t.Fatalf("another organisation must see nothing: %v %v", theirs, err)
+	}
+
+	// A job's detail goes to the console as JSON, not as base64 text.
+	if err := st.UpdateIngestJob(ctx, job.ID, "succeeded", "done", []byte(`{"documents":3}`)); err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := st.ListIngestJobs(ctx, orgA, 5)
+	if err != nil || len(jobs) == 0 {
+		t.Fatalf("jobs: %v %v", jobs, err)
+	}
+	raw, _ := json.Marshal(jobs[0])
+	if !strings.Contains(string(raw), `"detail":{"documents":3}`) {
+		t.Fatalf("detail should be JSON: %s", raw)
 	}
 }
