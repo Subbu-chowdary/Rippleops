@@ -27,17 +27,26 @@ type Props = {
   composer: ReactNode;
   busy: boolean;
   onPick: (text: string, lang: FreeVoiceLang) => void;
+  greeting?: string;
 };
 
 /**
  * First screen of Ask: the mark, one question, the composer, and a few examples underneath. Nothing else competes for
  * attention. mt-auto and mb-auto centre the block when there is room and let it scroll from the top when there is not.
  */
-export function EmptyHero({ composer, busy, onPick }: Props) {
+/** "Good afternoon, Demo": the time of day and the first name, quietly above the question. */
+export function greetingFor(name: string | undefined, hour: number): string {
+  const part = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const first = (name ?? "").trim().split(/\s+/)[0];
+  return first ? `${part}, ${first}` : part;
+}
+
+export function EmptyHero({ composer, busy, onPick, greeting }: Props) {
   return (
     <section aria-label="Sample questions" className="flex min-h-[min(70dvh,36rem)] flex-col items-center gap-6 py-6 text-center">
       <RippleMark className="mt-auto" />
       <div className="space-y-2">
+        {greeting && <p className="text-sm font-medium text-subtle">{greeting}</p>}
         <h2 className="text-2xl font-semibold tracking-tight text-fg">What can I help you find?</h2>
         <p className="mx-auto max-w-[46ch] text-sm text-muted">Ask in the language you speak. Every answer names its source, and nothing is written until you confirm.</p>
       </div>

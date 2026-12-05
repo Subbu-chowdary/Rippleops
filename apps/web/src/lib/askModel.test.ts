@@ -172,3 +172,12 @@ describe("readable sources", () => {
     expect(stripInlineCite("**Machine:** LINE3-COMP")).toBe("Machine: LINE3-COMP");
   });
 });
+
+describe("greeting", () => {
+  it("uses the time of day and the first name", async () => {
+    const { greetingFor } = await import("../components/ask/EmptyHero");
+    expect(greetingFor("Demo Worker", 9)).toBe("Good morning, Demo");
+    expect(greetingFor("Demo Worker", 14)).toBe("Good afternoon, Demo");
+    expect(greetingFor("", 20)).toBe("Good evening");
+  });
+});

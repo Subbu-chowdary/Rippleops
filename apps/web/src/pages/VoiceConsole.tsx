@@ -27,7 +27,7 @@ import { ActionCard } from "../components/ask/ActionCard";
 import { AnswerCard, type Feedback } from "../components/ask/AnswerCard";
 import { Composer } from "../components/ask/Composer";
 import { EvidencePanel, type EvidenceTab } from "../components/ask/EvidencePanel";
-import { EmptyHero } from "../components/ask/EmptyHero";
+import { EmptyHero, greetingFor } from "../components/ask/EmptyHero";
 import { HistoryRail } from "../components/ask/HistoryRail";
 import { ErrorNotice } from "../components/ErrorNotice";
 import { Button, EmptyState, IconButton, Sheet, cx } from "../components/ui";
@@ -64,7 +64,7 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
   const [evidenceSource, setEvidenceSource] = useState<number | undefined>();
   const [historyOpen, setHistoryOpen] = useState(false);
   const { current: graph } = useGraph();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const isAdmin = can("agents_manage"); // may see draft agents in the picker
   const [agents, setAgents] = useState<Agent[]>([]);
   const [agentId, setAgentId] = useState(() => selectedAgentId(graph.id));
@@ -368,7 +368,7 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
 
       <section aria-label="Conversation" className="flex min-h-0 min-w-0 flex-col">
         <div className="flex items-center gap-3 border-b border-line px-4 py-2 md:px-6">
-          <VoiceOrb state={orbState} level={live.level} size={32} />
+          <VoiceOrb state={orbState} level={live.level} size={32} className="hidden sm:inline-flex" />
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-lg font-semibold text-fg">{items.length ? titleFrom(items) : "Ask"}</h1>
             {/* Plain words for everyone; the technical detail (store, model, what Live is missing) is in the tooltip. */}
@@ -396,7 +396,7 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
                   setAgentId(e.target.value);
                   selectAgent(graph.id, e.target.value);
                 }}
-                className="touch max-w-[10rem] rounded-md border border-line bg-surface px-2 text-sm text-fg disabled:opacity-60 sm:max-w-[14rem]"
+                className="touch max-w-[6.5rem] rounded-md border border-line bg-surface px-2 text-sm text-fg disabled:opacity-60 sm:max-w-[14rem]"
               >
                 <option value="">Assistant</option>
                 {choices.map((a) => (
@@ -438,6 +438,7 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
 
             {empty && !noKnowledge && (
               <EmptyHero
+                greeting={greetingFor(user?.name, new Date().getHours())}
                 composer={composerEl}
                 busy={busy}
                 onPick={(text, l) => {
