@@ -116,7 +116,20 @@ func (s *Server) Handler() http.Handler {
 			writeJSON(w, map[string]any{"events": []any{}})
 			return
 		}
-		writeJSON(w, map[string]any{"events": s.Exec.Trace.Recent(50)})
+		// The ring is shared by every organisation; return only this one's events, and nothing without an org.
+		orgID := requestOrg(r)
+		events := []trace.Event{}
+		if orgID != "" {
+			for _, e := range s.Exec.Trace.Recent(512) {
+				if e.OrgID == orgID {
+					events = append(events, e)
+				}
+			}
+			if len(events) > 50 {
+				events = events[len(events)-50:]
+			}
+		}
+		writeJSON(w, map[string]any{"events": events})
 	})
 	mux.HandleFunc("POST /v1/actions/propose", safe.ServiceOrJWT(s.ServiceToken, s.JWTSecret, s.propose))
 	mux.HandleFunc("POST /v1/work-orders", safe.ServiceOrJWT(s.ServiceToken, s.JWTSecret, s.confirmWO))

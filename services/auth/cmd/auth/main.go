@@ -539,11 +539,12 @@ func main() {
 	})
 
 	mux.HandleFunc("GET /v1/admin/ingest-jobs/{id}/stages", func(w http.ResponseWriter, r *http.Request) {
-		if _, err := requireCap(r, jwtSecret, st, authz.CapSourcesManage); err != nil {
+		c, err := requireCap(r, jwtSecret, st, authz.CapSourcesManage)
+		if err != nil {
 			http.Error(w, err.Error(), statusFor(err))
 			return
 		}
-		runs, err := st.ListStageRunsForJob(r.Context(), r.PathValue("id"))
+		runs, err := st.ListStageRunsForJob(r.Context(), c.OrgID, r.PathValue("id"))
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return

@@ -22,6 +22,7 @@ Tenant isolation and graph access rules have table-driven tests and cross-organi
 | 19 | ~~Any signed-in person could read the stored request headers and bot sign-in values of connectors.~~ **Fixed** | Same audit: `GET /api/connectors` returned the registry as stored | Every connector response (list, get, register, test, sync) is redacted in the ingest service; an HTTP test fails if the list stops redacting |
 | 20 | ~~A voice text turn took its organisation from the request body.~~ **Fixed** | Reading `services/voice/cmd/voice/main.go`: `org_id` and `store_key` in the body won over the gateway's headers | `applyTenant` makes the gateway's headers win; tested |
 | 21 | **OAuth source sign-in cannot finish in production.** | The callback carries no sign-in and is not on `authz.RequireLogin`'s allow list | Pre-existing. Needs the callback on the allow list with its state check, and a test |
+| 23 | ~~Ingest stage runs and the actions trace were not limited to the caller's organisation.~~ **Fixed** | `ListStageRunsForJob` filtered by job id only; `/v1/actions/trace` returned the shared ring | Both filter by the caller's organisation; `TestStageRunsAreScopedAgainstPostgres`, `TestTraceIsPerOrganisation` |
 | 22 | **Confirming a work order is not limited to the person who proposed it.** | Proposals now record `proposed_by`; confirm does not check it | Anyone with `work_orders` who knows a proposal id can confirm it. Decide whether that is wanted (a supervisor confirming) before restricting it |
 
 ## P1: fix before calling it production
