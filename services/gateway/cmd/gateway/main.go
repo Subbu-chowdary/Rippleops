@@ -120,6 +120,7 @@ func main() {
 	mux.Handle("/v1/connectors", mut(proxy(ingestURL, "", "", serviceToken)))
 	mux.Handle("/v1/connectors/", mut(proxy(ingestURL, "", "", serviceToken)))
 	mux.Handle("/v1/mcp/", mut(proxy(ingestURL, "/v1/mcp", "/v1/mcp", serviceToken)))
+	mux.Handle("/v1/semantics", mut(proxy(ingestURL, "", "", serviceToken)))
 	mux.Handle("/v1/webhooks/", proxy(ingestURL, "", "", ""))
 	mux.Handle("/v1/live/", proxy(voiceURL, "", "", ""))
 	mux.Handle("POST /v1/turn", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -215,6 +216,11 @@ func main() {
 	mux.Handle("POST /api/connectors", mut(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, ingestURL+"/v1/connectors", serviceToken)
 	})))
+	for _, m := range []string{"GET", "POST"} {
+		mux.Handle(m+" /api/semantics", mut(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			forward(w, r, ingestURL+"/v1/semantics", serviceToken)
+		})))
+	}
 	mux.Handle("/api/connectors/", mut(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		suffix := strings.TrimPrefix(r.URL.Path, "/api/connectors")
 		target := ingestURL + "/v1/connectors" + suffix

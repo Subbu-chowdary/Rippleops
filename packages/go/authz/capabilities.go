@@ -227,6 +227,10 @@ var routeTable = []routeRule{
 	{prefix: "/v1/ingest/", req: ReqCapability, cap: CapSourcesManage},
 	{prefix: "/v1/fixes", req: ReqCapability, cap: CapSourcesManage},
 	{prefix: "/v1/workers/", req: ReqCapability, cap: CapSourcesManage},
+	// Semantics (an organisation's own code prefixes and entity types): anyone who can explore knowledge may read
+	// them, changing them is part of managing sources.
+	{method: "READ", prefix: "/v1/semantics", req: ReqCapability, cap: CapKnowledgeExplore},
+	{prefix: "/v1/semantics", req: ReqCapability, cap: CapSourcesManage},
 	{prefix: "/v1/connectors", req: ReqCapability, cap: CapSourcesManage},
 	{prefix: "/v1/mcp/", req: ReqCapability, cap: CapSourcesManage},
 

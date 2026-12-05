@@ -135,9 +135,12 @@ def ingest_text_document(
     claim_items: list[dict] = []
     from rippleops_ingest.graph_resolver import make_graph_resolver
 
+    from rippleops_ingest.semantics_config import load as load_semantics
+
     resolver = make_graph_resolver(api, _headers(org))
+    semantics = load_semantics(org)
     for chunk, vec in zip(chunks, vectors, strict=True):
-        extracted = llm_extract_chunk(chunk.text, chunk.id, resolver)
+        extracted = llm_extract_chunk(chunk.text, chunk.id, resolver, semantics)
         for ent in extracted["entities"]:
             entities[ent["id"]] = ent
         evidence_kind = str(meta.get("evidence_kind") or "")

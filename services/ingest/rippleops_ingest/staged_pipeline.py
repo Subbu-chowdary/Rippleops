@@ -88,9 +88,12 @@ def run_staged_pipeline(
     llm_modes: dict[str, int] = {}
     from rippleops_ingest.graph_resolver import make_graph_resolver
 
+    from rippleops_ingest.semantics_config import load as load_semantics
+
     resolver = make_graph_resolver(api, _headers(org))
+    semantics = load_semantics(org)
     for chunk, vec in zip(chunks, vectors, strict=True):
-        extracted = llm_extract_chunk(chunk.text, chunk.id, resolver)
+        extracted = llm_extract_chunk(chunk.text, chunk.id, resolver, semantics)
         llm_modes[extracted["mode"]] = llm_modes.get(extracted["mode"], 0) + 1
         for ent in extracted["entities"]:
             entities[ent["id"]] = ent

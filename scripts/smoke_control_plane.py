@@ -348,7 +348,7 @@ def run_checks(r: Run) -> None:
     for method, path, body in [
         ("GET", "/api/graph/overview", None), ("GET", "/api/lineage", None), ("GET", "/api/store/stats", None),
         ("GET", "/api/graph/entity?id=x", None), ("GET", "/api/graph/entities?q=x", None), ("GET", "/api/graph/path?from=a&to=b", None),
-        ("GET", "/api/graph/hierarchy", None),
+        ("GET", "/api/graph/hierarchy", None), ("POST", "/api/semantics", {}),
         ("GET", "/api/connectors", None), ("POST", "/api/connectors", {"app_id": "x"}), ("POST", "/v1/ingest/batch", {}),
         ("POST", "/v1/workers/run", {}), ("POST", "/v1/seed", {}), ("GET", "/api/claims/contradictions", None),
         ("POST", "/api/claims/conflicts/resolve", {}), ("GET", "/v1/admin/ingest-jobs", None), ("GET", "/v1/auth/oauth/refs", None),

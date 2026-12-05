@@ -478,3 +478,38 @@ export function findPath(from: string, to: string, maxHops = 6): Promise<PathRes
 export function getHierarchy(id = ""): Promise<Hierarchy> {
   return graphGet("hierarchy", new URLSearchParams(id ? { id } : {}));
 }
+
+export type CustomEntityType = { kind: string; label?: string; pattern: string; id_prefix: string };
+export type SemanticsConfig = { part_prefixes: string[]; machine_prefixes: string[]; entities: CustomEntityType[]; updated_at?: string };
+export type SemanticsInfo = {
+  config: SemanticsConfig;
+  builtin: {
+    entity_kinds: { kind: string; how: string; prefixes: string[] }[];
+    relationships: { type: string; from: string; to: string; when: string }[];
+    never_linked: string;
+  };
+  limits: { entities: number; prefixes: number };
+};
+
+/** This organisation's own extraction rules, with the built-in ones for reference. */
+export async function getSemantics(): Promise<SemanticsInfo> {
+  const r = await fetch(`${API}/api/semantics`, { headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+/** Save the organisation's rules; they apply to the next document ingested. A refused rule says why. */
+export async function saveSemantics(config: SemanticsConfig): Promise<SemanticsConfig> {
+  const r = await fetch(`${API}/api/semantics`, { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify(config) });
+  const text = await r.text();
+  if (!r.ok) {
+    let msg = text;
+    try {
+      msg = (JSON.parse(text) as { error?: string }).error ?? text;
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(msg);
+  }
+  return (JSON.parse(text) as { config: SemanticsConfig }).config;
+}

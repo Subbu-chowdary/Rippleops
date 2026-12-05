@@ -48,6 +48,27 @@ test.describe("sources", () => {
     await expect(vis(page.getByText("Connected", { exact: true }))).toBeVisible();
   });
 
+  test("a polled source asks how much to bring in, and masks its credential", async ({ page }) => {
+    await openApp(page, url);
+    await page.getByRole("button", { name: "Add source" }).click();
+    await page.getByRole("dialog", { name: "Add a source" }).getByRole("button", { name: /Slack \(MCP\)/ }).click();
+    const scope = page.getByRole("group", { name: "What to bring in" });
+    await expect(scope.getByRole("radio", { name: /Only what I choose/ })).toBeChecked();
+    await expect(page.getByLabel(/Slack user token/)).toHaveAttribute("type", "password");
+    await scope.getByRole("radio", { name: /Links first/ }).check();
+    await page.getByLabel("Slack channels").fill("#maintenance");
+    const sent = page.waitForRequest((r) => r.url().endsWith("/api/connectors") && r.method() === "POST");
+    await page.getByRole("button", { name: "Connect" }).click();
+    expect((await sent).postDataJSON()).toMatchObject({ template_id: "slack-mcp", ingest_scope: "references", channels: "#maintenance" });
+  });
+
+  test("a source without polling does not ask for a scope", async ({ page }) => {
+    await openApp(page, url);
+    await page.getByRole("button", { name: "Add source" }).click();
+    await page.getByRole("dialog", { name: "Add a source" }).getByRole("button", { name: /Folder/ }).click();
+    await expect(page.getByRole("group", { name: "What to bring in" })).toHaveCount(0);
+  });
+
   test("catalog cards keep a 3:2 shape", async ({ page }) => {
     await openApp(page, url);
     await page.getByRole("button", { name: "Add source" }).click();

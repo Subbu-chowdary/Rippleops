@@ -23,7 +23,16 @@ import { Button, Card, EmptyState, Sheet, Skeleton, StatusChip, cx } from "../co
 const OAUTH_BY_KIND: Record<string, string> = { gdrive: "google", "google-drive": "google", slack: "slack", jira: "atlassian", sharepoint: "microsoft", github: "github" };
 
 /** Every setup field a connector template can ask for. A template lists which of these it needs. */
-const FIELDS: Record<string, { label: string; placeholder?: string; required?: boolean }> = {
+const FIELDS: Record<string, { label: string; placeholder?: string; required?: boolean; secret?: boolean }> = {
+  channels: { label: "Slack channels", placeholder: "#maintenance, #line-3", required: true },
+  slack_user_token: { label: "Slack user token (xoxp)", placeholder: "xoxp-…", secret: true },
+  slack_bot_token: { label: "Slack bot token (xoxb), if you use one", placeholder: "xoxb-…", secret: true },
+  api_token: { label: "API token", placeholder: "From your Atlassian account", required: true, secret: true },
+  github_token: { label: "GitHub access token (read access)", placeholder: "ghp_…", required: true, secret: true },
+  space: { label: "Confluence space key (optional)", placeholder: "OPS" },
+  tool: { label: "Read tool to call", placeholder: "list_documents", required: true },
+  tool_args: { label: "Tool arguments (JSON, optional)", placeholder: '{"folder": "maintenance"}' },
+  poll_minutes: { label: "Poll every (minutes, 5 or more; blank = by hand only)", placeholder: "60" },
   path: { label: "Folder path", placeholder: "/path/to/docs", required: true },
   endpoint: { label: "MCP endpoint URL", placeholder: "https://…/mcp" },
   base_url: { label: "Jira base URL", placeholder: "https://your-domain.atlassian.net", required: true },
@@ -38,6 +47,32 @@ const FIELDS: Record<string, { label: string; placeholder?: string; required?: b
   folder_id: { label: "Drive folder ID (optional)", placeholder: "1abc…" },
   auth_headers: { label: "Authorization header (optional)", placeholder: "Bearer …" },
 };
+
+type Scope = "selected" | "everything" | "references";
+
+const SCOPES: { id: Scope; title: string; detail: string }[] = [
+  { id: "selected", title: "Only what I choose", detail: "The channels, projects or folders named above, and nothing else. The safest default." },
+  { id: "everything", title: "Everything permitted", detail: "All the connection's permissions allow: messages, files, people, records and how they relate." },
+  { id: "references", title: "Links first, content when asked", detail: "Keep a link and the basics for each item. Full content is fetched only when a question needs it." },
+];
+
+/** How much of a connected system RippleOps takes in. Chosen per connection, so a chat tool and a CMMS can differ. */
+function ScopeChoice({ value, onChange }: { value: Scope; onChange: (s: Scope) => void }) {
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium text-fg">What to bring in</legend>
+      {SCOPES.map((s) => (
+        <label key={s.id} className={cx("flex cursor-pointer gap-3 rounded-lg border p-3 text-sm", value === s.id ? "border-blue bg-blue/5" : "border-line")}>
+          <input type="radio" name="ingest-scope" value={s.id} checked={value === s.id} onChange={() => onChange(s.id)} className="mt-1" />
+          <span>
+            <span className="block font-medium text-fg">{s.title}</span>
+            <span className="block text-muted">{s.detail}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
 
 const INPUT = "touch mt-1 w-full rounded-md border border-line bg-surface px-3 text-sm text-fg placeholder:text-subtle";
 
@@ -256,6 +291,7 @@ function AddSource({ catalog, connectors, onAdded }: { catalog: CatalogItem[]; c
   const [id, setId] = useState("");
   const [name, setName] = useState("");
   const [values, setValues] = useState<Record<string, string>>({});
+  const [scope, setScope] = useState<Scope>("selected");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -267,6 +303,7 @@ function AddSource({ catalog, connectors, onAdded }: { catalog: CatalogItem[]; c
     setId(item.id);
     setName(item.name);
     setValues({});
+    setScope("selected");
     setError(null);
   }
   const provider = selected ? OAUTH_BY_KIND[selected.kind] || OAUTH_BY_KIND[selected.id] : undefined;
@@ -297,6 +334,7 @@ function AddSource({ catalog, connectors, onAdded }: { catalog: CatalogItem[]; c
         if (k === "auth_headers") payload.auth_headers = { Authorization: v.trim() };
         else payload[k] = v.trim();
       }
+      if (selected.fields.includes("poll_minutes")) payload.ingest_scope = scope;
       const out = (await registerConnector(payload)) as { connector?: Connector };
       await onAdded(out.connector);
     } catch (err) {
@@ -353,9 +391,10 @@ function AddSource({ catalog, connectors, onAdded }: { catalog: CatalogItem[]; c
       {selected.fields.filter((f) => FIELDS[f]).map((f) => (
         <label key={f} className="block text-sm text-muted">
           {FIELDS[f].label}
-          <input required={FIELDS[f].required} value={values[f] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [f]: e.target.value }))} placeholder={FIELDS[f].placeholder} className={INPUT} />
+          <input type={FIELDS[f].secret ? "password" : "text"} autoComplete="off" required={FIELDS[f].required} value={values[f] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [f]: e.target.value }))} placeholder={FIELDS[f].placeholder} className={INPUT} />
         </label>
       ))}
+      {selected.fields.includes("poll_minutes") && <ScopeChoice value={scope} onChange={setScope} />}
       {error && <ErrorNotice error={error} />}
       <div className="flex flex-wrap gap-2 pt-1">
         <Button type="submit" variant="primary" disabled={busy}>

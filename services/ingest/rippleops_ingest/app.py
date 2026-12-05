@@ -79,6 +79,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         self._bind_tenant()
         path = self.path.split("?", 1)[0]
+        if path.rstrip("/") == "/v1/semantics":
+            if not self._authorized():
+                return
+            from rippleops_ingest import semantics_config as sc
+            from rippleops_ingest.rules_extract import builtin_reference
+
+            self._json(200, {"config": sc.load(self._org_id()).to_json(), "builtin": builtin_reference(), "limits": {"entities": sc.MAX_ENTITIES, "prefixes": sc.MAX_PREFIXES}})
+            return
+
         if path.startswith("/healthz"):
             from rippleops_ingest.temporal_workflow import temporal_enabled
 
@@ -145,6 +154,19 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:  # noqa: BLE001
                 log.exception("ingest_failed")
                 self._json(500, {"error": str(e)})
+            return
+
+        if path.rstrip("/") == "/v1/semantics":
+            if not self._authorized():
+                return
+            from rippleops_ingest import semantics_config as sc
+
+            try:
+                body = self._read_json()
+                sem = sc.save(self._org_id(body), sc.validate(body))
+                self._json(200, {"config": sem.to_json()})
+            except sc.SemanticsError as e:
+                self._json(400, {"error": str(e)})
             return
 
         if path.rstrip("/") == "/v1/embed":

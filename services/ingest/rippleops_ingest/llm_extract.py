@@ -22,17 +22,17 @@ def extract_mode() -> str:
     return mode if mode in {"rules", "llm", "auto"} else "rules"
 
 
-def _rules(text: str, chunk_id: str, resolver: Resolver | None, mode: str) -> dict[str, Any]:
-    ex = extract_rules(text, chunk_id, resolver)
+def _rules(text: str, chunk_id: str, resolver: Resolver | None, mode: str, semantics: Any = None) -> dict[str, Any]:
+    ex = extract_rules(text, chunk_id, resolver, semantics)
     return {"entities": ex.entities, "edges": ex.edges, "mentions": ex.mentions, "mode": mode}
 
 
-def llm_extract_chunk(text: str, chunk_id: str, resolver: Resolver | None = None) -> dict[str, Any]:
+def llm_extract_chunk(text: str, chunk_id: str, resolver: Resolver | None = None, semantics: Any = None) -> dict[str, Any]:
     """Extract entities and relationships from one chunk; see the module note for the modes."""
     mode = extract_mode()
     key = os.getenv("GEMINI_API_KEY", "").strip()
     if mode == "rules" or not key:
-        return _rules(text, chunk_id, resolver, "rules")
+        return _rules(text, chunk_id, resolver, "rules", semantics)
 
     model = os.getenv("GEMINI_EXTRACT_MODEL", "gemini-2.0-flash")
     prompt = (
@@ -65,4 +65,4 @@ def llm_extract_chunk(text: str, chunk_id: str, resolver: Resolver | None = None
             "mode": "llm",
         }
     except Exception:  # noqa: BLE001
-        return _rules(text, chunk_id, resolver, "rules_fallback")
+        return _rules(text, chunk_id, resolver, "rules_fallback", semantics)

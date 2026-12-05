@@ -10,6 +10,7 @@ const capsFor = (role) =>
   : role === "manager" ? ALL_CAPS.filter((c) => !["members_manage", "api_keys", "audit_view"].includes(c))
   : role === "operator" || role === "worker" ? ["ask", "work_orders", "own_history"]
   : role === "viewer" ? ["ask", "own_history"]
+  : role === "analyst" ? ["ask", "own_history", "knowledge_explore"]
   : [];
 const meFor = (role) => ({ capabilities: capsFor(role), console: capsFor(role).some((c) => CONSOLE_CAPS.includes(c)) });
 const org = { id: "demo", name: "Workspace", slug: "workspace" };
@@ -235,6 +236,30 @@ http.createServer((req, res) => {
   if (p === "/api/live/status") return json(res, { live_ready: false, missing: ["GEMINI_API_KEY"], mode: "text_turn" });
   if (p === "/api/claims/contradictions") return json(res, { conflicts: S.conflicts });
   if (p === "/api/claims/conflicts/resolve") { S.conflicts = []; return json(res, { status: "resolved" }); }
+  if (p === "/api/semantics") {
+    if (req.method === "POST") return readBody(req).then((b) => {
+      const bad = (b.entities || []).find((e) => /[()|]/.test(String(e.pattern)));
+      if (bad) { res.writeHead(400, { "content-type": "application/json" }); return res.end(JSON.stringify({ error: "entities[0].pattern: groups and alternation are not allowed" })); }
+      S.semantics = { part_prefixes: b.part_prefixes || [], machine_prefixes: b.machine_prefixes || [], entities: b.entities || [], updated_at: "2026-12-05T10:00:00Z" };
+      return json(res, { config: S.semantics });
+    });
+    return json(res, {
+      config: S.semantics || { part_prefixes: [], machine_prefixes: [], entities: [] },
+      builtin: {
+        entity_kinds: [
+          { kind: "Machine", how: "A code starting with a machine prefix (PUMP-7, BOILER-2) or LINE3-COMP", prefixes: ["PUMP", "BOILER"] },
+          { kind: "Part", how: "A code starting with a part prefix (SEAL-DV-22, BRG-6205)", prefixes: ["SEAL", "BRG"] },
+          { kind: "Person", how: "A name after a role (handled by Ravi), an e-mail address or an @handle", prefixes: [] },
+        ],
+        relationships: [
+          { type: "REPORTED_ON", from: "Ticket", to: "Machine", when: "in the same ticket entry" },
+          { type: "STOCKED_IN", from: "Part", to: "Bin", when: "in one sentence (the quantity is kept when stated)" },
+        ],
+        never_linked: "Things that only appear together are not linked: that would make every path run through noise.",
+      },
+      limits: { entities: 20, prefixes: 30 },
+    });
+  }
   if (p === "/api/graph/entity") {
     const n = xfind(u.searchParams.get("id") || "");
     if (!n) { res.writeHead(404); return res.end("not found"); }
@@ -398,9 +423,10 @@ http.createServer((req, res) => {
   if (p === "/api/connectors/catalog") return json(res, { catalog: [
     { id: "gdrive", name: "Google Drive", kind: "gdrive", category: "Files", description: "Index documents from a Drive folder.", mode: "index", transport: "http", fields: ["folder_id"], capabilities: { indexing: true } },
     { id: "jira", name: "Jira", kind: "jira", category: "Tickets", description: "Index issues and comments from a Jira project.", mode: "index", transport: "http", fields: ["base_url", "email", "secret_ref", "project"], capabilities: { indexing: true } },
+    { id: "slack-mcp", name: "Slack (MCP)", kind: "slack", category: "Chat", description: "Channel messages through the Slack MCP server.", mode: "mcp_pull", transport: "stdio", fields: ["channels", "slack_user_token", "poll_minutes"], capabilities: { indexing: true, tools: true, poll: true } },
     { id: "filesystem", name: "Folder", kind: "filesystem", category: "Files", description: "Index a folder on the server.", mode: "index", transport: "local", fields: ["path"], capabilities: { indexing: true } },
   ] });
-  if (p === "/api/connectors" && req.method === "POST") return readBody(req).then((b) => { const c = { id: b.app_id, name: b.name, kind: b.kind, status: "connected", docs_ingested: 0, last_sync_at: null }; S.connectors = [...S.connectors, c]; return json(res, { connector: c }); });
+  if (p === "/api/connectors" && req.method === "POST") return readBody(req).then((b) => { const c = { id: b.app_id, name: b.name, kind: b.kind, status: "connected", docs_ingested: 0, last_sync_at: null, metadata: { ingest_scope: b.ingest_scope } }; S.lastRegistered = b; S.connectors = [...S.connectors, c]; return json(res, { connector: c }); });
   if (/^\/api\/connectors\/[^/]+\/(test|sync)$/.test(p)) return json(res, p.endsWith("sync") ? { sync: { docs: 12, chunks: 40 } } : { capabilities: { tools: [] } });
   if (p === "/api/connectors" || p === "/v1/connectors") return json(res, { connectors: S.connectors });
   if (p === "/api/actions/proposals") return json(res, { proposals: [

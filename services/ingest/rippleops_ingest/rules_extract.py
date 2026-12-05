@@ -21,6 +21,7 @@ import os
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Any
 
 Resolver = Callable[[str, str], "str | None"]
 
@@ -56,9 +57,9 @@ class Extraction:
     mentions: list[str] = field(default_factory=list)
 
 
-def _prefixes(env: str, base: list[str]) -> list[str]:
+def _prefixes(env: str, base: list[str], org_extra: list[str] | None = None) -> list[str]:
     extra = [p.strip().upper() for p in os.getenv(env, "").split(",") if p.strip()]
-    return sorted(set(base + extra), key=len, reverse=True)
+    return sorted(set(base + extra + [p.upper() for p in (org_extra or [])]), key=len, reverse=True)
 
 
 def _code_re(prefixes: list[str]) -> re.Pattern[str]:
@@ -90,9 +91,10 @@ def _segments(text: str) -> list[str]:
     return out
 
 
-def extract_rules(text: str, chunk_id: str, resolver: Resolver | None = None) -> Extraction:
-    part_re = _code_re(_prefixes("RIPPLEOPS_EXTRACT_PART_PREFIXES", _PART_PREFIXES))
-    machine_re = _code_re(_prefixes("RIPPLEOPS_EXTRACT_MACHINE_PREFIXES", _MACHINE_PREFIXES))
+def extract_rules(text: str, chunk_id: str, resolver: Resolver | None = None, semantics: Any = None) -> Extraction:
+    """``semantics`` is the organisation's own (extra code prefixes and custom entity types); see semantics_config."""
+    part_re = _code_re(_prefixes("RIPPLEOPS_EXTRACT_PART_PREFIXES", _PART_PREFIXES, getattr(semantics, "part_prefixes", None)))
+    machine_re = _code_re(_prefixes("RIPPLEOPS_EXTRACT_MACHINE_PREFIXES", _MACHINE_PREFIXES, getattr(semantics, "machine_prefixes", None)))
     machine_line_re = re.compile(r"\b(LINE\d+-[A-Z]+)\b", re.I)
     ex = Extraction()
     known: dict[str, dict] = {}
@@ -127,6 +129,9 @@ def extract_rules(text: str, chunk_id: str, resolver: Resolver | None = None) ->
         for b in dict.fromkeys(m.upper() for m in _BIN_RE.findall(s)):
             code = b if "-" in b else f"{b[0]}-{b[1:]}"
             bins.append(entity("Bin", code, f"bin-{_slug(code).replace('-', '')}", {"code": code}))
+        for ce in getattr(semantics, "entities", None) or []:
+            for code in dict.fromkeys(m.group(0) for m in ce.regex().finditer(s)):
+                entity(ce.kind, code, f"{ce.id_prefix}-{_slug(code)}", {"code": code, "name": code})
         faults = []
         for f in _FAULTS:
             if re.search(r"\b" + re.escape(f) + r"\b", lower):
@@ -166,3 +171,28 @@ def extract_rules(text: str, chunk_id: str, resolver: Resolver | None = None) ->
             for m in machines:
                 link(m, "OWNED_BY", people[0])
     return ex
+
+
+def builtin_reference() -> dict[str, Any]:
+    """What the extractor knows without any organisation settings: shown in the console so people can see the rules."""
+    return {
+        "entity_kinds": [
+            {"kind": "Machine", "how": "A code starting with a machine prefix (PUMP-7, BOILER-2) or LINE3-COMP", "prefixes": sorted(_MACHINE_PREFIXES)},
+            {"kind": "Part", "how": "A code starting with a part prefix (SEAL-DV-22, BRG-6205)", "prefixes": sorted(_PART_PREFIXES)},
+            {"kind": "Ticket", "how": "MT-, WO-, TK-, INC- or CR- followed by digits", "prefixes": ["MT", "WO", "TK", "INC", "CR"]},
+            {"kind": "Bin", "how": "The word bin, rack or shelf followed by a code (bin B-14)", "prefixes": []},
+            {"kind": "Line", "how": "The word line followed by a number (Line 3)", "prefixes": []},
+            {"kind": "Fault", "how": "A known fault phrase (pressure drop, oil leak, overheating)", "prefixes": []},
+            {"kind": "Person", "how": "A name after a role (handled by Ravi, planner: Priya), an e-mail address or an @handle", "prefixes": []},
+        ],
+        "relationships": [
+            {"type": "REPORTED_ON", "from": "Ticket", "to": "Machine", "when": "in the same ticket entry"},
+            {"type": "OF_TYPE", "from": "Ticket", "to": "Fault", "when": "in the same ticket entry"},
+            {"type": "HANDLED_BY", "from": "Ticket", "to": "Person", "when": "in the same ticket entry"},
+            {"type": "USES_PART", "from": "Ticket", "to": "Part", "when": "the entry says replaced, fitted, used or needed"},
+            {"type": "STOCKED_IN", "from": "Part", "to": "Bin", "when": "in one sentence (the quantity is kept when stated)"},
+            {"type": "ON_LINE", "from": "Machine", "to": "Line", "when": "in one sentence"},
+            {"type": "OWNED_BY", "from": "Machine", "to": "Person", "when": "a sentence with owner or responsible"},
+        ],
+        "never_linked": "Things that only appear together are not linked: that would make every path run through noise.",
+    }
