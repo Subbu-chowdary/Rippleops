@@ -24,6 +24,7 @@ import { PageHeader } from "../components/PageHeader";
 import { ErrorNotice } from "../components/ErrorNotice";
 import type { ServerTool } from "../lib/api";
 import { ToolApproval } from "../components/ToolApproval";
+import { SourceCatalog } from "../components/SourceCatalog";
 import { McpSignIn, SIGN_IN_KEY } from "../components/McpSignIn";
 import { Button, Card, EmptyState, Sheet, Skeleton, StatusChip, cx } from "../components/ui";
 
@@ -405,7 +406,6 @@ function SourceDetails({ connector: c, onChanged, onRemoved }: { connector: Conn
 
 function AddSource({ catalog, connectors, onAdded }: { catalog: CatalogItem[]; connectors: Connector[]; onAdded: (c?: Connector) => Promise<void> }) {
   const [selected, setSelected] = useState<CatalogItem | null>(null);
-  const [filter, setFilter] = useState<"all" | "connected" | "available">("all");
   const [id, setId] = useState("");
   const [name, setName] = useState("");
   const [values, setValues] = useState<Record<string, string>>({});
@@ -414,9 +414,6 @@ function AddSource({ catalog, connectors, onAdded }: { catalog: CatalogItem[]; c
   const [error, setError] = useState<string | null>(null);
   const [probe, setProbe] = useState<{ tools: ServerTool[] } | "checking" | null>(null);
   const [probeError, setProbeError] = useState<string | null>(null);
-
-  const isConnected = (item: CatalogItem) => connectors.some((c) => c.kind === item.kind || c.metadata?.template_id === item.id || c.id === item.id);
-  const shown = useMemo(() => catalog.filter((i) => (filter === "all" ? true : filter === "connected" ? isConnected(i) : !isConnected(i))), [catalog, connectors, filter]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function pick(item: CatalogItem) {
     setSelected(item);
@@ -476,39 +473,7 @@ function AddSource({ catalog, connectors, onAdded }: { catalog: CatalogItem[]; c
     }
   }
 
-  if (!selected) {
-    return (
-      <div className="space-y-4 p-4">
-        <div role="group" aria-label="Show" className="flex gap-1.5">
-          {(["all", "available", "connected"] as const).map((f) => (
-            <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={cx("pressable touch rounded-full border px-3 text-sm capitalize", filter === f ? "border-blue bg-blue/10 font-semibold text-fg" : "border-line text-muted")}>
-              {f}
-            </button>
-          ))}
-        </div>
-        {shown.length === 0 ? (
-          <p className="text-sm text-muted">Nothing in this view.</p>
-        ) : (
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {shown.map((item) => (
-              <li key={item.id}>
-                <button type="button" onClick={() => pick(item)} className="pressable flex aspect-[3/2] min-h-32 w-full flex-col rounded-xl border border-line bg-surface p-4 text-left hover:border-blue/60">
-                  <span className="flex items-start justify-between gap-2">
-                    <span className="font-semibold text-fg">{item.name}</span>
-                    <span className="text-xs uppercase tracking-wider text-subtle">{item.category}</span>
-                  </span>
-                  <span className="mt-2 line-clamp-3 flex-1 text-sm text-muted">{item.description}</span>
-                  <span className="text-xs font-semibold text-blue-soft">
-                    {[item.capabilities.indexing && "Indexing", item.capabilities.tools && "Tools", isConnected(item) && "Already connected"].filter(Boolean).join(" · ")}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    );
-  }
+  if (!selected) return <SourceCatalog catalog={catalog} connectors={connectors} iconFor={kindIcon} onPick={pick} />;
 
   return (
     <form onSubmit={connect} className="space-y-3 p-4">

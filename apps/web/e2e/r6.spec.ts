@@ -148,6 +148,31 @@ test.describe("sources", () => {
     await expect(page.getByRole("alert").filter({ hasText: "cancelled or refused" })).toBeVisible();
   });
 
+  test("the catalog searches, narrows by type, and shows what each source is", async ({ page }) => {
+    await openApp(page, url);
+    await page.getByRole("button", { name: "Add source" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add a source" });
+    const cards = dialog.getByRole("list", { name: "Sources you can connect" }).getByRole("listitem");
+    await expect(cards).toHaveCount(5);
+    await expect(dialog.getByText("Runs on the server")).toBeVisible();
+    await dialog.getByRole("searchbox", { name: "Search sources" }).fill("slack");
+    await expect(cards).toHaveCount(1);
+    await expect(dialog.getByRole("status")).toContainText("1 of 5 sources");
+    await dialog.getByRole("searchbox", { name: "Search sources" }).fill("zzz");
+    await expect(dialog.getByText(/Nothing matches/)).toBeVisible();
+    await dialog.getByRole("button", { name: "Clear filters" }).click();
+    await expect(cards).toHaveCount(5);
+    await dialog.getByRole("checkbox", { name: /Files/ }).check();
+    await expect(cards).toHaveCount(2);
+    await dialog.getByRole("checkbox", { name: /Chat/ }).check();
+    await expect(cards).toHaveCount(3);
+    await noSeriousViolations(page);
+    await noHScroll(page);
+    await dialog.getByRole("button", { name: "Clear filters" }).click();
+    await dialog.getByRole("button", { name: /Folder/ }).click();
+    await expect(page.getByLabel("Folder path")).toBeVisible();
+  });
+
   test("a source without history says how to get the first documents", async ({ page }) => {
     await openApp(page, url);
     await vis(page.getByRole("button", { name: /Maintenance tickets/ })).click();
@@ -169,13 +194,14 @@ test.describe("sources", () => {
     await expect(vis(page.getByRole("button", { name: /Maintenance tickets/ }))).toBeVisible();
   });
 
-  test("catalog cards keep a 3:2 shape", async ({ page }) => {
+  test("catalog cards stay compact, neither a strip nor a tower", async ({ page }) => {
     await openApp(page, url);
     await page.getByRole("button", { name: "Add source" }).click();
     const card = page.getByRole("dialog", { name: "Add a source" }).getByRole("button", { name: /Google Drive/ });
     const b = (await card.boundingBox())!;
-    expect(b.width / b.height).toBeGreaterThan(1.2);
-    expect(b.width / b.height).toBeLessThan(2.2);
+    expect(b.width / b.height).toBeGreaterThan(1.5);
+    expect(b.width / b.height).toBeLessThan(3);
+    expect(b.height).toBeLessThan(260);
   });
 
   for (const theme of ["light", "dark"] as const) {

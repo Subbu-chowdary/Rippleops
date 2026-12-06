@@ -364,7 +364,7 @@ export type CatalogItem = {
   mode: string;
   transport: string;
   fields: string[];
-  capabilities: { indexing?: boolean; tools?: boolean };
+  capabilities: { indexing?: boolean; tools?: boolean; poll?: boolean };
 };
 
 export async function listConnectors() {
