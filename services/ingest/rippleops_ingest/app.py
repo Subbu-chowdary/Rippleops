@@ -273,6 +273,10 @@ class Handler(BaseHTTPRequestHandler):
                             mode = mode or tmpl["mode"]
                             transport = transport or tmpl["transport"]
                 auth_headers = body.get("auth_headers") if isinstance(body.get("auth_headers"), dict) else None
+                if endpoint and template_id in {CUSTOM.id, "custom-mcp"}:
+                    from rippleops_ingest.url_guard import check_url
+
+                    check_url(str(endpoint))
                 conn = register_connector(
                     app_id=app_id,
                     name=str(body.get("name") or body.get("app_id") or template_id or app_id),
@@ -296,6 +300,29 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:  # noqa: BLE001
                 log.exception("connector_register_failed")
                 self._json(500, {"error": str(e)})
+            return
+
+        if path == "/v1/connectors/probe":
+            # Before anything is saved: can this address be reached, and what tools does it offer? Nothing is called or stored.
+            if not self._authorized():
+                return
+            from rippleops_ingest import mcp_pull, mcp_tools
+            from rippleops_ingest.url_guard import UnsafeEndpoint, check_url
+
+            body = self._read_json()
+            headers = body.get("auth_headers")
+            try:
+                endpoint = check_url(str(body.get("endpoint") or ""))
+                if headers is not None and not (isinstance(headers, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in headers.items())):
+                    raise ValueError("auth_headers must be a set of header names and values")
+                conn = {"id": "probe", "endpoint": endpoint, "metadata": {"template_id": mcp_pull.CUSTOM.id, "auth_headers": headers or {}}}
+                tools = mcp_pull.discover(conn, mcp_pull.CUSTOM)
+                self._json(200, {"reachable": True, "tool_count": len(tools), "tools": mcp_tools.describe(tools, None, None)})
+            except (UnsafeEndpoint, ValueError) as e:
+                self._json(400, {"error": str(e)})
+            except Exception as e:  # noqa: BLE001
+                log.warning("probe_failed", error=str(e)[:200])
+                self._json(502, {"error": "Could not read tools from that address. Check that it is an MCP server over streamable HTTP and that the sign-in header is right."})
             return
 
         m_test = re.fullmatch(r"/v1/connectors/([^/]+)/test", path)

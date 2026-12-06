@@ -521,6 +521,7 @@ http.createServer((req, res) => {
     { id: "gdrive", name: "Google Drive", kind: "gdrive", category: "Files", description: "Index documents from a Drive folder.", mode: "index", transport: "http", fields: ["folder_id"], capabilities: { indexing: true } },
     { id: "jira", name: "Jira", kind: "jira", category: "Tickets", description: "Index issues and comments from a Jira project.", mode: "index", transport: "http", fields: ["base_url", "email", "secret_ref", "project"], capabilities: { indexing: true } },
     { id: "slack-mcp", name: "Slack (MCP)", kind: "slack", category: "Chat", description: "Channel messages through the Slack MCP server.", mode: "mcp_pull", transport: "stdio", fields: ["channels", "slack_user_token", "poll_minutes"], capabilities: { indexing: true, tools: true, poll: true } },
+    { id: "custom-mcp-tool", name: "Any MCP server (read tool)", kind: "mcp", category: "Custom MCP", description: "Call one read tool on an MCP server over HTTP on every poll.", mode: "mcp_pull", transport: "streamable-http", fields: ["endpoint", "tool", "tool_args", "auth_headers", "poll_minutes"], capabilities: { indexing: true, tools: true, poll: true } },
     { id: "filesystem", name: "Folder", kind: "filesystem", category: "Files", description: "Index a folder on the server.", mode: "index", transport: "local", fields: ["path"], capabilities: { indexing: true } },
   ] });
   if (p === "/api/connectors" && req.method === "POST") return readBody(req).then((b) => { const c = { id: b.app_id, name: b.name, kind: b.kind, status: "connected", docs_ingested: 0, last_sync_at: null, metadata: { ingest_scope: b.ingest_scope } }; S.lastRegistered = b; S.connectors = [...S.connectors, c]; return json(res, { connector: c }); });
@@ -530,6 +531,16 @@ http.createServer((req, res) => {
     S.connectors = S.connectors.filter((c) => c.id !== cm[1]);
     return json(res, { status: "ok", removed: cm[1], note: "The connection and its stored sign-in details are gone. What it already added to the graph stays." });
   }
+  if (p === "/api/connectors/probe" && req.method === "POST") return readBody(req).then((b) => {
+    const fail = (code, error) => { res.writeHead(code, { "content-type": "application/json" }); return res.end(JSON.stringify({ error })); };
+    if (/^https?:\/\/(localhost|127\.|10\.|169\.254\.)/.test(String(b.endpoint))) return fail(400, "That address points inside a private network or to this machine, which is not allowed. If this server really runs inside your network, ask the operator to allow its host.");
+    if (!/^https:\/\//.test(String(b.endpoint))) return fail(400, "Use an https address, for example https://mcp.example.com/mcp.");
+    return json(res, { reachable: true, tool_count: 3, tools: [
+      { name: "list_documents", description: "List documents.", params: [], hint: "read_only", approvable: true, reason: "", approved: false, changed: false },
+      { name: "delete_document", description: "Delete one.", params: ["id"], hint: "writes", approvable: false, reason: "The server says this tool can change data, and RippleOps only reads from sources", approved: false, changed: false },
+      { name: "export_all", description: "Export.", params: [], hint: "unknown", approvable: true, reason: "", approved: false, changed: false },
+    ] });
+  });
   const tm = p.match(/^\/api\/connectors\/([^/]+)\/tools\/(discover|approve)$/);
   if (tm && req.method === "POST") return readBody(req).then((b) => {
     const c = S.connectors.find((x) => x.id === tm[1]);

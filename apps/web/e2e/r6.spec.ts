@@ -106,6 +106,26 @@ test.describe("sources", () => {
     await noHScroll(page);
   });
 
+  test("checking a custom server shows its tools before anything is saved, and refuses a private address", async ({ page }) => {
+    await openApp(page, url);
+    await page.getByRole("button", { name: "Add source" }).click();
+    await page.getByRole("button", { name: /Any MCP server/ }).click();
+    const form = page.getByRole("dialog", { name: "Add a source" });
+    await form.getByLabel("MCP endpoint URL").fill("https://localhost:8080/mcp");
+    await form.getByRole("button", { name: "Check the server" }).click();
+    await expect(form.getByText(/points inside a private network/)).toBeVisible();
+    await form.getByLabel("MCP endpoint URL").fill("https://mcp.example.com/mcp");
+    await form.getByRole("button", { name: "Check the server" }).click();
+    const found = form.getByRole("list", { name: "Tools found" });
+    await expect(found.getByRole("listitem")).toHaveCount(3);
+    await expect(found.getByText("Says it changes data")).toBeVisible();
+    await expect(found.getByRole("button", { name: "delete_document" })).toHaveCount(0);
+    await found.getByRole("button", { name: "list_documents" }).click();
+    await expect(form.getByLabel("Read tool to call")).toHaveValue("list_documents");
+    await noSeriousViolations(page);
+    await noHScroll(page);
+  });
+
   test("a source without history says how to get the first documents", async ({ page }) => {
     await openApp(page, url);
     await vis(page.getByRole("button", { name: /Maintenance tickets/ })).click();

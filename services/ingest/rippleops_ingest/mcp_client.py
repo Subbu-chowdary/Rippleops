@@ -26,6 +26,9 @@ def _auth_headers(conn: dict[str, Any]) -> dict[str, str]:
 async def _probe_mcp(url: str, headers: dict[str, str], transport: str) -> dict[str, Any]:
     from mcp import ClientSession
 
+    from rippleops_ingest.url_guard import check_url, guarded_client
+
+    check_url(url)
     tools: list[dict[str, Any]] = []
     resources: list[dict[str, Any]] = []
     transport = (transport or "streamable-http").lower()
@@ -33,14 +36,14 @@ async def _probe_mcp(url: str, headers: dict[str, str], transport: str) -> dict[
     if transport == "sse":
         from mcp.client.sse import sse_client
 
-        async with sse_client(url, headers=headers or None) as streams:
+        async with sse_client(url, headers=headers or None, httpx_client_factory=guarded_client) as streams:
             async with ClientSession(streams[0], streams[1]) as session:
                 await session.initialize()
                 tools, resources = await _list_caps(session)
     else:
         from mcp.client.streamable_http import streamablehttp_client
 
-        async with streamablehttp_client(url, headers=headers or None) as (read, write, _):
+        async with streamablehttp_client(url, headers=headers or None, httpx_client_factory=guarded_client) as (read, write, _):
             async with ClientSession(read, write) as session:
                 await session.initialize()
                 tools, resources = await _list_caps(session)
@@ -81,6 +84,9 @@ async def _list_caps(session: Any) -> tuple[list[dict[str, Any]], list[dict[str,
 async def _read_resources(url: str, headers: dict[str, str], transport: str, limit: int = 20) -> list[dict[str, Any]]:
     from mcp import ClientSession
 
+    from rippleops_ingest.url_guard import check_url, guarded_client
+
+    check_url(url)
     docs: list[dict[str, Any]] = []
     transport = (transport or "streamable-http").lower()
 
@@ -105,14 +111,14 @@ async def _read_resources(url: str, headers: dict[str, str], transport: str, lim
     if transport == "sse":
         from mcp.client.sse import sse_client
 
-        async with sse_client(url, headers=headers or None) as streams:
+        async with sse_client(url, headers=headers or None, httpx_client_factory=guarded_client) as streams:
             async with ClientSession(streams[0], streams[1]) as session:
                 await session.initialize()
                 await pull(session)
     else:
         from mcp.client.streamable_http import streamablehttp_client
 
-        async with streamablehttp_client(url, headers=headers or None) as (read, write, _):
+        async with streamablehttp_client(url, headers=headers or None, httpx_client_factory=guarded_client) as (read, write, _):
             async with ClientSession(read, write) as session:
                 await session.initialize()
                 await pull(session)

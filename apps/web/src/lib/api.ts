@@ -305,6 +305,17 @@ export async function discoverTools(id: string): Promise<{ tools: ServerTool[]; 
   return r.json();
 }
 
+/** Before anything is saved: can this address be reached, and what does it offer? Nothing is called or stored. */
+export async function probeServer(endpoint: string, authorization?: string): Promise<{ reachable: boolean; tool_count: number; tools: ServerTool[] }> {
+  const r = await fetch(`${API}/api/connectors/probe`, {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ endpoint, ...(authorization ? { auth_headers: { Authorization: authorization } } : {}) }),
+  });
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
+}
+
 /** Approve exactly these tools, as the server offers them now. */
 export async function approveTools(id: string, tools: string[]): Promise<{ tools: ServerTool[]; tools_state: ToolsState }> {
   const r = await fetch(`${API}/api/connectors/${encodeURIComponent(id)}/tools/approve`, { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ tools }) });

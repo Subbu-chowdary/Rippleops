@@ -1,0 +1,36 @@
+{
+  "org_id": "org-6d6011",
+  "connectors": {
+    "plant-documents": {
+      "id": "plant-documents",
+      "org_id": "org-6d6011",
+      "name": "Plant documents",
+      "kind": "filesystem",
+      "description": "SOPs, tickets and stock lists from data/corpus",
+      "mode": "mcp_pull",
+      "transport": "manual",
+      "endpoint": "",
+      "command": "",
+      "status": "ready",
+      "capabilities": {
+        "tools": [],
+        "resources": [
+          {
+            "uri": "file:///Users/subbukethineni/Desk/Hackthons/Rippleops/data/corpus",
+            "name": "folder"
+          }
+        ]
+      },
+      "metadata": {
+        "path": "/Users/subbukethineni/Desk/Hackthons/Rippleops/data/corpus",
+        "template_id": "filesystem"
+      },
+      "created_at": "2026-12-05T11:11:12Z",
+      "updated_at": "2026-12-05T13:00:56Z",
+      "last_sync_at": "2026-12-05T13:00:56Z",
+      "docs_ingested": 16,
+      "last_error": null
+    }
+  },
+  "updated_at": "2026-12-05T13:00:56Z"
+}

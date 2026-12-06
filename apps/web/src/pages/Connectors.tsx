@@ -10,6 +10,7 @@ import {
   registerConnector,
   startOAuth,
   syncConnector,
+  probeServer,
   deleteConnector,
   type SyncRun,
   testConnector,
@@ -20,6 +21,7 @@ import { connectorState } from "../lib/connectorStatus";
 import { useGraph } from "../lib/graphContext";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorNotice } from "../components/ErrorNotice";
+import type { ServerTool } from "../lib/api";
 import { ToolApproval } from "../components/ToolApproval";
 import { Button, Card, EmptyState, Sheet, Skeleton, StatusChip, cx } from "../components/ui";
 
@@ -377,6 +379,8 @@ function AddSource({ catalog, connectors, onAdded }: { catalog: CatalogItem[]; c
   const [scope, setScope] = useState<Scope>("selected");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [probe, setProbe] = useState<{ tools: ServerTool[] } | "checking" | null>(null);
+  const [probeError, setProbeError] = useState<string | null>(null);
 
   const isConnected = (item: CatalogItem) => connectors.some((c) => c.kind === item.kind || c.metadata?.template_id === item.id || c.id === item.id);
   const shown = useMemo(() => catalog.filter((i) => (filter === "all" ? true : filter === "connected" ? isConnected(i) : !isConnected(i))), [catalog, connectors, filter]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -388,6 +392,19 @@ function AddSource({ catalog, connectors, onAdded }: { catalog: CatalogItem[]; c
     setValues({});
     setScope("selected");
     setError(null);
+    setProbe(null);
+    setProbeError(null);
+  }
+  async function check() {
+    setProbe("checking");
+    setProbeError(null);
+    try {
+      const out = await probeServer((values.endpoint ?? "").trim(), (values.auth_headers ?? "").trim());
+      setProbe({ tools: out.tools });
+    } catch (e) {
+      setProbe(null);
+      setProbeError(String((e as Error).message || e));
+    }
   }
   const provider = selected ? OAUTH_BY_KIND[selected.kind] || OAUTH_BY_KIND[selected.id] : undefined;
 
@@ -477,6 +494,35 @@ function AddSource({ catalog, connectors, onAdded }: { catalog: CatalogItem[]; c
           <input type={FIELDS[f].secret ? "password" : "text"} autoComplete="off" required={FIELDS[f].required} value={values[f] ?? ""} onChange={(e) => setValues((v) => ({ ...v, [f]: e.target.value }))} placeholder={FIELDS[f].placeholder} className={INPUT} />
         </label>
       ))}
+      {selected.fields.includes("endpoint") && selected.fields.includes("tool") && (
+        <div className="space-y-2">
+          <Button disabled={busy || probe === "checking" || !(values.endpoint ?? "").trim()} onClick={() => void check()}>
+            {probe === "checking" ? "Checking…" : "Check the server"}
+          </Button>
+          {probeError && <p role="alert" className="break-words rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">{probeError}</p>}
+          {probe && probe !== "checking" && (
+            <div role="status" className="space-y-2 rounded-md border border-line p-3 text-sm">
+              <p className="text-fg">Reached the server. It offers {probe.tools.length} {probe.tools.length === 1 ? "tool" : "tools"}; choose one to read from.</p>
+              <ul aria-label="Tools found" className="space-y-1">
+                {probe.tools.map((t) => (
+                  <li key={t.name} className="flex flex-wrap items-center gap-2">
+                    {t.approvable ? (
+                      <button type="button" aria-pressed={values.tool === t.name} onClick={() => setValues((v) => ({ ...v, tool: t.name }))} className="pressable touch rounded-md border border-line px-2 font-medium text-fg aria-pressed:border-blue aria-pressed:bg-blue/10">
+                        {t.name}
+                      </button>
+                    ) : (
+                      <span className="font-medium text-muted">{t.name}</span>
+                    )}
+                    <StatusChip tone={t.hint === "read_only" ? "ok" : t.hint === "writes" ? "danger" : "neutral"}>{t.hint === "read_only" ? "Says it only reads" : t.hint === "writes" ? "Says it changes data" : "No hint"}</StatusChip>
+                    {!t.approvable && <span className="text-subtle">Cannot be used: RippleOps only reads.</span>}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-muted">Nothing was called. You approve tools after connecting.</p>
+            </div>
+          )}
+        </div>
+      )}
       {selected.fields.includes("poll_minutes") && <ScopeChoice value={scope} onChange={setScope} />}
       {error && <ErrorNotice error={error} />}
       <div className="flex flex-wrap gap-2 pt-1">

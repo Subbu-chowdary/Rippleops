@@ -33,6 +33,7 @@ Tenant isolation and graph access rules have table-driven tests and cross-organi
 | 30 | **Workflows are a linear plan, not a canvas.** Five step kinds (search, stock, stop unless, propose, result), no branches, loops, AI step, notification or tool-call step, and no drag-and-drop | `packages/go/workflow` | Everything shown is something the runner does. A canvas should wait for branches to exist |
 | 31 | **Real Slack, Jira, Confluence and GitHub MCP servers have not been run against live accounts.** They are tested against a stand-in server over stdio | `tests/test_mcp_pull.py` | Needs a test workspace per source. Nango and Airbyte are not evaluated or integrated |
 | 32 | **People are shown as "You" or "A teammate"** in conflict decisions, agent versions and workflow runs, because there is no name lookup for people the caller may not administer | `lib/conflicts.ts` | A minimal directory (id to display name, same organisation) would fix it |
+| 33 | **A custom MCP server's address is guarded, but one gap remains.** Tools must be approved by a person; the address must be public (every resolved address checked, again on each redirect, proxy settings ignored); `RIPPLEOPS_MCP_ALLOWED_HOSTS` allows a named internal host. A name that changes its answer between the check and the connection (DNS rebinding) is not closed: that needs the connection pinned to the checked address. Remote servers that need OAuth are not supported yet (header token only). | Pin the connection; OAuth 2.1 for remote servers. |
 
 ## P1: fix before calling it production
 

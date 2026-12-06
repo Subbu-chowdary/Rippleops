@@ -29,6 +29,8 @@ func limitClass(r *http.Request) string {
 	switch {
 	case strings.HasSuffix(p, "/auth/login") || strings.HasSuffix(p, "/auth/register"):
 		return "login"
+	case p == "/api/connectors/probe":
+		return "probe" // makes this service fetch an address a person typed
 	case p == "/api/turn" || p == liveWSPath || strings.HasPrefix(p, "/api/live") || strings.HasPrefix(p, "/v1/voice"):
 		return "model"
 	}
@@ -60,6 +62,7 @@ func rateLimit(trustedProxies int, next http.Handler) http.Handler {
 	for class, cfg := range map[string]limitConfig{
 		"login":  limitFromEnv("LOGIN", 10, 10),
 		"model":  limitFromEnv("MODEL", 30, 15),
+		"probe":  limitFromEnv("PROBE", 12, 6),
 		"global": limitFromEnv("GLOBAL", 600, 120),
 	} {
 		if cfg.perMinute > 0 {

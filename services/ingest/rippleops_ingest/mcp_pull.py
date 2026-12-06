@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -304,13 +303,13 @@ async def _with_session(recipe: Recipe, conn: dict[str, Any], fn: Callable[[Any]
     from mcp.client.streamable_http import streamablehttp_client
 
     url = recipe.url or str(conn.get("endpoint") or "").strip()
-    production = os.getenv("RIPPLEOPS_ENV", "").strip().lower() == "production"
-    if not url.startswith("https://") and (production or not url.startswith("http://")):
-        raise ValueError("an https endpoint is required")
+    from rippleops_ingest.url_guard import check_url, guarded_client
+
+    check_url(url)
     headers = {str(k): str(v) for k, v in (meta.get("auth_headers") or {}).items()} if isinstance(meta.get("auth_headers"), dict) else {}
     if recipe.bearer and str(meta.get(recipe.bearer) or "").strip():
         headers["Authorization"] = f"Bearer {str(meta[recipe.bearer]).strip()}"
-    async with streamablehttp_client(url, headers=headers or None) as (read, write, _):
+    async with streamablehttp_client(url, headers=headers or None, httpx_client_factory=guarded_client) as (read, write, _):
         async with ClientSession(read, write) as session:
             await session.initialize()
             return await fn(session)
