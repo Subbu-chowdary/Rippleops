@@ -117,12 +117,12 @@ export function AppShell() {
   };
 
   return (
-    <div className="flex min-h-dvh bg-canvas text-fg">
+    <div className="shell-root flex min-h-dvh text-fg">
       <a href="#main" className="sr-only z-50 rounded-md bg-surface px-3 py-2 text-sm font-semibold text-fg focus:not-sr-only focus:fixed focus:left-3 focus:top-3">
         Skip to content
       </a>
 
-      <aside aria-label="Primary" className={cx("sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-hairline bg-sunken sm:flex", collapsed ? "w-16" : "w-16 xl:w-[248px]")}>
+      <aside aria-label="Primary" className={cx("shell-side sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-hairline sm:flex", collapsed ? "w-16" : "w-16 xl:w-[248px]")}>
         <NavLink to="/app/ask" title="RippleOps home" className={cx("flex h-14 items-center gap-2 px-4 text-base font-semibold tracking-tight text-fg", collapsed ? "justify-center" : "justify-center xl:justify-start")}>
           <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-md bg-blue text-sm font-bold text-on-accent">
             R
@@ -144,7 +144,7 @@ export function AppShell() {
         </button>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="shell-panel flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-hairline bg-canvas px-4 md:px-6">
           <NavLink to="/app/ask" aria-label="RippleOps home" className="flex items-center gap-2 text-base font-semibold text-fg sm:hidden">
             <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-md bg-blue text-sm font-bold text-on-accent">

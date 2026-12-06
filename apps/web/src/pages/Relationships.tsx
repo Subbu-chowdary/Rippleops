@@ -35,7 +35,7 @@ export function Relationships() {
     });
 
   return (
-    <div className="flex h-[calc(100dvh-7.5rem)] min-h-0 flex-col sm:h-[calc(100dvh-3.5rem)]" data-testid="relationships">
+    <div className="shell-fill flex min-h-0 flex-col" data-testid="relationships">
       <div className="flex flex-wrap items-center gap-3 border-b border-line px-4 py-3 md:px-6">
         <h1 className="mr-2 text-lg font-semibold text-fg">Relationships</h1>
         <p className="min-w-0 flex-1 basis-64 text-sm text-muted">How kinds of things relate across the whole graph. Band width is the number of relationships.</p>

@@ -125,6 +125,22 @@ test.describe("ask workspace", () => {
     await expect(page.getByText("On LINE3-COMP").first()).toBeVisible();
   });
 
+  test("a conversation can be pinned to the top of the history, and unpinned", async ({ page }) => {
+    await openApp(page, "/app/ask");
+    await ask(page, "Line 3 compressor pressure drop");
+    await expect(page.getByText("On LINE3-COMP").first()).toBeVisible();
+    if (page.viewportSize()!.width < 1440) await page.getByRole("button", { name: "History" }).click();
+    const title = "Line 3 compressor pressure drop";
+    await page.getByRole("button", { name: `Pin conversation: ${title}` }).first().click({ force: true });
+    const pinned = page.getByRole("region", { name: "Pinned" });
+    await expect(pinned.getByRole("button", { name: title, exact: true })).toBeVisible();
+    await page.reload();
+    if (page.viewportSize()!.width < 1440) await page.getByRole("button", { name: "History" }).click();
+    await expect(page.getByRole("region", { name: "Pinned" })).toBeVisible();
+    await page.getByRole("button", { name: `Unpin conversation: ${title}` }).first().click({ force: true });
+    await expect(page.getByRole("region", { name: "Pinned" })).toHaveCount(0);
+  });
+
   test("a work order proposal needs confirm and is confirmed once", async ({ page }) => {
     await openApp(page, "/app/ask");
     await ask(page, "Create a work order for Ravi");

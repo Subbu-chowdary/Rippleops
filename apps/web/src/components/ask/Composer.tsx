@@ -1,11 +1,11 @@
 import { ShinyText } from "../../bits/ShinyText";
-import { ChevronDown, Languages, Mic, SendHorizontal, Square } from "lucide-react";
+import { ChevronDown, Languages, Mic, SendHorizontal, Settings2, Square } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { LOCALES } from "../../lib/askModel";
 import type { FreeVoiceLang } from "../../freeVoice";
 import { Button, cx } from "../ui";
 
-type Props = {
+export type ComposerProps = {
   query: string;
   onQuery: (q: string) => void;
   onSend: () => void;
@@ -31,7 +31,7 @@ type Props = {
 };
 
 /** Docked input: grows with the text; the mic is the one primary action. */
-export function Composer(p: Props) {
+export function Composer(p: ComposerProps) {
   const ta = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     const el = ta.current;
@@ -119,7 +119,7 @@ export function Composer(p: Props) {
 }
 
 /** Language, voice engine and spoken replies: set once, so they live behind one button instead of in the row. */
-function VoiceSettings(p: Props) {
+export function VoiceSettings(p: ComposerProps & { compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
@@ -153,14 +153,20 @@ function VoiceSettings(p: Props) {
         aria-controls={open ? panelId : undefined}
         aria-label={`Voice settings: ${current}`}
         onClick={() => setOpen((o) => !o)}
-        className="pressable touch inline-flex items-center gap-1.5 rounded-full px-3 text-sm text-muted hover:bg-sunken hover:text-fg"
+        className={cx("pressable touch inline-flex items-center justify-center gap-1.5 rounded-full text-sm text-muted hover:bg-sunken hover:text-fg", p.compact ? "w-12" : "px-3")}
       >
-        <Languages aria-hidden size={16} />
-        <span className="max-w-[9rem] truncate">{current}</span>
-        <ChevronDown aria-hidden size={14} />
+        {p.compact ? (
+          <Settings2 aria-hidden size={20} />
+        ) : (
+          <>
+            <Languages aria-hidden size={16} />
+            <span className="max-w-[9rem] truncate">{current}</span>
+            <ChevronDown aria-hidden size={14} />
+          </>
+        )}
       </button>
       {open && (
-        <div id={panelId} role="group" aria-label="Voice settings" className="absolute bottom-full left-0 z-20 mb-2 w-64 space-y-3 rounded-xl border border-line bg-surface p-3 shadow-lg">
+        <div id={panelId} role="group" aria-label="Voice settings" className={cx("absolute bottom-full z-20 mb-2 w-64 space-y-3 rounded-xl border border-line bg-surface p-3 shadow-lg", p.compact ? "right-0" : "left-0")}>
           <div>
             <label htmlFor="ask-lang" className="mb-1 block text-xs font-semibold text-muted">
               Language

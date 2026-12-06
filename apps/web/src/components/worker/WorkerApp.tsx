@@ -15,10 +15,11 @@ const Memory = lazy(() => import("../../pages/Memory").then((m) => ({ default: m
  */
 export function WorkerApp() {
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas text-fg">
+    <div className="shell-root flex min-h-dvh flex-col text-fg">
       <a href="#main" className="sr-only z-50 rounded-md bg-surface px-3 py-2 text-sm font-semibold text-fg focus:not-sr-only focus:fixed focus:left-3 focus:top-3">
         Skip to content
       </a>
+      <div className="shell-panel shell-panel-solo flex min-h-0 flex-1 flex-col">
       <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-hairline bg-canvas px-4 md:px-6">
         <Link to="/app" aria-label="RippleOps" className="flex items-center gap-2 text-base font-semibold tracking-tight text-fg">
           <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-md bg-blue text-sm font-bold text-on-accent">
@@ -50,6 +51,7 @@ export function WorkerApp() {
         </Routes>
         </Suspense>
       </main>
+      </div>
     </div>
   );
 }

@@ -99,3 +99,57 @@
     background-position: -200% 0;
   }
 }
+
+/*
+ * The frame. In dark on a laptop-sized screen the working area is a rounded panel set in a darker frame (as in the
+ * reference): the panel carries a faint grain and a hairline ring, and the sidebar sits on the frame itself. Light and
+ * phones stay full-bleed. --shell-inset is what pages that fill the screen subtract from their height.
+ */
+:root {
+  --shell-gap: 0px;
+  --shell-radius: 0px;
+  --shell-inset: 0px;
+}
+@media (min-width: 640px) {
+  :root[data-theme="dark"] {
+    --shell-gap: 8px;
+    --shell-radius: 16px;
+    --shell-inset: 16px;
+  }
+}
+.shell-root {
+  background-color: var(--frame);
+}
+.shell-panel {
+  margin: var(--shell-gap) var(--shell-gap) var(--shell-gap) 0;
+  border-radius: var(--shell-radius);
+  background-color: var(--canvas);
+  background-image: var(--grain);
+  background-size: 160px 160px;
+  box-shadow: 0 0 0 1px var(--shell-ring);
+  overflow: clip;
+}
+.shell-side {
+  background-color: var(--surface-sunken);
+}
+:root[data-theme="dark"] .shell-side {
+  background-color: transparent;
+  border-color: transparent;
+}
+.shell-fill {
+  height: calc(100dvh - 7.5rem);
+}
+.shell-fill-bare {
+  height: calc(100dvh - 3.5rem);
+}
+@media (min-width: 640px) {
+  .shell-fill {
+    height: calc(100dvh - 3.5rem - var(--shell-inset));
+  }
+}
+.shell-fill-bare {
+  height: calc(100dvh - 3.5rem - var(--shell-inset));
+}
+.shell-panel-solo {
+  margin-left: var(--shell-gap);
+}

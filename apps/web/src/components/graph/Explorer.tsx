@@ -163,7 +163,7 @@ export function Explorer({ mode }: { mode: Mode }) {
   ];
 
   return (
-    <div className="flex h-[calc(100dvh-7.5rem)] min-h-0 flex-col sm:h-[calc(100dvh-3.5rem)]" data-testid="explorer" data-size={size}>
+    <div className="shell-fill flex min-h-0 flex-col" data-testid="explorer" data-size={size}>
       {/* Toolbar: what you are looking at, and how to look at something else. */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-3 md:px-6">
         <Button variant="ghost" aria-label="Back" disabled={!canGoBack} onClick={() => navigate(-1)} className="min-h-9 px-2">

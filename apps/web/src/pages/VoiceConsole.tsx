@@ -4,7 +4,7 @@ import { VoiceOrb, type OrbState } from "../components/ask/VoiceOrb";
 import GradualBlur from "../bits/reactbits/GradualBlur";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { freeVoiceSupported, listenOnce, speak, stopSpeaking, type FreeVoiceLang } from "../freeVoice";
+import { cancelListening, freeVoiceSupported, listenOnce, speak, stopSpeaking, type FreeVoiceLang } from "../freeVoice";
 import { getClaimConflicts, getSchema, postTurn, type Schema } from "../lib/api";
 import { useLiveVoice } from "../lib/useLiveVoice";
 import type { LiveTurn } from "../lib/liveTurns";
@@ -26,7 +26,8 @@ import { useAuth } from "../lib/auth";
 import { useGraph } from "../lib/graphContext";
 import { ActionCard } from "../components/ask/ActionCard";
 import { AnswerCard, type Feedback } from "../components/ask/AnswerCard";
-import { Composer } from "../components/ask/Composer";
+import { Composer, type ComposerProps } from "../components/ask/Composer";
+import { VoiceMode } from "../components/ask/VoiceMode";
 import { EvidencePanel, type EvidenceTab } from "../components/ask/EvidencePanel";
 import { EmptyHero, greetingFor } from "../components/ask/EmptyHero";
 import { HistoryRail } from "../components/ask/HistoryRail";
@@ -67,6 +68,8 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
   const [evidenceItem, setEvidenceItem] = useState<string>("");
   const [evidenceSource, setEvidenceSource] = useState<number | undefined>();
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  const [voiceFrom, setVoiceFrom] = useState(0);
   const { current: graph } = useGraph();
   const { can, user } = useAuth();
   const isAdmin = can("agents_manage"); // may see draft agents in the picker
@@ -223,9 +226,17 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
       setListening(false);
       await send(heard, { interrupted: interrupting });
     } catch (e) {
-      setMicError(micErrorMessage(e));
       setListening(false);
+      if ((e as Error)?.message !== "cancelled") setMicError(micErrorMessage(e));
     }
+  }
+
+  // Closing voice mode ends whatever it was doing: listening, a Live session, or speaking.
+  function closeVoice() {
+    cancelListening();
+    stop();
+    if (live.active) live.stop();
+    setVoiceOpen(false);
   }
 
   function stop() {
@@ -319,6 +330,18 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
             ? "Tap the mic to speak"
             : "Mic unavailable, type instead";
 
+  // What voice mode shows in big type: the words as they are heard, then the question while it is worked on, then the
+  // reply. Only this session's: opening voice mode does not read out an old answer.
+  const lastItem = items.length > voiceFrom ? items[items.length - 1] : undefined;
+  const voiceText =
+    liveMode && live.active
+      ? live.partial.answer || live.partial.query
+      : listening
+        ? query
+        : busy
+          ? (lastItem?.query ?? "")
+          : (lastItem?.turn?.spoken_text ?? "");
+
   const evidencePanel = (onClose?: () => void) => (
     <EvidencePanel turn={evidenceTurnItem?.turn} tab={evidenceTab} onTab={setEvidenceTab} selected={evidenceSource} onClose={onClose} />
   );
@@ -339,38 +362,60 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
   // One composer: in the middle of an empty page (the first thing to do is ask), docked at the bottom once a
   // conversation has started.
   const heroMode = empty && !noKnowledge;
-  const composerEl = (
-    <Composer
-        query={query}
-        onQuery={setQuery}
-        onSend={() => void send(query)}
-        lang={lang}
-        onLang={setLang}
-        liveAvailable={live.available}
-        liveMode={liveMode}
-        liveActive={live.active}
-        liveConnecting={live.ui === "connecting"}
-        liveSpeaking={live.ui === "speaking"}
-        engine={engine}
-        onEngine={setEngine}
-        listening={listening}
-        busy={busy}
-        speaking={speaking}
-        ttsOn={ttsOn}
-        onTts={setTtsOn}
-        statusText={statusText}
-        micError={micError}
-        micLevel={live.level}
-        onMic={() => void micTurn()}
-        onStop={stop}
-      />
-  );
+  const composerProps: ComposerProps = {
+    query,
+    onQuery: setQuery,
+    onSend: () => void send(query),
+    lang,
+    onLang: setLang,
+    liveAvailable: live.available,
+    liveMode,
+    liveActive: live.active,
+    liveConnecting: live.ui === "connecting",
+    liveSpeaking: live.ui === "speaking",
+    engine: engine,
+    onEngine: setEngine,
+    listening: listening,
+    busy,
+    speaking,
+    ttsOn,
+    onTts: setTtsOn,
+    statusText,
+    micError,
+    micLevel: live.level,
+    // Tapping the mic opens voice mode (when there is a mic to use), which carries on from there.
+    onMic: () => {
+      if (micOk || liveMode) {
+        setVoiceFrom(items.length);
+        setVoiceOpen(true);
+      }
+      void micTurn();
+    },
+    onStop: stop,
+  };
+  const composerEl = <Composer {...composerProps} />;
+
 
   return (
-    <div className={cx("grid min-h-0", bare ? "h-[calc(100dvh-3.5rem)]" : "h-[calc(100dvh-7.5rem)] sm:h-[calc(100dvh-3.5rem)]", cols)} data-testid="ask-workspace" data-size={size}>
+    <div className={cx("grid min-h-0", bare ? "shell-fill-bare" : "shell-fill", cols)} data-testid="ask-workspace" data-size={size}>
       {showHistoryRail && <aside aria-label="History" className="min-h-0 border-r border-line bg-sunken">{historyRail}</aside>}
 
-      <section aria-label="Conversation" className="flex min-h-0 min-w-0 flex-col">
+      <section aria-label="Conversation" className="relative flex min-h-0 min-w-0 flex-col">
+        {voiceOpen && (
+          <VoiceMode
+            state={orbState}
+            level={live.level}
+            text={voiceText}
+            status={statusText}
+            error={micError}
+            onClose={closeVoice}
+            onMic={() => void micTurn()}
+            micLabel={liveMode ? (live.active ? "End Gemini Live" : "Start Gemini Live") : listening ? "Listening" : speaking ? "Interrupt and speak" : "Speak"}
+            micOn={liveMode ? live.active : listening}
+            micDisabled={liveMode ? live.ui === "connecting" : listening || (busy && !speaking)}
+            settings={composerProps}
+          />
+        )}
         <div className="flex items-center gap-3 border-b border-line px-4 py-2 md:px-6">
           <span className="hidden sm:inline-flex" title={orbState === "idle" ? "Voice is ready" : orbState}>
             <Suspense fallback={<VoiceOrb state={orbState} level={live.level} size={32} />}>
