@@ -33,7 +33,7 @@ export function AnswerCard({ turn, lang, isLast, feedback, selectedSource, onFee
     <article aria-label="Answer" className="space-y-3">
       {/* One quiet line says what this is; chips only for the things that need attention. */}
       <header className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-subtle">
-        <span aria-hidden className="flex h-6 w-6 items-center justify-center rounded-full bg-blue/10 text-blue">
+        <span aria-hidden className="flex h-6 w-6 items-center justify-center rounded-full bg-blue/10 text-blue-soft">
           <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2">
             <circle cx="12" cy="12" r="9" opacity="0.35" />
             <circle cx="12" cy="12" r="5" opacity="0.7" />

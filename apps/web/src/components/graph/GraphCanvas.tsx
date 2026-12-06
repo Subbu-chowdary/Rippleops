@@ -110,7 +110,7 @@ export function GraphCanvas({ nodes, edges, selected, onSelect, seed, overview }
           const showType = lit && (view.k >= 1.4 || (selected && (e.source === selected || e.target === selected)));
           return (
             <g key={e.id} opacity={lit ? 1 : 0.15}>
-              <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--blue)" strokeOpacity={0.5} strokeWidth={1.5} />
+              <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--edge)" strokeWidth={1.5} />
               {showType && (
                 <text x={(a.x + b.x) / 2} y={(a.y + b.y) / 2 - 4} textAnchor="middle" fontSize={LABEL} fontFamily="IBM Plex Mono, monospace" fill="var(--muted)" stroke="var(--surface-sunken)" strokeWidth={3} paintOrder="stroke">
                   {e.type}

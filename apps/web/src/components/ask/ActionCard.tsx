@@ -33,7 +33,7 @@ export function ActionCard({ action, busy, onConfirm, onDiscard, onRecheck, wait
     >
       {/* Header like a workflow node: icon tile, what it is, and one status pill. */}
       <header className="flex items-start gap-3">
-        <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue/10 text-blue">
+        <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue/10 text-blue-soft">
           <ClipboardCheck size={18} />
         </span>
         <div className="min-w-0 flex-1">

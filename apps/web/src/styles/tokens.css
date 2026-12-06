@@ -28,6 +28,7 @@
   --line-control: #c9c9d1; /* inputs, selects, the composer: a control needs a visible edge */
   --line-strong: rgba(23, 54, 239, 0.45);
   --hairline: #ededf0;
+  --edge: rgba(52, 60, 237, 0.5); /* graph relationship lines */
   /* Shadows tinted with the heading indigo, not black (Glean "raised" and "elevated"). */
   --shadow-pop: 0 12px 32px rgba(10, 2, 39, 0.08), 0 4px 8px rgba(10, 2, 39, 0.05);
 
@@ -71,23 +72,26 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* Neutral near-black (no blue tint), matching the light theme's restraint. */
-  --canvas: #0a0a0b;
-  --surface: #111113;
-  --surface-sunken: #101012;
+  /* Layered, not flat black (Linear, Vercel, Radix dark scales): each step up the stack is a few percent lighter, so a
+     card reads as raised without a shadow. canvas < sidebar and wells < cards and popovers. A touch of cool in the
+     neutrals keeps the grey from looking dead next to the indigo accent. Never pure black, never pure white text. */
+  --canvas: #0e0f12;
+  --surface: #17181c;
+  --surface-sunken: #121317;
 
-  --fg: #ededef;
-  --muted: #b4b4bb;
-  --subtle: #93939b; /* at least 4.5:1 on every dark surface, including the warning tint */
+  --fg: #f1f2f4;
+  --muted: #b8bac2;
+  --subtle: #8f929c; /* at least 4.5:1 on every dark surface, including the warning tint */
   --on-accent: #ffffff;
-  --primary: #5a60f5; /* white text 4.74:1; the button stands out 4.2:1 from the canvas */
+  --primary: #5a60f5; /* white text 4.74:1; the button stands out from the canvas */
   --on-primary: #ffffff;
 
-  --line: rgba(255, 255, 255, 0.1);
-  --line-control: rgba(255, 255, 255, 0.24);
-  --line-strong: rgba(77, 110, 240, 0.55);
+  --line: rgba(255, 255, 255, 0.09);
+  --line-control: rgba(255, 255, 255, 0.22);
+  --line-strong: rgba(110, 125, 255, 0.6);
   --hairline: rgba(255, 255, 255, 0.06);
-  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
+  --edge: rgba(160, 170, 255, 0.45);
+  --shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.07);
 
   --blue-soft: #8ea2ff;
 

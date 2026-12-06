@@ -19,7 +19,7 @@ const LABEL: Record<OrbState, string> = {
 export function VoiceOrb({ state, level = 0, size = 40, className }: { state: OrbState; level?: number; size?: number; className?: string }) {
   const reduce = useReducedMotion();
   const live = state !== "idle";
-  const tone = state === "speaking" ? "text-ok" : live ? "text-blue" : "text-subtle";
+  const tone = state === "speaking" ? "text-ok" : live ? "text-blue-soft" : "text-subtle";
   const breathe = Math.min(1.25, 1 + level * 2.5);
   return (
     <span role="img" aria-label={LABEL[state]} className={cx("relative inline-flex shrink-0 items-center justify-center", tone, className)} style={{ width: size, height: size }}>

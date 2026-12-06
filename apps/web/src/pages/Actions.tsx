@@ -306,8 +306,8 @@ function NewWorkOrder({ onDone }: { onDone: () => void }) {
 
 const NODE: Record<string, { icon: LucideIcon; ring: string; bar: string }> = {
   ok: { icon: Check, ring: "bg-ok/15 text-ok", bar: "border-ok" },
-  info: { icon: Clock, ring: "bg-blue/10 text-blue", bar: "border-blue" },
-  neutral: { icon: ClipboardCheck, ring: "bg-blue/10 text-blue", bar: "border-blue" },
+  info: { icon: Clock, ring: "bg-blue/10 text-blue-soft", bar: "border-blue" },
+  neutral: { icon: ClipboardCheck, ring: "bg-blue/10 text-blue-soft", bar: "border-blue" },
   warn: { icon: AlertTriangle, ring: "bg-warn/15 text-warn", bar: "border-warn" },
   danger: { icon: AlertTriangle, ring: "bg-danger/10 text-danger", bar: "border-danger" },
 };

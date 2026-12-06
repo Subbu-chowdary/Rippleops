@@ -18,7 +18,7 @@ const TAGS: Record<FreeVoiceLang, string> = { "en-IN": "EN", "en-US": "EN", "te-
  */
 function RippleMark({ className }: { className?: string }) {
   return (
-    <svg aria-hidden viewBox="0 0 64 64" className={cx("h-14 w-14 text-blue", className)} fill="none" stroke="currentColor">
+    <svg aria-hidden viewBox="0 0 64 64" className={cx("h-14 w-14 text-blue-soft", className)} fill="none" stroke="currentColor">
       <circle cx="32" cy="32" r="29" strokeWidth="1.5" opacity="0.18" />
       <circle cx="32" cy="32" r="20" strokeWidth="1.5" opacity="0.38" />
       <circle cx="32" cy="32" r="11" strokeWidth="1.5" opacity="0.7" />

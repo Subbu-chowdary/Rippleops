@@ -108,7 +108,7 @@ export function Agents() {
                   label: "Agent",
                   render: (a) => (
                     <button type="button" onClick={(e) => { e.stopPropagation(); setOpenId(a.id); }} className="flex items-center gap-3 text-left">
-                      <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue/10 text-blue">
+                      <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue/10 text-blue-soft">
                         <Bot size={18} />
                       </span>
                       <span className="min-w-0">
