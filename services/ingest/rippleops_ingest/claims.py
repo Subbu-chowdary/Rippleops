@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import time
 from typing import Any
 
 _CLAIM_PATTERNS = [
@@ -23,6 +24,7 @@ def extract_claims(text: str, chunk_id: str, *, doc_id: str = "", doc_version: s
     """Return Claim nodes + SUPPORTS edges from sentence heuristics."""
     claims: list[dict[str, Any]] = []
     edges: list[dict[str, Any]] = []
+    observed_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     for sent in re.split(r"[.!?\n]+", text or ""):
         sent = sent.strip(" \t-:;")
         if len(sent) < 12 or len(sent) > 280:
@@ -57,6 +59,7 @@ def extract_claims(text: str, chunk_id: str, *, doc_id: str = "", doc_version: s
                         "chunk_id": chunk_id,
                         "doc_id": doc_id,
                         "doc_version": doc_version,
+                        "observed_at": observed_at,
                         "ontology_primitive": "Claim",
                         "schema_version": "enterprise-v1",
                     },

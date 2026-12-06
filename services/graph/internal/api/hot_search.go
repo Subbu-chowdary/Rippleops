@@ -14,5 +14,8 @@ func (s *Server) hotRetrieve(ctx context.Context, store graph.Store, orgID, quer
 
 func (s *Server) hotRetrieveACL(ctx context.Context, store graph.Store, orgID, query string, embedding []float32, topK int, principals []string) (graph.EvidenceBundle, error) {
 	ld := &loader.Loader{Cache: s.Cache, Fast: s.Fast}
+	if s.QueryEmbed != nil {
+		ld.Embed = s.QueryEmbed
+	}
 	return ld.RetrieveACL(ctx, store, orgID, query, embedding, topK, principals)
 }

@@ -1,15 +1,16 @@
-import { Plus } from "lucide-react";
+import { Plus, Bot } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  canManageAgents, createAgent, deleteAgent, emptyInput, getAgentOptions, inputFromAgent, inputFromTemplate, listAgents, listTemplates, selectAgent,
-  setAgentPublished, toolLabels, updateAgent, type Agent, type AgentInput, type AgentOptions, type AgentTemplate,
+  createAgent, deleteAgent, emptyInput, getAgentOptions, inputFromAgent, inputFromTemplate, inputFromVersion, listAgents, listTemplates, selectAgent,
+  setAgentPublished, toolLabels, updateAgent, type Agent, type AgentInput, type AgentOptions, type AgentTemplate, type AgentVersion,
 } from "../lib/agents";
 import { useAuth } from "../lib/auth";
 import { useGraph } from "../lib/graphContext";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorNotice } from "../components/ErrorNotice";
 import { AgentForm } from "../components/agents/AgentForm";
+import { VersionHistory } from "../components/agents/VersionHistory";
 import { RunsTable } from "../components/agents/RunsTable";
 import { Button, Card, DataTable, EmptyState, Sheet, Skeleton, StatusChip, cx } from "../components/ui";
 
@@ -19,9 +20,9 @@ type Editor = { mode: "create" | "edit"; id?: string; input: AgentInput } | null
 /** Agents: specialists with their own instructions, tools and model. A library to start from, a builder, and a record of what they did. */
 export function Agents() {
   const nav = useNavigate();
-  const { user } = useAuth();
+  const { can } = useAuth();
   const { graphs, current } = useGraph();
-  const isAdmin = canManageAgents(user?.role);
+  const isAdmin = can("agents_manage");
   const [tab, setTab] = useState<Tab>("agents");
   const [agents, setAgents] = useState<Agent[] | null>(null);
   const [templates, setTemplates] = useState<AgentTemplate[]>([]);
@@ -106,14 +107,31 @@ export function Agents() {
                   key: "name",
                   label: "Agent",
                   render: (a) => (
-                    <button type="button" onClick={(e) => { e.stopPropagation(); setOpenId(a.id); }} className="text-left">
-                      <span className="block font-medium text-fg hover:underline">{a.name}</span>
-                      <span className="block text-xs text-subtle">{a.description || "No description"}</span>
+                    <button type="button" onClick={(e) => { e.stopPropagation(); setOpenId(a.id); }} className="flex items-center gap-3 text-left">
+                      <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue/10 text-blue-soft">
+                        <Bot size={18} />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block font-medium text-fg hover:underline">{a.name}</span>
+                        <span className="block text-xs text-subtle">{a.description || "No description"}</span>
+                      </span>
                     </button>
                   ),
                 },
                 { key: "status", label: "Status", render: (a) => <StatusChip tone={a.status === "published" ? "ok" : "neutral"} dot>{a.status === "published" ? "Published" : "Draft"}</StatusChip> },
-                { key: "tools", label: "Can do", render: (a) => <span className="text-muted">{toolLabels(a.tools, tools).join(", ")}</span> },
+                {
+                  key: "tools",
+                  label: "Can do",
+                  render: (a) => (
+                    <span className="flex flex-wrap gap-1.5">
+                      {toolLabels(a.tools, tools).map((t) => (
+                        <span key={t} className="rounded-full bg-sunken px-2.5 py-0.5 text-xs font-medium text-muted">
+                          {t}
+                        </span>
+                      ))}
+                    </span>
+                  ),
+                },
               ]}
             />
           )}
@@ -163,6 +181,10 @@ export function Agents() {
               setOpenId(null);
               await load();
             }}
+            onRestore={async (v: AgentVersion) => {
+              await updateAgent(open.id, inputFromVersion(v), `Restored from v${v.version}`);
+              await load();
+            }}
           />
         )}
       </Sheet>
@@ -173,7 +195,7 @@ export function Agents() {
   );
 }
 
-function AgentDetails({ agent, tools, graphName, isAdmin, onUse, onEdit, onPublish, onDelete }: { agent: Agent; tools: { id: string; label: string }[]; graphName: string; isAdmin: boolean; onUse: () => void; onEdit: () => void; onPublish: (p: boolean) => Promise<void>; onDelete: () => Promise<void> }) {
+function AgentDetails({ agent, tools, graphName, isAdmin, onUse, onEdit, onPublish, onDelete, onRestore }: { agent: Agent; tools: { id: string; label: string }[]; graphName: string; isAdmin: boolean; onUse: () => void; onEdit: () => void; onPublish: (p: boolean) => Promise<void>; onDelete: () => Promise<void>; onRestore: (v: AgentVersion) => Promise<void> }) {
   const [error, setError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -219,6 +241,12 @@ function AgentDetails({ agent, tools, graphName, isAdmin, onUse, onEdit, onPubli
         )}
       </div>
       {error && <ErrorNotice error={error} />}
+      {isAdmin && (
+        <section aria-label="History" className="space-y-2 border-t border-line pt-4">
+          <h3 className="text-sm font-semibold text-fg">History</h3>
+          <VersionHistory agent={agent} onRestore={onRestore} />
+        </section>
+      )}
       {isAdmin && (
         <section aria-label="Runs" className="space-y-2 border-t border-line pt-4">
           <h3 className="text-sm font-semibold text-fg">Recent runs</h3>

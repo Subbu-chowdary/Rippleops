@@ -1,0 +1,3 @@
+# Optional: semantic embeddings on this machine (RIPPLEOPS_EMBEDDING_MODE=local). ONNX on CPU, no API, no language
+# model. The default model (about 220 MB) is downloaded once into the fastembed cache on first use.
+fastembed==0.9.1

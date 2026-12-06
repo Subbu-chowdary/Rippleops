@@ -104,14 +104,25 @@ func (s *Store) CreateAgent(ctx context.Context, a Agent) (Agent, error) {
 	a.ID = id
 	a.Status = "draft"
 	a.Name = strings.TrimSpace(a.Name)
-	row := s.pool.QueryRow(ctx, `INSERT INTO agents (id, org_id, graph_id, name, description, instructions, tools, text_model, live_model, status, template_id, created_by)
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Agent{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	row := tx.QueryRow(ctx, `INSERT INTO agents (id, org_id, graph_id, name, description, instructions, tools, text_model, live_model, status, template_id, created_by)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'draft',$10,NULLIF($11,'')) RETURNING `+agentCols,
 		a.ID, a.OrgID, a.GraphID, a.Name, a.Description, a.Instructions, a.Tools, a.TextModel, a.LiveModel, a.TemplateID, a.CreatedBy)
 	out, err := scanAgent(row)
 	if isUnique(err) {
 		return Agent{}, ErrConflict
 	}
-	return out, err
+	if err != nil {
+		return out, err
+	}
+	if err := snapshotAgent(ctx, tx, out.ID, "Created"); err != nil {
+		return Agent{}, err
+	}
+	return out, tx.Commit(ctx)
 }
 
 func (s *Store) GetAgent(ctx context.Context, id string) (Agent, error) {
@@ -141,21 +152,48 @@ func (s *Store) ListAgents(ctx context.Context, orgID string, publishedOnly bool
 }
 
 func (s *Store) UpdateAgent(ctx context.Context, a Agent) (Agent, error) {
-	row := s.pool.QueryRow(ctx, `UPDATE agents SET name=$2, description=$3, instructions=$4, tools=$5, text_model=$6, live_model=$7, graph_id=$8, updated_at=now()
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Agent{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	row := tx.QueryRow(ctx, `UPDATE agents SET name=$2, description=$3, instructions=$4, tools=$5, text_model=$6, live_model=$7, graph_id=$8, updated_at=now()
 		WHERE id=$1 AND deleted_at IS NULL RETURNING `+agentCols,
 		a.ID, strings.TrimSpace(a.Name), a.Description, a.Instructions, a.Tools, a.TextModel, a.LiveModel, a.GraphID)
 	out, err := scanAgent(row)
 	if isUnique(err) {
 		return Agent{}, ErrConflict
 	}
-	return out, err
+	if err != nil {
+		return out, err
+	}
+	if err := snapshotAgent(ctx, tx, out.ID, "Edited"); err != nil {
+		return Agent{}, err
+	}
+	return out, tx.Commit(ctx)
 }
 
 func (s *Store) SetAgentStatus(ctx context.Context, id, status string) (Agent, error) {
 	if status != "draft" && status != "published" {
 		return Agent{}, fmt.Errorf("status must be draft or published")
 	}
-	return scanAgent(s.pool.QueryRow(ctx, `UPDATE agents SET status=$2, updated_at=now() WHERE id=$1 AND deleted_at IS NULL RETURNING `+agentCols, id, status))
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Agent{}, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	out, err := scanAgent(tx.QueryRow(ctx, `UPDATE agents SET status=$2, updated_at=now() WHERE id=$1 AND deleted_at IS NULL RETURNING `+agentCols, id, status))
+	if err != nil {
+		return out, err
+	}
+	note := "Published"
+	if status == "draft" {
+		note = "Unpublished"
+	}
+	if err := snapshotAgent(ctx, tx, out.ID, note); err != nil {
+		return Agent{}, err
+	}
+	return out, tx.Commit(ctx)
 }
 
 // DeleteAgent hides an agent. Its run history is kept.

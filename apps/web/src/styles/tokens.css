@@ -8,26 +8,34 @@
   color-scheme: light;
 
   /* Surfaces */
-  --canvas: #f4f6fa;
+  /* Glean's enterprise palette (glean.com design tokens): white page, soft grey wells, indigo brand. */
+  --canvas: #ffffff;
   --surface: #ffffff;
-  --surface-sunken: #e9edf3;
+  --surface-sunken: #f5f5f7; /* sidebar, wells and standard cards: the tonal lift does the separation, not a shadow */
 
   /* Text */
-  --fg: #111820;
-  --muted: #3f4a5a;
-  --subtle: #566174;
+  --fg: #0a0227; /* indigo-tinted near-black, as Glean's headings */
+  --muted: #45434f;
+  --subtle: #6b6b73; /* Glean's muted text; at least 4.5:1 on white, the grey wells and every status tint */
   --on-accent: #ffffff;
+  /* Primary action: Glean's indigo, white text (6.96:1). */
+  --primary: #343ced;
+  --on-primary: #ffffff;
 
   /* Lines and glass */
-  --line: rgba(17, 24, 32, 0.14);
+  /* Neutral hairlines (no blue tint): one 1px line does the structural work, shadows only on popovers. */
+  --line: #e6e6ea; /* Glean's 1px hairline for cards, dividers and panels */
+  --line-control: #c9c9d1; /* inputs, selects, the composer: a control needs a visible edge */
   --line-strong: rgba(23, 54, 239, 0.45);
-  --hairline: rgba(17, 24, 32, 0.1);
-  --shadow-pop: 0 8px 24px rgba(17, 24, 32, 0.14), 0 1px 3px rgba(17, 24, 32, 0.08);
+  --hairline: #ededf0;
+  --edge: rgba(52, 60, 237, 0.5); /* graph relationship lines */
+  /* Shadows tinted with the heading indigo, not black (Glean "raised" and "elevated"). */
+  --shadow-pop: 0 12px 32px rgba(10, 2, 39, 0.08), 0 4px 8px rgba(10, 2, 39, 0.05);
 
   /* Brand */
-  --blue: #1736ef;
-  --blue-soft: #2d46d8;
-  --blue-deep: #1229c4;
+  --blue: #343ced;
+  --blue-soft: #343ced;
+  --blue-deep: #2a31cc;
 
   /* Status (text + tint base) */
   --danger: #b42318;
@@ -53,6 +61,16 @@
   --kind-step: #be185d;
   --kind-workorder: #15803d;
 
+  /* App frame and voice mode. Light has no frame; dark sets the panel in a darker frame (see .shell-panel). */
+  --frame: var(--canvas);
+  --shell-ring: transparent;
+  --voice-ring: #1b1b2f;
+  --voice-core: #ffffff;
+  --voice-ray: rgba(10, 2, 39, 0.05);
+  --voice-glow: rgba(52, 60, 237, 0.06);
+  --grain: none;
+  --grain-strong: none;
+
   --font-body: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: var(--font-body);
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -64,19 +82,26 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --canvas: #070b12;
-  --surface: #0f1520;
-  --surface-sunken: #0a0f16;
+  /* Layered, not flat black (Linear, Vercel, Radix dark scales): each step up the stack is a few percent lighter, so a
+     card reads as raised without a shadow. canvas < sidebar and wells < cards and popovers. A touch of cool in the
+     neutrals keeps the grey from looking dead next to the indigo accent. Never pure black, never pure white text. */
+  --canvas: #171717; /* measured from the reference: the panel is lum 23, the frame lum 17 */
+  --surface: #1f1f1f;
+  --surface-sunken: #121212;
 
-  --fg: #f3f6f9;
-  --muted: #b3bdcc;
-  --subtle: #8f9bad;
+  --fg: #f3f3f4;
+  --muted: #bbbbc0;
+  --subtle: #9c9ca2; /* at least 4.5:1 on every dark surface, including the warning tint */
   --on-accent: #ffffff;
+  --primary: #5a60f5; /* white text 4.74:1; the button stands out from the canvas */
+  --on-primary: #ffffff;
 
-  --line: rgba(255, 255, 255, 0.14);
-  --line-strong: rgba(77, 110, 240, 0.55);
-  --hairline: rgba(255, 255, 255, 0.08);
-  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
+  --line: rgba(255, 255, 255, 0.09);
+  --line-control: rgba(255, 255, 255, 0.22);
+  --line-strong: rgba(110, 125, 255, 0.6);
+  --hairline: rgba(255, 255, 255, 0.06);
+  --edge: rgba(160, 170, 255, 0.45);
+  --shadow-pop: 0 16px 40px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.07);
 
   --blue-soft: #8ea2ff;
 
@@ -102,6 +127,15 @@
   --kind-workorder: #4ade80;
 
   --shadow: 0 18px 40px rgba(0, 0, 0, 0.4);
+
+  --frame: #111111;
+  --shell-ring: rgba(255, 255, 255, 0.1);
+  --voice-ring: #f1f1f3;
+  --voice-core: #060606;
+  --voice-ray: rgba(255, 255, 255, 0.06);
+  --voice-glow: rgba(255, 255, 255, 0.05);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.06'/%3E%3C/svg%3E");
+  --grain-strong: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 /* Large controls: bigger touch targets and type for gloved / on-the-move use */

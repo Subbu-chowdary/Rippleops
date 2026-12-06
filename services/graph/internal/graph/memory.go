@@ -158,26 +158,55 @@ func (s *MemoryStore) ListContradictionsFilter(ctx context.Context, subject stri
 		if subject != "" && !strings.EqualFold(sa, subject) {
 			continue
 		}
-		out = append(out, map[string]any{
+		row := map[string]any{
 			"conflict_id": "conflict:" + a + ":" + b,
 			"status":      status,
 			"subject":     ca.Properties["subject"],
 			"predicate":   ca.Properties["predicate"],
 			"values":      []any{ca.Properties["object"], cb.Properties["object"]},
-			"claims":      []Node{ca, cb},
-		})
+			"claims":      []Node{s.claimView(ca), s.claimView(cb)},
+		}
+		// What was decided, when and by whom, once someone has decided.
+		for _, k := range []string{"resolution", "resolved_at", "resolved_by", "resolution_note"} {
+			if v, ok := e.Properties[k]; ok && v != "" {
+				row[k] = v
+			}
+		}
+		out = append(out, row)
 	}
 	return out, nil
 }
 
-// ResolveContradiction marks CONTRADICTS edges resolved and optionally adds SUPERSEDES.
+// claimView is a claim as the console reads it: its own properties plus the title of the document it came from.
+// The caller holds the lock.
+func (s *MemoryStore) claimView(n Node) Node {
+	props := make(map[string]any, len(n.Properties)+1)
+	for k, v := range n.Properties {
+		props[k] = v
+	}
+	if doc, ok := s.nodes[str(n.Properties["doc_id"])]; ok {
+		if t := str(doc.Properties["title"]); t != "" {
+			props["doc_title"] = t
+		}
+	}
+	n.Properties = props
+	return n
+}
+
+// ResolveContradiction marks CONTRADICTS edges resolved and optionally adds SUPERSEDES. by is who decided.
 // resolution: prefer_a | prefer_b | scope_both | escalate
-func (s *MemoryStore) ResolveContradiction(ctx context.Context, conflictID, resolution, note string) (map[string]any, error) {
+func (s *MemoryStore) ResolveContradiction(ctx context.Context, conflictID, resolution, note, by string) (map[string]any, error) {
 	parts := strings.Split(conflictID, ":")
 	if len(parts) != 3 || parts[0] != "conflict" {
 		return nil, fmt.Errorf("invalid conflict_id")
 	}
 	a, b := parts[1], parts[2]
+	// The same four decisions as the Relate store; anything else is refused, never quietly read as scope_both.
+	switch resolution {
+	case "prefer_a", "prefer_b", "scope_both", "escalate":
+	default:
+		return nil, fmt.Errorf("unknown resolution %q", resolution)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ca, oka := s.nodes[a]
@@ -203,6 +232,9 @@ func (s *MemoryStore) ResolveContradiction(ctx context.Context, conflictID, reso
 			}
 			e.Properties["resolution"] = resolution
 			e.Properties["resolved_at"] = now
+			if by != "" {
+				e.Properties["resolved_by"] = by
+			}
 			if note != "" {
 				e.Properties["resolution_note"] = note
 			}
@@ -263,7 +295,7 @@ func (s *MemoryStore) ResolveContradiction(ctx context.Context, conflictID, reso
 		outStatus = "unresolved"
 	}
 	return map[string]any{
-		"conflict_id": conflictID, "resolution": resolution, "status": outStatus, "resolved_at": now,
+		"conflict_id": conflictID, "resolution": resolution, "status": outStatus, "resolved_at": now, "resolved_by": by,
 	}, nil
 }
 
@@ -625,13 +657,11 @@ func bilingualSynonyms(tok string) []string {
 }
 
 func cosine(a, b []float32) float64 {
-	n := len(a)
-	if len(b) < n {
-		n = len(b)
-	}
-	if n == 0 {
+	// Vectors from different models (or sizes) are not comparable; truncating one to the other gave false scores.
+	if len(a) != len(b) || len(a) == 0 {
 		return 0
 	}
+	n := len(a)
 	var dot, na, nb float64
 	for i := 0; i < n; i++ {
 		dot += float64(a[i]) * float64(b[i])
@@ -657,10 +687,15 @@ func isChunkNode(n Node) bool {
 func (s *MemoryStore) Overview(ctx context.Context, limit int) (OverviewBundle, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	// Rank by the relationships the overview shows: a link to a hidden chunk does not make an entity central.
 	degree := map[string]int{}
 	for _, e := range s.edges {
-		degree[e.From]++
-		degree[e.To]++
+		a, aok := s.nodes[e.From]
+		b, bok := s.nodes[e.To]
+		if aok && bok && !isChunkNode(a) && !isChunkNode(b) {
+			degree[e.From]++
+			degree[e.To]++
+		}
 	}
 	var ents []Node
 	for _, n := range s.nodes {

@@ -120,6 +120,13 @@ export function pickVoice(lang: FreeVoiceLang, voices?: SpeechSynthesisVoice[]):
   return list.find((v) => v.default) || list[0] || null;
 }
 
+let cancelCurrent: (() => void) | null = null;
+
+/** Stop a recognition that is still listening, as when the person closes voice mode. The pending listenOnce rejects with "cancelled". */
+export function cancelListening(): void {
+  cancelCurrent?.();
+}
+
 export function listenOnce(
   lang: FreeVoiceLang = "te-IN",
   opts?: { onInterim?: (text: string) => void; timeoutMs?: number },
@@ -139,6 +146,17 @@ export function listenOnce(
     let settled = false;
     let lastInterim = "";
     const timeoutMs = opts?.timeoutMs ?? 10000;
+    cancelCurrent = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        rec.abort();
+      } catch {
+        /* ignore */
+      }
+      reject(new Error("cancelled"));
+    };
     const timer = window.setTimeout(() => {
       try {
         rec.stop();

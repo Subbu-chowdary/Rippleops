@@ -109,18 +109,7 @@ func main() {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		if req.OrgID == "" {
-			req.OrgID = r.Header.Get(authz.HeaderOrgID)
-		}
-		if req.OrgID == "" {
-			req.OrgID = defaultOrg
-		}
-		if req.StoreKey == "" {
-			req.StoreKey = r.Header.Get(authz.HeaderStoreKey)
-		}
-		if req.StoreKey == "" {
-			req.StoreKey = req.OrgID
-		}
+		applyTenant(r, &req, defaultOrg)
 		// A configured agent: the auth service decides whether this caller may use it (with the caller's own token) and
 		// what it may do. The policy never comes from the request body.
 		if req.AgentID != "" {
@@ -155,6 +144,15 @@ func main() {
 	})
 
 	// --- Fast LLM micro-APIs for the voice agent (Flash + cache) ---
+	// Workflows: a fixed plan that can only propose. Defined and stored by the auth service; run here, with the same
+	// tools and policy as an agent.
+	mux.HandleFunc("POST /v1/workflows/{id}/run", runWorkflow(workflowDeps{
+		Runner:  runner,
+		Plans:   agentclient.NewWorkflowClient(authURL, env("RIPPLEOPS_SERVICE_TOKEN", "")),
+		Default: defaultOrg,
+		Log:     log,
+	}))
+
 	mux.HandleFunc("POST /v1/llm/intent", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Text     string `json:"text"`
@@ -196,13 +194,14 @@ func main() {
 			Language string         `json:"language"`
 			Evidence map[string]any `json:"evidence"`
 			Fallback string         `json:"fallback"`
+			Question string         `json:"question"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		start := time.Now()
-		text, err := llmClient.SpeakFromEvidenceLLM(r.Context(), body.Language, body.Evidence, body.Fallback)
+		text, err := llmClient.SpeakFromEvidenceLLM(r.Context(), body.Language, body.Question, body.Evidence, body.Fallback)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return

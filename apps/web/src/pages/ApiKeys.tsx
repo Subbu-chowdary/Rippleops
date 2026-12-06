@@ -13,7 +13,8 @@ const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString(un
 
 /** Keys for other systems and AI tools to read from RippleOps. Admins only. */
 export function ApiKeys() {
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
+  const isAdmin = can("api_keys");
   const { graphs } = useGraph();
   const [clients, setClients] = useState<ApiClient[] | null>(null);
   const [agents, setAgents] = useState<Agent[]>([]);

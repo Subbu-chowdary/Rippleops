@@ -28,28 +28,50 @@ export function intentLabel(intent: string): string {
 
 /** Spoken answers end with "[doc p.N]"; the console shows numbered source markers instead. */
 export function stripInlineCite(text: string): string {
-  return text.replace(/\s*\[[\w.\-]+ p\.[\w?]+\]\.?/g, ".").replace(/\.\./g, ".").trim();
+  return text
+    .replace(/\s*\[[\w.\-]+ p\.[\w?]+\]\.?/g, ".")
+    .replace(/(^|\s)#{1,6}\s+/g, "$1") // markdown heading marks from retrieved text ("## Step 4")
+    .replace(/\*\*|__/g, "") // markdown bold marks ("**Machine:**")
+    .replace(/\.\./g, ".")
+    .trim();
+}
+
+/**
+ * A readable name for a source: the document's first heading when the excerpt has one ("Compressor Maintenance SOP"),
+ * otherwise its id without the "doc-" prefix and the hash a sync adds ("plant documents", "sop comp").
+ */
+export function sourceLabel(c: { id: string; text?: string; doc_id?: string }): string {
+  const heading = c.text?.match(/^\s*#{1,6}\s+(.+?)\s*$/m)?.[1];
+  if (heading) return heading.replace(/\s+[—-]\s+.*$/, "").slice(0, 40);
+  const id = (c.doc_id ?? c.id).split("/").pop() ?? c.id;
+  return id
+    .replace(/^doc-/, "")
+    .replace(/-[0-9a-f]{6,}$/i, "")
+    .replace(/[-_]+/g, " ")
+    .slice(0, 40);
 }
 
 export type LatencySegment = { key: string; label: string; ms: number };
 
 /** Intent, retrieve and speak are measured; anything left over (network, tool calls) is "other". Segments always sum to the total. */
-export function latencySegments(turn: Pick<Turn, "latency_ms" | "intent_ms" | "retrieve_ms" | "speak_ms">): LatencySegment[] {
+export function latencySegments(turn: Pick<Turn, "latency_ms" | "intent_ms" | "retrieve_ms" | "speak_ms" | "model_ms">): LatencySegment[] {
   const intent = Math.max(0, turn.intent_ms ?? 0);
   const retrieve = Math.max(0, turn.retrieve_ms ?? 0);
   const speak = Math.max(0, turn.speak_ms ?? 0);
-  const measured = intent + retrieve + speak;
+  const model = Math.max(0, turn.model_ms ?? 0);
+  const measured = intent + retrieve + speak + model;
   const total = Math.max(turn.latency_ms, measured);
   const segs: LatencySegment[] = [
     { key: "intent", label: "Understand", ms: intent },
     { key: "retrieve", label: "Retrieve", ms: retrieve },
     { key: "speak", label: "Compose", ms: speak },
+    { key: "model", label: "Gemini", ms: model },
     { key: "other", label: "Other", ms: total - measured },
   ];
   return segs.filter((s) => s.ms > 0);
 }
 
-export function turnTotalMs(turn: Pick<Turn, "latency_ms" | "intent_ms" | "retrieve_ms" | "speak_ms">): number {
+export function turnTotalMs(turn: Pick<Turn, "latency_ms" | "intent_ms" | "retrieve_ms" | "speak_ms" | "model_ms">): number {
   return latencySegments(turn).reduce((n, s) => n + s.ms, 0);
 }
 
@@ -146,12 +168,14 @@ export type ThreadItem = {
   error?: string;
 };
 
-export const SAMPLE_PROMPTS: { text: string; lang: FreeVoiceLang; hint: string }[] = [
-  { text: "Line 3 compressor pressure drop. What did we do last time?", lang: "en-IN", hint: "English" },
-  { text: "Line 3 compressor lo pressure drop vastundi, last time em chesaru?", lang: "te-IN", hint: "Telugu + English" },
-  { text: "Line 3 compressor mein pressure drop, pichli baar kya kiya tha?", lang: "hi-IN", hint: "Hindi + English" },
-  { text: "Seal stock unda?", lang: "te-IN", hint: "Check stock" },
-  { text: "Create a work order for Ravi to replace the seal", lang: "en-IN", hint: "Takes action after you confirm" },
+export type SampleKind = "ask" | "stock" | "action";
+
+export const SAMPLE_PROMPTS: { text: string; lang: FreeVoiceLang; hint: string; kind: SampleKind }[] = [
+  { text: "Line 3 compressor pressure drop. What did we do last time?", lang: "en-IN", hint: "English", kind: "ask" },
+  { text: "Line 3 compressor lo pressure drop vastundi, last time em chesaru?", lang: "te-IN", hint: "Telugu + English", kind: "ask" },
+  { text: "Line 3 compressor mein pressure drop, pichli baar kya kiya tha?", lang: "hi-IN", hint: "Hindi + English", kind: "ask" },
+  { text: "Seal stock unda?", lang: "te-IN", hint: "Check stock", kind: "stock" },
+  { text: "Create a work order for Ravi to replace the seal", lang: "en-IN", hint: "Takes action after you confirm", kind: "action" },
 ];
 
 /** Up to three next questions that follow from what the answer found. Only things the graph can answer. */

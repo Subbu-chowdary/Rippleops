@@ -67,7 +67,7 @@ func TestResolveContradiction(t *testing.T) {
 	if err := s.UpsertBatch(ctx, batch); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ResolveContradiction(ctx, "conflict:cl-1:cl-2", "prefer_a", ""); err != nil {
+	if _, err := s.ResolveContradiction(ctx, "conflict:cl-1:cl-2", "prefer_a", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	groups, err := s.ListContradictions(ctx, "Pump A")

@@ -6,14 +6,14 @@ import { useAuth } from "../../lib/auth";
 import { useTheme } from "../../lib/theme";
 import { cx } from "../ui";
 import { useFocusTrap } from "../ui/useFocusTrap";
-import { ALL } from "./nav";
+import { pagesFor } from "./nav";
 
 type Command = { id: string; label: string; hint: string; icon: typeof Search; run: () => void };
 
 /** Cmd/Ctrl-K: jump to a page, ask what you typed, run a sample question, switch theme. */
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const nav = useNavigate();
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
   const { effective, setPref } = useTheme();
   const [q, setQ] = useState("");
   const [index, setIndex] = useState(0);
@@ -32,7 +32,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       onClose();
       nav(to);
     };
-    const list: Command[] = ALL.filter((n) => !n.adminOnly || isAdmin).map((n) => ({ id: n.to, label: n.label, hint: "Go to", icon: n.icon, run: go(n.to) }));
+    const list: Command[] = pagesFor(can).map((n) => ({ id: n.to, label: n.label, hint: "Go to", icon: n.icon, run: go(n.to) }));
     for (const p of SAMPLE_PROMPTS) list.push({ id: p.text, label: p.text, hint: `Ask · ${p.hint}`, icon: MessageSquare, run: go(`/app/ask?q=${encodeURIComponent(p.text)}`) });
     list.push({
       id: "theme",
@@ -45,7 +45,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       },
     });
     return list;
-  }, [nav, onClose, isAdmin, effective, setPref]);
+  }, [nav, onClose, can, effective, setPref]);
 
   const term = q.trim().toLowerCase();
   const filtered = useMemo(() => {

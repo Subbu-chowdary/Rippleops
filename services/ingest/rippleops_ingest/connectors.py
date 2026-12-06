@@ -12,6 +12,38 @@ from typing import Any
 
 _lock = threading.Lock()
 
+REDACTED = "[redacted]"
+
+# Key names whose values are credentials. A name ending in "_ref" is a pointer to a stored credential, not the
+# credential itself, so it stays visible (the console shows which reference a connector uses).
+_SENSITIVE = re.compile(r"(token|secret|password|passwd|api[_-]?key|authorization|cookie|private[_-]?key|credential)", re.I)
+
+
+def redact_secrets(value: Any) -> Any:
+    """A copy of a connector (or any response that embeds one) safe to send to a browser.
+
+    The registry keeps the real values because syncing needs them; nothing that leaves the service over HTTP should.
+    Header names in ``auth_headers`` stay visible so a person can see which headers are set, never their values.
+    """
+    if isinstance(value, dict):
+        out: dict[str, Any] = {}
+        for k, v in value.items():
+            key = str(k)
+            if key == "oauth" and isinstance(v, dict):
+                out[key] = {"signed_in": bool(v.get("tokens"))}  # the tokens and the registered client never leave the service
+            elif key == "auth_headers" and isinstance(v, dict):
+                out[key] = {str(h): REDACTED for h in v}
+            elif _SENSITIVE.search(key) and not key.lower().endswith("_ref") and isinstance(v, str) and v:
+                out[key] = REDACTED
+            else:
+                out[key] = redact_secrets(v)
+        return out
+    if isinstance(value, list):
+        return [redact_secrets(v) for v in value]
+    return value
+
+SERVER_ONLY_METADATA = {"store_key", "watermark", "last_tools_called", "tool_approval", "tool_review", "oauth", "auth_mode"}
+
 ALLOWED_KINDS = {
     "custom",
     "jira",
@@ -29,7 +61,7 @@ ALLOWED_KINDS = {
 }
 ALLOWED_MODES = {"inbound_push", "mcp_pull", "manual", "indexing", "tools", "both"}
 ALLOWED_TRANSPORTS = {"stdio", "sse", "streamable-http", "manual", ""}
-STATUS_VALUES = {"not_connected", "setup_incomplete", "syncing", "ready", "error", "connected"}
+STATUS_VALUES = {"not_connected", "setup_incomplete", "syncing", "ready", "error", "connected", "needs_review"}
 
 
 def _slug(s: str) -> str:
@@ -123,7 +155,8 @@ def register_connector(
     existing = reg.setdefault("connectors", {}).get(cid) or {}
     meta = dict(existing.get("metadata") or {})
     if metadata:
-        meta.update(metadata)
+        # Set only by the server: which graph a scheduled poll writes to, and where the last poll stopped.
+        meta.update({k: v for k, v in metadata.items() if k not in SERVER_ONLY_METADATA})
     if auth_headers:
         meta["auth_headers"] = {str(k): str(v) for k, v in auth_headers.items()}
     if template_id:
@@ -178,6 +211,78 @@ def update_connector(connector_id: str, patch: dict[str, Any], org_id: str | Non
     reg["connectors"][cid] = conn
     save_registry(reg, org_id)
     return conn
+
+
+HISTORY_LIMIT = 20
+
+
+def record_history(connector_id: str, entry: dict[str, Any], org_id: str | None = None) -> None:
+    """Remember one sync (newest first, the last twenty): when, how it ended, what it brought in, how long it took."""
+    reg = load_registry(org_id)
+    cid = _slug(connector_id)
+    conn = reg.get("connectors", {}).get(cid)
+    if not conn:
+        return
+    row = {"at": _now(), **entry}
+    if row.get("error"):
+        row["error"] = str(row["error"])[:300]
+    conn["history"] = ([row] + list(conn.get("history") or []))[:HISTORY_LIMIT]
+    reg["connectors"][cid] = conn
+    save_registry(reg, org_id)
+
+
+def delete_connector(connector_id: str, org_id: str | None = None) -> bool:
+    """Remove a connection and everything stored with it, sign-in details included. False when it does not exist."""
+    reg = load_registry(org_id)
+    cid = _slug(connector_id)
+    if cid not in reg.get("connectors", {}):
+        return False
+    del reg["connectors"][cid]
+    save_registry(reg, org_id)
+    return True
+
+
+def next_sync_at(conn: dict[str, Any]) -> str | None:
+    """When the scheduler will poll this connection next, or None when it will not (off, or never synced by hand)."""
+    from rippleops_ingest import poller
+
+    if not poller.enabled():
+        return None
+    ok, why = poller.due(conn, 0.0)
+    if why in {"not an MCP recipe", "polling off for this connector", "sync once by hand first"}:
+        return None
+    try:
+        minutes = max(poller.MIN_MINUTES, int((conn.get("metadata") or {}).get("poll_minutes") or 0))
+    except (TypeError, ValueError):
+        return None
+    last = poller._last_sync(conn)
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(last + minutes * 60)) if last else None
+
+
+def tools_state(conn: dict[str, Any]) -> dict[str, Any] | None:
+    """Where the connection's tool approval stands, for the console. None for a source that does not use MCP tools."""
+    from rippleops_ingest.mcp_pull import recipe_for
+
+    if recipe_for(conn) is None:
+        return None
+    meta = conn.get("metadata") or {}
+    approval = meta.get("tool_approval") or {}
+    review = meta.get("tool_review") or {}
+    state = "needs_review" if (review.get("changed") or review.get("removed")) else ("approved" if approval.get("tools") else "none")
+    return {
+        "state": state,
+        "approved": sorted((approval.get("tools") or {}).keys()),
+        "approved_by": approval.get("approved_by") or "",
+        "approved_at": approval.get("approved_at") or "",
+        "first_use": bool(approval.get("first_use")),
+        "changed": review.get("changed") or [],
+        "removed": review.get("removed") or [],
+    }
+
+
+def with_schedule(conn: dict[str, Any]) -> dict[str, Any]:
+    """The connection as the console sees it: with the next scheduled sync and the state of its tool approval."""
+    return {**conn, "next_sync_at": next_sync_at(conn), "tools_state": tools_state(conn)}
 
 
 def bump_docs(connector_id: str, n: int = 1, org_id: str | None = None) -> None:
@@ -305,4 +410,11 @@ def catalog_templates() -> list[dict[str, Any]]:
             "fields": [],
             "capabilities": {"indexing": True, "tools": False},
         },
+        *_mcp_recipes(),
     ]
+
+
+def _mcp_recipes() -> list[dict[str, Any]]:
+    from rippleops_ingest.mcp_pull import catalog_entries
+
+    return catalog_entries()

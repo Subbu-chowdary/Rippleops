@@ -210,23 +210,29 @@ func main() {
 			return
 		}
 		used, limit, storeKey, _ := st.SeatUsage(r.Context(), c.OrgID)
+		// What the person may do, read live: the web app builds its screens from this, never from the role name.
+		caps := capsOf(r.Context(), st, c, "")
 		writeJSON(w, map[string]any{
 			"user": u, "org": org, "claims": c,
-			"seats": map[string]any{"used": used, "limit": limit, "store_key": storeKey},
+			"seats":        map[string]any{"used": used, "limit": limit, "store_key": storeKey},
+			"capabilities": caps.List(), "console": caps.Console(),
 		})
 	})
 
 	registerGraphRoutes(mux, st, jwtSecret)
 	registerAgentRoutes(mux, st, jwtSecret, modelsFromEnv())
+	registerWorkflowRoutes(mux, st, jwtSecret)
 	registerMemoryRoutes(mux, st, jwtSecret)
 	registerAPIClientRoutes(mux, st, jwtSecret)
 	registerAuditRoutes(mux, st, jwtSecret)
+	registerRoleRoutes(mux, st, jwtSecret)
 
 	// P8: OAuth browser consent — authorize URL + PKCE; tokens stay vault-backed (refs only).
 	mux.HandleFunc("POST /v1/auth/oauth/{provider}/start", func(w http.ResponseWriter, r *http.Request) {
-		c, err := claimsFrom(r, jwtSecret)
+		// Signing a source in to RippleOps is managing sources, not something every member may do.
+		c, err := requireCap(r, jwtSecret, st, authz.CapSourcesManage)
 		if err != nil {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			writeCapErr(w, err)
 			return
 		}
 		provider := strings.ToLower(r.PathValue("provider"))
@@ -365,9 +371,10 @@ func main() {
 	})
 
 	mux.HandleFunc("GET /v1/auth/oauth/refs", func(w http.ResponseWriter, r *http.Request) {
-		c, err := claimsFrom(r, jwtSecret)
+		// Signing a source in to RippleOps is managing sources, not something every member may do.
+		c, err := requireCap(r, jwtSecret, st, authz.CapSourcesManage)
 		if err != nil {
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			writeCapErr(w, err)
 			return
 		}
 		refs, err := st.ListOAuthCredentialRefs(r.Context(), c.OrgID, r.URL.Query().Get("provider"))
@@ -379,7 +386,7 @@ func main() {
 	})
 
 	mux.HandleFunc("GET /v1/admin/users", func(w http.ResponseWriter, r *http.Request) {
-		c, err := requireAdmin(r, jwtSecret)
+		c, err := requireCap(r, jwtSecret, st, authz.CapMembersManage)
 		if err != nil {
 			http.Error(w, err.Error(), statusFor(err))
 			return
@@ -397,7 +404,7 @@ func main() {
 	})
 
 	mux.HandleFunc("GET /v1/admin/invites", func(w http.ResponseWriter, r *http.Request) {
-		c, err := requireAdmin(r, jwtSecret)
+		c, err := requireCap(r, jwtSecret, st, authz.CapMembersManage)
 		if err != nil {
 			http.Error(w, err.Error(), statusFor(err))
 			return
@@ -411,7 +418,7 @@ func main() {
 	})
 
 	mux.HandleFunc("POST /v1/admin/invites", func(w http.ResponseWriter, r *http.Request) {
-		c, err := requireAdmin(r, jwtSecret)
+		c, err := requireCap(r, jwtSecret, st, authz.CapMembersManage)
 		if err != nil {
 			http.Error(w, err.Error(), statusFor(err))
 			return
@@ -435,7 +442,7 @@ func main() {
 	})
 
 	mux.HandleFunc("GET /v1/admin/ingest-jobs", func(w http.ResponseWriter, r *http.Request) {
-		c, err := requireAdmin(r, jwtSecret)
+		c, err := requireCap(r, jwtSecret, st, authz.CapSourcesManage)
 		if err != nil {
 			http.Error(w, err.Error(), statusFor(err))
 			return
@@ -449,7 +456,7 @@ func main() {
 	})
 
 	mux.HandleFunc("POST /v1/admin/ingest-jobs", func(w http.ResponseWriter, r *http.Request) {
-		c, err := requireAdmin(r, jwtSecret)
+		c, err := requireCap(r, jwtSecret, st, authz.CapSourcesManage)
 		if err != nil {
 			http.Error(w, err.Error(), statusFor(err))
 			return
@@ -471,7 +478,7 @@ func main() {
 		svc := env("RIPPLEOPS_SERVICE_TOKEN", "")
 		tok := r.Header.Get(authz.HeaderServiceToken)
 		if !(svc != "" && authz.Equal(tok, svc)) {
-			if _, err := requireAdmin(r, jwtSecret); err != nil {
+			if _, err := requireCap(r, jwtSecret, st, authz.CapSourcesManage); err != nil {
 				http.Error(w, "unauthorized", http.StatusUnauthorized)
 				return
 			}
@@ -495,7 +502,7 @@ func main() {
 
 	// ADR-010 control plane: stage runs (service token or admin).
 	mux.HandleFunc("POST /v1/internal/stage-runs", func(w http.ResponseWriter, r *http.Request) {
-		if err := requireServiceOrAdmin(r, jwtSecret); err != nil {
+		if err := requireServiceOrCap(r, jwtSecret, st, authz.CapSourcesManage); err != nil {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -533,11 +540,12 @@ func main() {
 	})
 
 	mux.HandleFunc("GET /v1/admin/ingest-jobs/{id}/stages", func(w http.ResponseWriter, r *http.Request) {
-		if _, err := requireAdmin(r, jwtSecret); err != nil {
+		c, err := requireCap(r, jwtSecret, st, authz.CapSourcesManage)
+		if err != nil {
 			http.Error(w, err.Error(), statusFor(err))
 			return
 		}
-		runs, err := st.ListStageRunsForJob(r.Context(), r.PathValue("id"))
+		runs, err := st.ListStageRunsForJob(r.Context(), c.OrgID, r.PathValue("id"))
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -546,7 +554,7 @@ func main() {
 	})
 
 	mux.HandleFunc("PUT /v1/internal/connectors/{id}", func(w http.ResponseWriter, r *http.Request) {
-		if err := requireServiceOrAdmin(r, jwtSecret); err != nil {
+		if err := requireServiceOrCap(r, jwtSecret, st, authz.CapSourcesManage); err != nil {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -574,7 +582,7 @@ func main() {
 	})
 
 	mux.HandleFunc("PUT /v1/internal/connectors/{id}/cursor", func(w http.ResponseWriter, r *http.Request) {
-		if err := requireServiceOrAdmin(r, jwtSecret); err != nil {
+		if err := requireServiceOrCap(r, jwtSecret, st, authz.CapSourcesManage); err != nil {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -595,7 +603,7 @@ func main() {
 	})
 
 	mux.HandleFunc("POST /v1/internal/source-objects", func(w http.ResponseWriter, r *http.Request) {
-		if err := requireServiceOrAdmin(r, jwtSecret); err != nil {
+		if err := requireServiceOrCap(r, jwtSecret, st, authz.CapSourcesManage); err != nil {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -627,7 +635,7 @@ func main() {
 
 	// P2: durable stage queue — enqueue / claim / complete / fail / DLQ
 	mux.HandleFunc("POST /v1/internal/stage-queue/enqueue", func(w http.ResponseWriter, r *http.Request) {
-		if err := requireServiceOrAdmin(r, jwtSecret); err != nil {
+		if err := requireServiceOrCap(r, jwtSecret, st, authz.CapSourcesManage); err != nil {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -661,7 +669,7 @@ func main() {
 	})
 
 	mux.HandleFunc("POST /v1/internal/stage-queue/claim", func(w http.ResponseWriter, r *http.Request) {
-		if err := requireServiceOrAdmin(r, jwtSecret); err != nil {
+		if err := requireServiceOrCap(r, jwtSecret, st, authz.CapSourcesManage); err != nil {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -692,7 +700,7 @@ func main() {
 	})
 
 	mux.HandleFunc("POST /v1/internal/stage-queue/{id}/complete", func(w http.ResponseWriter, r *http.Request) {
-		if err := requireServiceOrAdmin(r, jwtSecret); err != nil {
+		if err := requireServiceOrCap(r, jwtSecret, st, authz.CapSourcesManage); err != nil {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -714,7 +722,7 @@ func main() {
 	})
 
 	mux.HandleFunc("POST /v1/internal/stage-queue/{id}/fail", func(w http.ResponseWriter, r *http.Request) {
-		if err := requireServiceOrAdmin(r, jwtSecret); err != nil {
+		if err := requireServiceOrCap(r, jwtSecret, st, authz.CapSourcesManage); err != nil {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -742,7 +750,7 @@ func main() {
 	})
 
 	mux.HandleFunc("GET /v1/admin/dead-letters", func(w http.ResponseWriter, r *http.Request) {
-		c, err := requireAdmin(r, jwtSecret)
+		c, err := requireCap(r, jwtSecret, st, authz.CapSourcesManage)
 		if err != nil {
 			http.Error(w, err.Error(), statusFor(err))
 			return
@@ -756,7 +764,7 @@ func main() {
 	})
 
 	mux.HandleFunc("POST /v1/admin/dead-letters/{id}/requeue", func(w http.ResponseWriter, r *http.Request) {
-		c, err := requireAdmin(r, jwtSecret)
+		c, err := requireCap(r, jwtSecret, st, authz.CapSourcesManage)
 		if err != nil {
 			http.Error(w, err.Error(), statusFor(err))
 			return
@@ -792,13 +800,14 @@ func parseInt64(s string) (int64, error) {
 	return strconv.ParseInt(s, 10, 64)
 }
 
-func requireServiceOrAdmin(r *http.Request, jwtSecret string) error {
+// requireServiceOrCap lets another RippleOps service in by its service token, or a person who holds the capability.
+func requireServiceOrCap(r *http.Request, jwtSecret string, st any, cp authz.Capability) error {
 	svc := env("RIPPLEOPS_SERVICE_TOKEN", "")
 	tok := r.Header.Get(authz.HeaderServiceToken)
 	if svc != "" && authz.Equal(tok, svc) {
 		return nil
 	}
-	_, err := requireAdmin(r, jwtSecret)
+	_, err := requireCap(r, jwtSecret, st, cp)
 	return err
 }
 
@@ -808,17 +817,6 @@ func claimsFrom(r *http.Request, secret string) (*authz.Claims, error) {
 		return nil, errors.New("unauthorized")
 	}
 	return authz.ParseJWT(secret, tok)
-}
-
-func requireAdmin(r *http.Request, secret string) (*authz.Claims, error) {
-	c, err := claimsFrom(r, secret)
-	if err != nil {
-		return nil, err
-	}
-	if !authz.HasRole(c, "admin") {
-		return nil, store.ErrForbidden
-	}
-	return c, nil
 }
 
 func writeStoreErr(w http.ResponseWriter, err error) {

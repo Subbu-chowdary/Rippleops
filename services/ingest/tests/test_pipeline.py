@@ -7,7 +7,7 @@ import httpx
 
 from rippleops_ingest.chunker import chunk_document
 from rippleops_ingest.embeddings import MockEmbedder, _fit_dims, make_embedder
-from rippleops_ingest.extract import extract_from_text
+from rippleops_ingest.rules_extract import extract_rules
 from rippleops_ingest.parse import parse_corpus
 from rippleops_ingest.pipeline import run_pipeline
 
@@ -25,7 +25,7 @@ def test_chunk_and_extract():
     docs = parse_corpus(CORPUS)
     chunks = chunk_document(docs[0])
     assert chunks
-    ex = extract_from_text(chunks[0].text + " LINE3-COMP SEAL-DV-22 MT-1042 pressure drop bin B-14", chunks[0].id)
+    ex = extract_rules(chunks[0].text + " LINE3-COMP SEAL-DV-22 MT-1042 pressure drop bin B-14", chunks[0].id)
     assert any(e["labels"] == ["Machine"] or e["labels"] == ["Part"] for e in ex.entities)
 
 

@@ -52,6 +52,34 @@ Relate rules that shape the code: one writer per store (hence one Go service own
 
 **Ingest.** A connector fetches documents. Python parses, chunks, embeds and extracts claims, drops content that is not relevant, then posts a batch to the graph with the internal service token. Work is tracked in Postgres stage tables so it can retry and dead-letter. The target graph travels as the request's store key.
 
+No language model is needed to build the graph:
+
+| Step | How | Setting |
+|---|---|---|
+| Parse | Text, Markdown, CSV, JSON, HTML (tags stripped), PDF (`pypdf`), Word (`python-docx`), Excel (`openpyxl`); pure Python, 20 MB cap, a damaged file is skipped | — |
+| Extract | Rules (`rules_extract.py`): part, machine, ticket and bin codes, lines, faults, people named in a role, e-mails and @handles. Typed relationships only where the text says how things relate (a ticket's entry: REPORTED_ON, OF_TYPE, HANDLED_BY, USES_PART; a sentence: STOCKED_IN with quantity, ON_LINE, OWNED_BY). Things that only appear together are not linked | `RIPPLEOPS_EXTRACT_MODE=rules` (default), `llm` or `auto`; extra code prefixes in `RIPPLEOPS_EXTRACT_PART_PREFIXES` and `RIPPLEOPS_EXTRACT_MACHINE_PREFIXES` |
+| Resolve | Each code is looked up in the graph (`/v1/graph/entity`) so a new document joins the part or machine that already exists | `RIPPLEOPS_EXTRACT_RESOLVE=off` to skip |
+| Relevance | Chunks without plant keywords are dropped unless they mention an entity | `RIPPLEOPS_RELEVANCE_GATE=off` keeps every chunk |
+| Embed | `local`: a multilingual model on this machine (fastembed, ONNX on CPU; `paraphrase-multilingual-MiniLM-L12-v2`, 384 numbers padded with zeros to the store's 768, which leaves cosine unchanged). Questions are embedded by the same model through ingest's internal `/v1/embed`, so search matches meaning, not only words. `mock` is a word hash; `gemini` uses the API | `RIPPLEOPS_EMBEDDING_MODE=local` on **both** ingest and graph; `pip install -r services/ingest/requirements-local-embed.txt`; `RIPPLEOPS_LOCAL_EMBED_MODEL` to change the model (then re-ingest) |
+
+Measured on the development Mac (Apple silicon, CPU only): first load about 10 s including a one-time 220 MB download, then about 6 ms per question. "The pump is making a grinding sound" scores 0.42 against "bearing noise on the drive end" and −0.02 against "canteen menu"; Telugu written in Latin letters lands near the same text (0.43 against 0.07). Vectors from different models are never compared: the memory store scores them 0.
+
+**Polling MCP servers** (`mcp_pull.py`, `poller.py`). RippleOps acts as an MCP client: it starts or connects to a source's MCP server, calls its read tools, and ingests what comes back like any other document.
+
+| Source | Server | Runs as | Tools RippleOps may call |
+|---|---|---|---|
+| Slack | korotovsky/slack-mcp-server 1.3.0 | `npx`, stdio | `channels_list`, `conversations_history`, `conversations_replies` |
+| Jira | sooperset/mcp-atlassian | `uvx`, stdio | `jira_search`, `jira_get_issue` |
+| Confluence | sooperset/mcp-atlassian | `uvx`, stdio | `confluence_search`, `confluence_get_page` |
+| GitHub | github/github-mcp-server, hosted | HTTPS | `list_issues`, `get_issue`, `search_issues` |
+| Any other | the server's URL | HTTPS | one tool named as a read (`list_`, `get_`, `search_`, `read_`, `fetch_`, `query_` …) with no write verb |
+
+- The command, arguments and tool list are fixed in code per source. Nothing in a connector's settings can change what runs, and a poll can never call a tool that writes.
+- A stdio server gets a minimal environment plus only the settings its recipe maps (for example the Slack token). Token settings are redacted whenever a connector leaves the service.
+- Each poll starts from where the last stopped (a watermark kept on the connector) and writes to the graph the first manual sync used. `store_key`, `watermark` and `last_tools_called` can only be set by the service.
+- Scheduled polling is off unless `RIPPLEOPS_CONNECTOR_POLL=on`, and then only for connectors with `poll_minutes` set (5 or more) that have been synced by hand once. A failure waits twice as long before the next try, up to six hours. Every stdio poll starts a Node or Python process, so keep intervals long on small machines.
+- Tested against a stand-in server over real stdio (`tests/fixtures/fake_slack_mcp.py`). The real Slack, Atlassian and GitHub servers have not been run against live accounts yet, so their tool argument shapes are taken from their documentation.
+
 **Graphs.** An organisation owns its default graph (the original store) and others as sibling directories `{org key}--{graph id}`. The browser names a graph in a header. The gateway asks Auth whether this user may open it and with what role, then swaps the store key. A graph the user may not open answers 404. Viewers cannot write.
 
 **Agents.** An agent is a stored definition (instructions, tool allow list, graph, models). For each turn Voice asks Auth for the agent's policy using the caller's own token. Gemini Live is shown only the allowed tools; typed requests for a missing tool are refused before any service is called; models must be on an operator's list. Every turn is recorded.

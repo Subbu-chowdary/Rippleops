@@ -55,6 +55,9 @@ def make_embedder() -> Embedder:
         log.info("embedder_mock", dims=embedding_dims(), env=_env_name())
         return MockEmbedder(dimensions=embedding_dims())
 
+    if mode == "local":
+        return LocalEmbedder(model_name=os.getenv("RIPPLEOPS_LOCAL_EMBED_MODEL", LOCAL_DEFAULT_MODEL), dimensions=embedding_dims())
+
     if mode == "auto" and not api_key:
         if _fail_loud() and not _allow_mock():
             raise RuntimeError(
@@ -118,6 +121,54 @@ class MockEmbedder:
         return [_hash_embed(t, self._dims) for t in texts]
 
 
+LOCAL_DEFAULT_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+
+
+class LocalEmbedder:
+    """Semantic embeddings on this machine (fastembed, ONNX on CPU): no language model, no API, no key.
+
+    The default model is multilingual (Hindi among others), 384 numbers per text, about 220 MB, downloaded once into
+    the fastembed cache. Vectors are padded with zeros to the store's size (768 by default): cosine similarity is the
+    same with or without the padding, and the graph's vector index keeps its size. Install with
+    ``pip install -r requirements-local-embed.txt``. Questions are embedded by the same model through ``/v1/embed``,
+    so set RIPPLEOPS_EMBEDDING_MODE=local for the graph service too. Changing the model needs a fresh ingest.
+    """
+
+    _models: dict[str, object] = {}
+
+    def __init__(self, model_name: str = LOCAL_DEFAULT_MODEL, dimensions: int = 768) -> None:
+        self._name = model_name
+        self._dims = dimensions
+
+    @property
+    def model(self) -> str:
+        return f"local:{self._name}"
+
+    @property
+    def dimensions(self) -> int:
+        return self._dims
+
+    def _engine(self):  # noqa: ANN202
+        if self._name not in LocalEmbedder._models:
+            try:
+                from fastembed import TextEmbedding
+            except ImportError as e:  # pragma: no cover - depends on the optional install
+                raise RuntimeError("local embeddings need fastembed: pip install -r requirements-local-embed.txt") from e
+            LocalEmbedder._models[self._name] = TextEmbedding(model_name=self._name)
+        return LocalEmbedder._models[self._name]
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        if not texts:
+            return []
+        out = []
+        for vec in self._engine().embed(texts):
+            v = [float(x) for x in vec]
+            if len(v) > self._dims:
+                raise RuntimeError(f"model gives {len(v)} numbers but the store holds {self._dims}; raise RIPPLEOPS_EMBEDDING_DIMS")
+            out.append(_l2_normalize(v) + [0.0] * (self._dims - len(v)))
+        return out
+
+
 class GeminiEmbedder:
     def __init__(self, api_key: str, model: str, dimensions: int = 768) -> None:
         self._api_key = api_key
@@ -158,9 +209,10 @@ class GeminiEmbedder:
             requests.append(req)
         payload = {"requests": requests}
         try:
+            # The key goes in a header, never the URL: the error log below would otherwise print it.
             r = httpx.post(
                 url,
-                params={"key": self._api_key},
+                headers={"x-goog-api-key": self._api_key},
                 json=payload,
                 timeout=60.0,
             )
@@ -190,7 +242,7 @@ class GeminiEmbedder:
         }
         if self._dims:
             body["outputDimensionality"] = self._dims
-        r = httpx.post(url, params={"key": self._api_key}, json=body, timeout=60.0)
+        r = httpx.post(url, headers={"x-goog-api-key": self._api_key}, json=body, timeout=60.0)
         r.raise_for_status()
         data = r.json()
         values = (data.get("embedding") or {}).get("values") or []

@@ -45,6 +45,11 @@ export type ConflictRef = {
   status?: string;
   values?: unknown[];
   claims?: ConflictClaim[];
+  /** Once decided: what was decided, when, by whom (a user id) and the reason given. */
+  resolution?: "prefer_a" | "prefer_b" | "scope_both" | "escalate";
+  resolved_at?: string;
+  resolved_by?: string;
+  resolution_note?: string;
 };
 
 export type Citation = { id: string; text: string; page?: number; doc_id?: string; language?: string };
@@ -63,6 +68,8 @@ export type Turn = {
   intent_ms?: number;
   retrieve_ms?: number;
   speak_ms?: number;
+  /** Live voice only: from the end of speech to the first audio, minus tool calls (Gemini listening, thinking and starting to speak). */
+  model_ms?: number;
   cache_hit?: boolean;
   intent: string;
   intent_source?: string;
@@ -92,12 +99,16 @@ export async function getSchema(): Promise<Schema> {
 
 export type ClaimConflict = ConflictRef;
 
-export async function getClaimConflicts(subject?: string): Promise<{
+/** Unresolved conflicts, or with status "all" every conflict including decided ones. */
+export async function getClaimConflicts(subject?: string, status?: "all"): Promise<{
   org_id?: string;
   conflicts: ClaimConflict[];
   status?: string;
 }> {
-  const q = subject ? `?subject=${encodeURIComponent(subject)}` : "";
+  const qs = new URLSearchParams();
+  if (subject) qs.set("subject", subject);
+  if (status) qs.set("status", status);
+  const q = qs.size ? `?${qs}` : "";
   const r = await fetch(`${API}/api/claims/contradictions${q}`, { headers: authHeaders() });
   if (!r.ok) throw new Error(await r.text());
   return r.json();
@@ -276,7 +287,73 @@ export type Connector = {
   last_error?: string | null;
   capabilities?: { tools?: { name: string; description?: string }[]; resources?: { uri: string; name?: string }[] };
   metadata?: Record<string, unknown>;
+  /** The last twenty syncs, newest first. */
+  history?: SyncRun[];
+  /** When the scheduler will sync next; absent when nothing is scheduled. */
+  next_sync_at?: string | null;
+  /** Where the approval of this source's MCP tools stands; absent for sources that do not use MCP tools. */
+  tools_state?: ToolsState | null;
 };
+
+export type ToolsState = { state: "none" | "approved" | "needs_review"; approved: string[]; approved_by: string; approved_at: string; first_use: boolean; changed: string[]; removed: string[] };
+export type ServerTool = { name: string; description: string; params: string[]; hint: "read_only" | "writes" | "unknown"; approvable: boolean; reason: string; approved: boolean; changed: boolean };
+
+/** Ask the server what tools it offers now (nothing is called). */
+export async function discoverTools(id: string): Promise<{ tools: ServerTool[]; tools_state: ToolsState }> {
+  const r = await fetch(`${API}/api/connectors/${encodeURIComponent(id)}/tools/discover`, { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: "{}" });
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
+}
+
+/** Before anything is saved: can this address be reached, and what does it offer? Nothing is called or stored. */
+export async function probeServer(endpoint: string, authorization?: string): Promise<{ reachable: boolean; tool_count: number; tools: ServerTool[] }> {
+  const r = await fetch(`${API}/api/connectors/probe`, {
+    method: "POST",
+    headers: authHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ endpoint, ...(authorization ? { auth_headers: { Authorization: authorization } } : {}) }),
+  });
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
+}
+
+/** Begin signing in to a remote MCP server that uses OAuth. Open `authorize_url`; the server sends the person back to `redirectUri`. */
+export async function startMcpSignIn(id: string, redirectUri: string): Promise<{ authorize_url?: string; signed_in?: boolean }> {
+  const r = await fetch(`${API}/api/connectors/${encodeURIComponent(id)}/oauth/start`, { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ redirect_uri: redirectUri }) });
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
+}
+
+/** The browser is back from the server's sign-in page with a code (or a refusal). */
+export async function completeMcpSignIn(p: { state: string; code?: string; error?: string }): Promise<{ signed_in: boolean; connector_id: string }> {
+  const r = await fetch(`${API}/api/connectors/oauth/complete`, { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify(p) });
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
+}
+
+/** Approve exactly these tools, as the server offers them now. */
+export async function approveTools(id: string, tools: string[]): Promise<{ tools: ServerTool[]; tools_state: ToolsState }> {
+  const r = await fetch(`${API}/api/connectors/${encodeURIComponent(id)}/tools/approve`, { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ tools }) });
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
+}
+
+async function errorText(r: Response): Promise<string> {
+  const t = await r.text();
+  try {
+    return String((JSON.parse(t) as { error?: string }).error || t);
+  } catch {
+    return t;
+  }
+}
+
+export type SyncRun = { at: string; status: "ok" | "failed"; docs?: number; chunks?: number; seconds?: number; error?: string; job_id?: string };
+
+/** Disconnect a source: its settings and stored sign-in details go; what it already taught the graph stays. */
+export async function deleteConnector(id: string): Promise<{ note: string }> {
+  const r = await fetch(`${API}/api/connectors/${encodeURIComponent(id)}`, { method: "DELETE", headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
 
 export type CatalogItem = {
   id: string;
@@ -287,7 +364,7 @@ export type CatalogItem = {
   mode: string;
   transport: string;
   fields: string[];
-  capabilities: { indexing?: boolean; tools?: boolean };
+  capabilities: { indexing?: boolean; tools?: boolean; poll?: boolean };
 };
 
 export async function listConnectors() {
@@ -408,11 +485,36 @@ export type ProposalRow = {
   created_at?: string;
 };
 
-/** This organisation's work-order proposals and their outcomes, newest first. */
-export async function listProposals(): Promise<{ proposals: ProposalRow[] }> {
-  const r = await fetch(`${API}/api/actions/proposals`, { headers: authHeaders() });
+export type ProposalFilters = { q?: string; group?: string; machine?: string; assignee?: string; from?: string; to?: string; before?: string; limit?: number };
+
+export type ProposalPage = {
+  proposals: ProposalRow[];
+  /** Everything that matches the filters, not only this page. */
+  total: number;
+  /** Matches per status group with every filter except the status applied, for the tabs. */
+  counts: { all: number; awaiting: number; done: number; attention: number };
+  /** What the person can filter by, taken from everything they may see. */
+  machines: string[];
+  assignees: string[];
+  /** Pass as `before` for the next page; absent on the last. */
+  next_before?: string;
+};
+
+/** This organisation's work-order proposals and their outcomes, newest first, filtered and paged by the server. */
+export async function listProposals(f: ProposalFilters = {}): Promise<ProposalPage> {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(f)) if (v !== undefined && v !== "" && v !== "all") qs.set(k, String(v));
+  const r = await fetch(`${API}/api/actions/proposals${qs.size ? `?${qs}` : ""}`, { headers: authHeaders() });
   if (!r.ok) throw new Error(await r.text());
-  return r.json();
+  const body = (await r.json()) as Partial<ProposalPage>;
+  return {
+    proposals: body.proposals ?? [],
+    total: body.total ?? body.proposals?.length ?? 0,
+    counts: body.counts ?? { all: body.proposals?.length ?? 0, awaiting: 0, done: 0, attention: 0 },
+    machines: body.machines ?? [],
+    assignees: body.assignees ?? [],
+    next_before: body.next_before,
+  };
 }
 
 export type OverviewResponse = GraphBundle & {
@@ -436,4 +538,109 @@ export async function getRelationshipSummary(): Promise<{ groups: RelationshipGr
   const r = await fetch(`${API}/api/graph/relationships/summary`, { headers: authHeaders() });
   if (!r.ok) throw new Error(await r.text());
   return r.json();
+}
+
+export type GNode = { id: string; labels?: string[]; properties?: Record<string, unknown> };
+export type Relation = { type: string; direction: "out" | "in"; node: GNode; properties?: Record<string, unknown> };
+export type SourceDoc = { id: string; title?: string; connector_id?: string; source_path?: string; chunks: number };
+export type EntityDetail = { node: GNode; relations: Relation[]; documents: SourceDoc[] };
+export type PathResult = { from: string; to: string; found: boolean; nodes: GNode[]; edges: { id?: string; type: string; from: string; to: string }[] };
+export type Hierarchy = { node?: GNode; ancestors: GNode[]; children: GNode[] };
+
+/** Thrown for an entity that does not exist or the person may not see (the server answers 404 for both). */
+export class NotFoundError extends Error {}
+
+async function graphGet<T>(path: string, qs: URLSearchParams): Promise<T> {
+  const r = await fetch(`${API}/api/graph/${path}?${qs}`, { headers: authHeaders() });
+  if (r.status === 404) throw new NotFoundError("not found");
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+/** One entity: its properties, relationships both ways and the documents that mention it. */
+export function getEntity(id: string): Promise<EntityDetail> {
+  return graphGet("entity", new URLSearchParams({ id }));
+}
+
+/** Entities by name, code or id, best match first; optionally only some kinds. */
+export async function findEntities(q: string, kinds: string[] = [], limit = 8): Promise<GNode[]> {
+  const qs = new URLSearchParams({ q, limit: String(limit) });
+  for (const k of kinds) qs.append("kind", k);
+  return (await graphGet<{ entities: GNode[] }>("entities", qs)).entities ?? [];
+}
+
+/** The shortest chain of relationships between two entities. */
+export function findPath(from: string, to: string, maxHops = 6): Promise<PathResult> {
+  return graphGet("path", new URLSearchParams({ from, to, max_hops: String(maxHops) }));
+}
+
+/** Where an entity sits in the plant tree (ancestors, children); with no id, the roots. */
+export function getHierarchy(id = ""): Promise<Hierarchy> {
+  return graphGet("hierarchy", new URLSearchParams(id ? { id } : {}));
+}
+
+export type CustomEntityType = { kind: string; label?: string; pattern: string; id_prefix: string };
+export type SemanticsConfig = { part_prefixes: string[]; machine_prefixes: string[]; entities: CustomEntityType[]; updated_at?: string };
+export type SemanticsInfo = {
+  config: SemanticsConfig;
+  builtin: {
+    entity_kinds: { kind: string; how: string; prefixes: string[] }[];
+    relationships: { type: string; from: string; to: string; when: string }[];
+    never_linked: string;
+  };
+  limits: { entities: number; prefixes: number };
+};
+
+/** This organisation's own extraction rules, with the built-in ones for reference. */
+export async function getSemantics(): Promise<SemanticsInfo> {
+  const r = await fetch(`${API}/api/semantics`, { headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+/** Save the organisation's rules; they apply to the next document ingested. A refused rule says why. */
+export async function saveSemantics(config: SemanticsConfig): Promise<SemanticsConfig> {
+  const r = await fetch(`${API}/api/semantics`, { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify(config) });
+  const text = await r.text();
+  if (!r.ok) {
+    let msg = text;
+    try {
+      msg = (JSON.parse(text) as { error?: string }).error ?? text;
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(msg);
+  }
+  return (JSON.parse(text) as { config: SemanticsConfig }).config;
+}
+
+export type IngestJob = { id: string; workflow_id?: string; status: string; stage: string; detail?: unknown; created_at: string; updated_at: string };
+export type StageRun = { id: number; job_id: string; stage: string; status: string; attempt: number; error?: string | null; connector_id?: string; external_id?: string; created_at: string; updated_at: string };
+export type DeadLetter = { id: number; job_id: string; stage: string; attempts: number; last_error?: string | null; connector_id?: string; external_id?: string; created_at: string; resolved_at?: string | null };
+
+/** This organisation's recent ingest runs, newest first. */
+export async function listIngestJobs(): Promise<IngestJob[]> {
+  const r = await fetch(`${API}/v1/admin/ingest-jobs`, { headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
+  return ((await r.json()) as { jobs?: IngestJob[] }).jobs ?? [];
+}
+
+/** What each stage of one run did: its status, attempts and the error when it failed. */
+export async function getJobStages(id: string): Promise<StageRun[]> {
+  const r = await fetch(`${API}/v1/admin/ingest-jobs/${encodeURIComponent(id)}/stages`, { headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
+  return ((await r.json()) as { stages?: StageRun[] }).stages ?? [];
+}
+
+/** Work that failed for good and waits for a person to retry it. */
+export async function listDeadLetters(): Promise<DeadLetter[]> {
+  const r = await fetch(`${API}/v1/admin/dead-letters`, { headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
+  return ((await r.json()) as { dead_letters?: DeadLetter[] }).dead_letters ?? [];
+}
+
+/** Put a failed piece of work back in the queue. */
+export async function requeueDeadLetter(id: number): Promise<void> {
+  const r = await fetch(`${API}/v1/admin/dead-letters/${id}/requeue`, { method: "POST", headers: authHeaders() });
+  if (!r.ok) throw new Error(await r.text());
 }

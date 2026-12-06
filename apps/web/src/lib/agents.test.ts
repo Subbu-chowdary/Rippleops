@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  canManageAgents, emptyInput, inputFromAgent, inputFromTemplate, pickableAgents, selectAgent, selectedAgentId, toolLabels, validateInput, writesData,
+  emptyInput, inputFromAgent, inputFromTemplate, pickableAgents, selectAgent, selectedAgentId, toolLabels, validateInput, writesData,
   type Agent, type AgentTool, type AgentTemplate,
 } from "./agents";
 
@@ -19,12 +19,6 @@ beforeEach(() => {
     removeItem: (k: string) => void memory.delete(k),
     clear: () => memory.clear(), key: () => null, length: 0,
   } as Storage;
-});
-
-describe("who may build agents", () => {
-  it("is organisation admins only", () => {
-    expect([canManageAgents("admin"), canManageAgents("operator"), canManageAgents("viewer"), canManageAgents(undefined)]).toEqual([true, false, false, false]);
-  });
 });
 
 describe("pickableAgents", () => {

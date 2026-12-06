@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countByFilter, describeStatus, filterActivity } from "./activity";
+import { describeStatus, narrowing, NO_FILTERS } from "./activity";
 import type { ProposalRow } from "./api";
 
 const row = (o: Partial<ProposalRow>): ProposalRow => ({ id: "p1", machine_code: "LINE3-COMP", assignee: "Ravi", confirmed: false, ...o });
@@ -11,15 +11,9 @@ describe("activity", () => {
     expect(describeStatus(row({ status: "FAILED" })).group).toBe("attention");
     expect(describeStatus(row({ status: "UNKNOWN_OUTCOME" })).label).toBe("Check outcome");
   });
-  it("filters by group and by search text", () => {
-    const rows = [row({ id: "a", status: "SUCCEEDED", confirmed: true, external_id: "WO-9" }), row({ id: "b", status: "PROPOSED", assignee: "Suresh" })];
-    expect(filterActivity(rows, "done", "").map((r) => r.id)).toEqual(["a"]);
-    expect(filterActivity(rows, "all", "suresh").map((r) => r.id)).toEqual(["b"]);
-    expect(filterActivity(rows, "all", "wo-9").map((r) => r.id)).toEqual(["a"]);
-    expect(filterActivity(rows, "awaiting", "wo-9")).toEqual([]);
-  });
-  it("counts each group", () => {
-    const c = countByFilter([row({ status: "SUCCEEDED" }), row({ status: "FAILED" }), row({ status: "PROPOSED" }), row({ status: "PROPOSED" })]);
-    expect(c).toEqual({ all: 4, awaiting: 2, done: 1, attention: 1 });
+  it("counts what narrows the list, not the status tab", () => {
+    expect(narrowing(NO_FILTERS)).toBe(0);
+    expect(narrowing({ ...NO_FILTERS, group: "done" })).toBe(0);
+    expect(narrowing({ ...NO_FILTERS, q: "  ", machine: "PUMP-7", from: "2026-12-01" })).toBe(2);
   });
 });

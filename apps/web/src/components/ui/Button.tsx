@@ -7,8 +7,8 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 const VARIANT = {
-  primary: "bg-blue text-on-accent hover:bg-blue-deep",
-  secondary: "border border-line bg-surface text-fg hover:bg-fg/[0.06]",
+  primary: "bg-primary text-on-primary hover:bg-blue-deep shadow-[0_1px_2px_rgba(10,2,39,0.06)]",
+  secondary: "border border-line-control bg-surface text-fg hover:bg-sunken",
   ghost: "text-muted hover:bg-fg/[0.06] hover:text-fg",
   danger: "border border-danger/40 text-danger hover:bg-danger/10",
 } as const;
@@ -20,7 +20,7 @@ export function Button({ variant = "secondary", size = "md", className, type = "
       type={type}
       {...rest}
       className={cx(
-        "pressable inline-flex items-center justify-center gap-2 rounded-md font-semibold disabled:cursor-not-allowed disabled:opacity-50",
+        "pressable inline-flex items-center justify-center gap-2 rounded-full font-medium disabled:cursor-not-allowed disabled:opacity-50",
         size === "lg" ? "min-h-14 px-6 text-base" : "touch px-4 text-sm",
         VARIANT[variant],
         className,

@@ -61,8 +61,8 @@ func registerAuditRoutes(mux *http.ServeMux, st auditStore, jwtSecret string) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return nil
 		}
-		if !authz.HasRole(c, "admin") {
-			http.Error(w, "only organisation admins can read the audit trail", http.StatusForbidden)
+		if !can(r.Context(), st, c, authz.CapAuditView) {
+			http.Error(w, "you do not have permission to read the audit trail", http.StatusForbidden)
 			return nil
 		}
 		return c

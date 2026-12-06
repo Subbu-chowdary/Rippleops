@@ -27,7 +27,7 @@ test.describe("keyboard and motion", () => {
   });
 
   test("every interactive control shows a visible focus ring", async ({ page }) => {
-    await openApp(page, "/app");
+    await openApp(page, "/app/ask");
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible(); // let the page settle before the first Tab
     await page.keyboard.press("Tab");
     const outline = await page.evaluate(() => {

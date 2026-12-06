@@ -39,12 +39,20 @@
   --color-subtle: var(--subtle);
   --color-on-accent: var(--on-accent);
   --color-line: var(--line);
+  --color-hairline: var(--hairline);
+  --color-line-control: var(--line-control);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
   --color-blue: var(--blue);
   --color-blue-soft: var(--blue-soft);
   --color-blue-deep: var(--blue-deep);
   --color-danger: var(--danger);
   --color-ok: var(--ok);
   --color-warn: var(--warn);
+  /* Corner scale measured on the references: controls 8, cards 12, the composer and sheets 16, pills fully round. */
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
   --font-display: var(--font-display);
   --font-body: var(--font-body);
   --font-mono: var(--font-mono);
@@ -80,4 +88,124 @@
   .tabular {
     font-variant-numeric: tabular-nums;
   }
+}
+
+/* Shiny Text sweep (src/bits/ShinyText.tsx); never runs with reduced motion because the component renders plain text. */
+@keyframes shine {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/*
+ * The frame. In dark on a laptop-sized screen the working area is a rounded panel set in a darker frame (as in the
+ * reference): the panel carries a faint grain and a hairline ring, and the sidebar sits on the frame itself. Light and
+ * phones stay full-bleed. --shell-inset is what pages that fill the screen subtract from their height.
+ */
+:root {
+  --shell-gap: 0px;
+  --shell-radius: 0px;
+  --shell-inset: 0px;
+}
+@media (min-width: 640px) {
+  :root[data-theme="dark"] {
+    /* Measured from the reference: the panel is inset 0.88% of the window width, its corners are 0.97%, the sidebar is 19.1%. */
+    --shell-gap: clamp(10px, 0.88vw, 18px);
+    --shell-radius: clamp(12px, 0.97vw, 18px);
+    --shell-inset: calc(var(--shell-gap) * 2);
+  }
+}
+.shell-root {
+  background-color: var(--frame);
+}
+.shell-panel {
+  position: relative;
+  margin: var(--shell-gap) var(--shell-gap) var(--shell-gap) 0;
+  border-radius: var(--shell-radius);
+  background-color: var(--canvas);
+  background-image: var(--grain);
+  background-size: 160px 160px;
+  box-shadow: 0 0 0 1px var(--shell-ring);
+  overflow: clip;
+}
+.shell-side {
+  background-color: var(--surface-sunken);
+}
+:root[data-theme="dark"] .shell-side {
+  background-color: transparent;
+  border-color: transparent;
+}
+.shell-fill {
+  height: calc(100dvh - 7.5rem);
+}
+.shell-fill-bare {
+  height: calc(100dvh - 3.5rem);
+}
+@media (min-width: 640px) {
+  .shell-fill {
+    height: calc(100dvh - 3.5rem - var(--shell-inset));
+  }
+}
+.shell-fill-bare {
+  height: calc(100dvh - 3.5rem - var(--shell-inset));
+}
+.shell-panel-solo {
+  margin-left: var(--shell-gap);
+}
+
+@media (min-width: 90rem) {
+  :root[data-theme="dark"] .shell-side {
+    width: clamp(248px, 19.1vw, 330px);
+  }
+}
+
+/* Voice mode backdrop (sizes are shares of the panel: it is a size container). */
+.voice-light {
+  background: linear-gradient(to bottom, rgb(255 255 255 / 0.05), rgb(255 255 255 / 0.04) 30%, rgb(255 255 255 / 0.012) 52%, transparent 64%);
+}
+:root:not([data-theme="dark"]) .voice-light {
+  background: radial-gradient(ellipse 60cqw 50cqh at 50% 38cqh, var(--voice-glow), transparent 70%);
+}
+/* Soft angled beams (period about 9% of the width, leaning like the reference), kept to the sides... */
+.voice-light::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(112deg, transparent 0, transparent 1.2cqw, var(--voice-ray) 4.6cqw, transparent 8cqw, transparent 9.2cqw);
+  -webkit-mask-image: linear-gradient(to bottom, black, transparent 66%);
+  mask-image: linear-gradient(to bottom, black, transparent 66%);
+}
+/* ...with a dark lane through the middle that leans the same way, so the top centre stays dark behind the sphere. */
+.voice-light::after {
+  content: "";
+  position: absolute;
+  top: -2cqh;
+  left: 50cqw;
+  width: 26cqw;
+  height: 74cqh;
+  transform-origin: 50% 0;
+  transform: skewX(-22deg);
+  background: linear-gradient(to bottom, rgb(23 23 23 / 0.95), rgb(23 23 23 / 0.8) 55%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent, black 35% 65%, transparent);
+  mask-image: linear-gradient(to right, transparent, black 35% 65%, transparent);
+}
+:root:not([data-theme="dark"]) .voice-light::before,
+:root:not([data-theme="dark"]) .voice-light::after {
+  display: none;
+}
+.voice-grain {
+  background-image: var(--grain-strong);
+  background-size: 200px 200px;
+  mix-blend-mode: overlay;
+  opacity: 0.13;
+}
+:root:not([data-theme="dark"]) .voice-grain {
+  display: none;
+}
+.voice-pill {
+  background-color: color-mix(in srgb, var(--fg) 9%, var(--canvas));
+  border: 1px solid color-mix(in srgb, var(--fg) 14%, transparent);
 }

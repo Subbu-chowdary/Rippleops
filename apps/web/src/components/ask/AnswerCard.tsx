@@ -1,7 +1,8 @@
+import { SpotlightCard } from "../../bits/SpotlightCard";
 import { FileText, GitBranch, ListTree, ThumbsDown, ThumbsUp } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { Turn } from "../../lib/api";
-import { describeConflict, followUps, intentLabel, localeLabel, sourceLanguages, stripInlineCite } from "../../lib/askModel";
+import { describeConflict, followUps, intentLabel, localeLabel, sourceLabel, sourceLanguages, stripInlineCite } from "../../lib/askModel";
 import { Button, StatusChip, cx } from "../ui";
 import { LatencyStrip } from "./LatencyStrip";
 import type { EvidenceTab } from "./EvidencePanel";
@@ -19,11 +20,6 @@ type Props = {
   onFollowUp: (text: string) => void;
 };
 
-function shortName(id: string): string {
-  const base = id.split("/").pop() ?? id;
-  return base.length > 26 ? `${base.slice(0, 24)}…` : base;
-}
-
 /** One answer: the text, the sources it rests on, conflicts that block action, and what to ask next. */
 export function AnswerCard({ turn, lang, isLast, feedback, selectedSource, onFeedback, onOpenEvidence, onFollowUp }: Props) {
   const citations = turn.citations ?? turn.evidence?.chunks ?? [];
@@ -34,38 +30,56 @@ export function AnswerCard({ turn, lang, isLast, feedback, selectedSource, onFee
   const suggestions = isLast ? followUps(turn) : [];
 
   return (
-    <article className="space-y-3 rounded-xl border border-line bg-surface p-4 sm:p-5">
-      <div className="flex flex-wrap items-center gap-1.5">
-        {turn.agent_name && <StatusChip tone="info">{turn.agent_name}</StatusChip>}
-        {turn.refused ? <StatusChip tone="warn">Not allowed for this agent</StatusChip> : <StatusChip>{intentLabel(turn.intent)}</StatusChip>}
-        {turn.via === "live" && <StatusChip tone="ok">Gemini Live</StatusChip>}
-        <StatusChip>{localeLabel(lang)}</StatusChip>
-        {sources.length > 0 && <StatusChip>Sources in {sources.join(", ")}</StatusChip>}
+    <article aria-label="Answer" className="space-y-3">
+      {/* One quiet line says what this is; chips only for the things that need attention. */}
+      <header className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-subtle">
+        <span aria-hidden className="flex h-6 w-6 items-center justify-center rounded-full bg-blue/10 text-blue-soft">
+          <svg viewBox="0 0 24 24" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2">
+            <circle cx="12" cy="12" r="9" opacity="0.35" />
+            <circle cx="12" cy="12" r="5" opacity="0.7" />
+            <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+          </svg>
+        </span>
+        <span className="font-semibold text-fg">{turn.agent_name ?? "RippleOps"}</span>
+        <span>
+          {[turn.refused ? null : intentLabel(turn.intent), turn.via === "live" ? "Live voice" : null, localeLabel(lang), sources.length ? `sources in ${sources.join(", ")}` : null]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+        {turn.refused && <StatusChip tone="warn">Not allowed for this agent</StatusChip>}
         {turn.interrupted && <StatusChip tone="warn">Interrupted</StatusChip>}
         {isSearch && citations.length === 0 && <StatusChip tone="warn">No supporting record</StatusChip>}
-      </div>
+      </header>
 
+      <div className="space-y-3 sm:pl-8">
       <p className="max-w-[60ch] text-base leading-relaxed text-fg">{stripInlineCite(turn.spoken_text)}</p>
 
       {citations.length > 0 && (
-        <ul aria-label="Sources" className="flex flex-wrap gap-1.5">
-          {citations.slice(0, 6).map((c, i) => (
+        // Sources as result cards, the way Glean shows "View sources": a number, the document, two lines of what it says.
+        <ul aria-label="Sources" className="grid gap-2 sm:grid-cols-2">
+          {citations.slice(0, 4).map((c, i) => (
             <li key={c.id}>
-              <button
-                type="button"
+              <SpotlightCard
                 title={c.doc_id ?? c.id}
                 aria-pressed={selectedSource === i}
                 onClick={() => onOpenEvidence("sources", i)}
                 className={cx(
-                  "pressable inline-flex min-h-8 max-w-[220px] items-center gap-1.5 rounded-md border px-2 text-sm hover:bg-fg/[0.06]",
-                  selectedSource === i ? "border-blue bg-blue/10 text-fg" : "border-line text-muted",
+                  "pressable flex h-full w-full gap-3 rounded-xl border bg-surface p-3 text-left hover:border-fg/20 hover:shadow-[0_1px_2px_rgba(10,2,39,0.05)]",
+                  selectedSource === i ? "border-blue ring-2 ring-blue/20" : "border-line",
                 )}
               >
-                <FileText aria-hidden size={14} className="shrink-0" />
-                <span className="sr-only">Source</span>
-                <span className="font-semibold text-fg">{i + 1}</span>
-                <span className="truncate">{shortName(c.doc_id ?? c.id)}</span>
-              </button>
+                <span aria-hidden className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-blue/10 text-xs font-semibold text-blue-soft">
+                  {i + 1}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="sr-only">Source {i + 1}: </span>
+                  <span className="flex items-center gap-1.5 text-sm font-medium text-fg">
+                    <FileText aria-hidden size={14} className="shrink-0 text-subtle" />
+                    <span className="truncate">{sourceLabel(c)}</span>
+                  </span>
+                  <span className="mt-0.5 line-clamp-2 text-xs text-muted">{stripInlineCite(c.text ?? "").replace(/\s+/g, " ")}</span>
+                </span>
+              </SpotlightCard>
             </li>
           ))}
         </ul>
@@ -94,7 +108,7 @@ export function AnswerCard({ turn, lang, isLast, feedback, selectedSource, onFee
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line pt-3">
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-2 text-xs text-subtle">
         <LatencyStrip turn={turn} />
         <span className="flex-1" />
         {hasPath && (
@@ -129,11 +143,13 @@ export function AnswerCard({ turn, lang, isLast, feedback, selectedSource, onFee
         </span>
       </div>
 
+      </div>
+
       {suggestions.length > 0 && (
-        <ul aria-label="Follow-up questions" className="flex flex-wrap gap-2">
+        <ul aria-label="Follow-up questions" className="flex flex-wrap gap-2 sm:pl-8">
           {suggestions.map((s) => (
             <li key={s}>
-              <button type="button" onClick={() => onFollowUp(s)} className="pressable touch rounded-full border border-line px-3 text-sm text-fg hover:border-blue/60 hover:bg-fg/[0.04]">
+              <button type="button" onClick={() => onFollowUp(s)} className="pressable touch rounded-md border border-line px-3 text-sm text-fg hover:border-fg/30 hover:bg-sunken">
                 {s}
               </button>
             </li>

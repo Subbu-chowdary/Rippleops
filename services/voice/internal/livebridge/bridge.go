@@ -186,7 +186,7 @@ func (b *Bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s := &session{
 		b:         b,
 		conn:      conn,
-		tc:        agent.ToolContext{OrgID: r.Header.Get(authz.HeaderOrgID), StoreKey: r.Header.Get(authz.HeaderStoreKey), Language: lang, Policy: policy},
+		tc:        agent.ToolContext{OrgID: r.Header.Get(authz.HeaderOrgID), StoreKey: r.Header.Get(authz.HeaderStoreKey), UserID: r.Header.Get(authz.HeaderUserID), Language: lang, Policy: policy},
 		policy:    policy,
 		memory:    b.Memory.Preferences(r.Context(), authz.BearerToken(r)),
 		userID:    r.Header.Get(authz.HeaderUserID),

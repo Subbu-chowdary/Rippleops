@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/rippleops/rippleops/services/graph/internal/api"
 	"github.com/rippleops/rippleops/services/graph/internal/fast"
 	"github.com/rippleops/rippleops/services/graph/internal/graph"
+	"github.com/rippleops/rippleops/services/graph/internal/loader"
 )
 
 func main() {
@@ -69,6 +71,12 @@ func main() {
 	}
 	if srv.ServiceToken == "" {
 		log.Warn("RIPPLEOPS_SERVICE_TOKEN empty — graph mutations will return 503")
+	}
+	// Local embeddings: documents are embedded by ingest's local model, so questions must be too.
+	if strings.EqualFold(env("RIPPLEOPS_EMBEDDING_MODE", ""), "local") {
+		u := env("RIPPLEOPS_QUERY_EMBED_URL", strings.TrimRight(env("INGEST_SERVICE_URL", "http://127.0.0.1:8084"), "/")+"/v1/embed")
+		srv.QueryEmbed = &loader.RemoteEmbedder{URL: u, ServiceToken: srv.ServiceToken}
+		log.Info("graph query embeddings from the local model", "url", u)
 	}
 	httpServer := &http.Server{Addr: addr, Handler: srv.Handler(), ReadHeaderTimeout: 5 * time.Second}
 

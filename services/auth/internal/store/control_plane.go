@@ -122,12 +122,13 @@ func (s *Store) RecordStageRun(ctx context.Context, orgID, jobID, connectorID, e
 	return &r, err
 }
 
-// ListStageRunsForJob returns stage history for a job.
-func (s *Store) ListStageRunsForJob(ctx context.Context, jobID string) ([]StageRun, error) {
+// ListStageRunsForJob returns stage history for one of this organisation's jobs. Another organisation's job id
+// returns nothing.
+func (s *Store) ListStageRunsForJob(ctx context.Context, orgID, jobID string) ([]StageRun, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT id, job_id, org_id, COALESCE(connector_id,''), COALESCE(external_id,''),
 			COALESCE(source_version,''), stage, status, idempotency_key, attempt, error, detail, created_at, updated_at
-		FROM ingestion_stage_runs WHERE job_id=$1 ORDER BY id ASC`, jobID)
+		FROM ingestion_stage_runs WHERE job_id=$1 AND org_id=$2 ORDER BY id ASC`, jobID, orgID)
 	if err != nil {
 		return nil, err
 	}

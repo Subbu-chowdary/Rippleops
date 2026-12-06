@@ -8,3 +8,4 @@ export { Skeleton, SkeletonText } from "./Skeleton";
 export { StatusChip } from "./StatusChip";
 export { cx } from "./cx";
 export { Sheet } from "./Sheet";
+export { Switch } from "./Switch";

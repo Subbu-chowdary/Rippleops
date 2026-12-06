@@ -85,6 +85,10 @@ func main() {
 	mux.Handle("/v1/agent-runs/", proxy(authURL, "", "", ""))
 	mux.Handle("/api/agents", proxy(authURL, "/api/agents", "/v1/agents", ""))
 	mux.Handle("/api/agents/", proxy(authURL, "/api/agents", "/v1/agents", ""))
+	mux.Handle("/v1/workflows", proxy(authURL, "", "", ""))
+	mux.Handle("/v1/workflows/", proxy(authURL, "", "", ""))
+	mux.Handle("/api/workflows", proxy(authURL, "/api/workflows", "/v1/workflows", ""))
+	mux.Handle("/api/workflows/", proxy(authURL, "/api/workflows", "/v1/workflows", ""))
 	mux.Handle("/api/agent-runs", proxy(authURL, "/api/agent-runs", "/v1/agent-runs", ""))
 	mux.Handle("/api/agent-runs/", proxy(authURL, "/api/agent-runs", "/v1/agent-runs", ""))
 	mux.Handle("/v1/audit-events", proxy(authURL, "", "", ""))
@@ -100,7 +104,7 @@ func main() {
 	mux.Handle("/api/graphs", proxy(authURL, "/api/graphs", "/v1/graphs", ""))
 	mux.Handle("/api/graphs/", proxy(authURL, "/api/graphs", "/v1/graphs", ""))
 	mux.Handle("/v1/admin/", proxy(authURL, "", "", ""))
-	mux.Handle("/v1/graph/", proxy(graphURL, "/v1/graph", "", ""))
+	mux.Handle("/v1/graph/", proxy(graphURL, "", "", "")) // the graph service serves /v1/graph/* as is
 	mux.Handle("/v1/search", proxy(graphURL, "", "", ""))
 	mux.Handle("/v1/search/", proxy(graphURL, "", "", ""))
 	mux.Handle("/v1/schema", proxy(graphURL, "", "", ""))
@@ -120,6 +124,7 @@ func main() {
 	mux.Handle("/v1/connectors", mut(proxy(ingestURL, "", "", serviceToken)))
 	mux.Handle("/v1/connectors/", mut(proxy(ingestURL, "", "", serviceToken)))
 	mux.Handle("/v1/mcp/", mut(proxy(ingestURL, "/v1/mcp", "/v1/mcp", serviceToken)))
+	mux.Handle("/v1/semantics", mut(proxy(ingestURL, "", "", serviceToken)))
 	mux.Handle("/v1/webhooks/", proxy(ingestURL, "", "", ""))
 	mux.Handle("/v1/live/", proxy(voiceURL, "", "", ""))
 	mux.Handle("POST /v1/turn", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -153,6 +158,12 @@ func main() {
 	mux.Handle("GET /api/graph/overview", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, graphURL+"/v1/graph/overview?"+r.URL.RawQuery, "")
 	}))
+	// Focused exploration: one entity, search, the path between two, and the containment tree.
+	for _, name := range []string{"entity", "entities", "path", "hierarchy"} {
+		mux.Handle("GET /api/graph/"+name, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			forward(w, r, graphURL+"/v1/graph/"+name+"?"+r.URL.RawQuery, "")
+		}))
+	}
 	mux.Handle("GET /api/graph/relationships/summary", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, graphURL+"/v1/graph/relationships/summary", "")
 	}))
@@ -170,6 +181,8 @@ func main() {
 	mux.Handle("POST /api/claims/conflicts/resolve", mut(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, graphURL+"/v1/claims/conflicts/resolve", serviceToken)
 	})))
+	mux.Handle("POST /v1/claims/conflicts/resolve", mut(resolveConflict(graphURL, serviceToken)))
+	mux.Handle("POST /v1/claims/conflicts/{id}/resolve", mut(resolveConflict(graphURL, serviceToken)))
 	mux.Handle("GET /api/inventory/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		code := strings.TrimPrefix(r.URL.Path, "/api/inventory/")
 		forward(w, r, graphURL+"/v1/inventory/"+code, "")
@@ -178,13 +191,18 @@ func main() {
 		forward(w, r, actionsURL+"/v1/work-orders", "")
 	})))
 	mux.Handle("GET /api/actions/proposals", mut(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		forward(w, r, actionsURL+"/v1/actions/proposals", "")
+		forward(w, r, withQuery(actionsURL+"/v1/actions/proposals", r), "")
 	})))
 	mux.Handle("POST /api/actions/propose", mut(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, actionsURL+"/v1/actions/propose", "")
 	})))
 	mux.Handle("POST /api/turn", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, voiceURL+"/v1/turn", "")
+	}))
+	// Run a workflow (a fixed plan that can only propose). Needs agents_manage; the id is escaped so it cannot change
+	// the upstream path.
+	mux.Handle("POST /api/workflows/{id}/run", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		forward(w, r, voiceURL+"/v1/workflows/"+url.PathEscape(r.PathValue("id"))+"/run", "")
 	}))
 	mux.Handle("POST /api/llm/intent", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, voiceURL+"/v1/llm/intent", "")
@@ -207,6 +225,11 @@ func main() {
 	mux.Handle("POST /api/connectors", mut(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		forward(w, r, ingestURL+"/v1/connectors", serviceToken)
 	})))
+	for _, m := range []string{"GET", "POST"} {
+		mux.Handle(m+" /api/semantics", mut(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			forward(w, r, ingestURL+"/v1/semantics", serviceToken)
+		})))
+	}
 	mux.Handle("/api/connectors/", mut(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		suffix := strings.TrimPrefix(r.URL.Path, "/api/connectors")
 		target := ingestURL + "/v1/connectors" + suffix
@@ -217,10 +240,11 @@ func main() {
 	})))
 
 	graphs := newGraphResolver(authURL)
+	gate := newCapabilityGate(authURL)
 	trusted, _ := strconv.Atoi(env("RIPPLEOPS_TRUSTED_PROXIES", "0"))
 	pub := newPublicAPI(authURL, graphURL, voiceURL, jwtSecret, serviceToken, trusted)
 	apps := newChatApps(pub, os.Getenv("RIPPLEOPS_CHAT_KEY"), os.Getenv("RIPPLEOPS_SLACK_SIGNING_SECRET"), os.Getenv("RIPPLEOPS_SLACK_BOT_TOKEN"), os.Getenv("RIPPLEOPS_TEAMS_SECURITY_TOKEN"))
-	handler := rateLimit(trusted, pub.Middleware(apps.Middleware(wsAuth(corsOrigins, edgeGate(apiKey, jwtSecret, serviceToken)(authz.CORS(corsOrigins)(graphs.Middleware(mux)))))))
+	handler := rateLimit(trusted, dropInternalHeaders(pub.Middleware(apps.Middleware(wsAuth(corsOrigins, edgeGate(apiKey, jwtSecret, serviceToken)(authz.CORS(corsOrigins)(gate.Middleware(graphs.Middleware(mux)))))))))
 	httpServer := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -300,6 +324,9 @@ func forward(w http.ResponseWriter, r *http.Request, target, serviceToken string
 		http.Error(w, "bad gateway", http.StatusBadGateway)
 		return
 	}
+	// Keep the length: without it the body goes upstream chunked, and the Python ingest service (which reads exactly
+	// Content-Length bytes) saw an empty body, so a connector created through the console lost all its settings.
+	req.ContentLength = r.ContentLength
 	req.Header = r.Header.Clone()
 	injectOrgHeader(req)
 	injectServiceToken(req, serviceToken)

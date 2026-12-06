@@ -19,7 +19,7 @@ export function ThemeControls() {
             aria-checked={pref === o.id}
             onClick={() => setPref(o.id)}
             className={`touch rounded-md px-2 py-1.5 font-semibold transition ${
-              pref === o.id ? "bg-blue text-on-accent" : "text-muted hover:bg-fg/[0.06]"
+              pref === o.id ? "bg-primary text-on-primary" : "text-muted hover:bg-fg/[0.06]"
             }`}
           >
             {o.label}

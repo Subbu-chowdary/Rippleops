@@ -11,7 +11,7 @@ export function Login() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  if (!loading && token) return <Navigate to="/app/ask" replace />;
+  if (!loading && token) return <Navigate to="/app" replace />;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -19,7 +19,7 @@ export function Login() {
     setError(null);
     try {
       await login(email, password);
-      nav("/app/ask");
+      nav("/app"); // each app chooses its own start page (the console opens Ask, the worker app is Ask)
     } catch (err) {
       setError(describeError(err));
     } finally {

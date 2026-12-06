@@ -43,7 +43,7 @@ func accessTo(ctx context.Context, st graphStore, c *authz.Claims, graphID strin
 		return store.Graph{}, authz.GraphNone, store.ErrNotFound
 	}
 	if graphID == authz.DefaultGraphID {
-		return store.DefaultGraph(c.OrgID), authz.GraphAccess(c.OrgID, c.Role, c.OrgID, graphID, authz.GraphNone), nil
+		return store.DefaultGraph(c.OrgID), authz.GraphAccess(c.OrgID, orgRole(ctx, st, c), c.OrgID, graphID, authz.GraphNone), nil
 	}
 	g, err := st.GetGraph(ctx, graphID)
 	if err != nil {
@@ -53,7 +53,7 @@ func accessTo(ctx context.Context, st graphStore, c *authz.Claims, graphID strin
 	if err != nil {
 		return store.Graph{}, authz.GraphNone, err
 	}
-	role := authz.GraphAccess(c.OrgID, c.Role, g.OrgID, g.ID, member)
+	role := authz.GraphAccess(c.OrgID, orgRole(ctx, st, c), g.OrgID, g.ID, member)
 	if !role.CanRead() {
 		return store.Graph{}, authz.GraphNone, store.ErrNotFound
 	}
@@ -100,9 +100,10 @@ func registerGraphRoutes(mux *http.ServeMux, st graphStore, jwtSecret string) {
 			return
 		}
 		def := store.DefaultGraph(c.OrgID)
-		out := []graphView{{Graph: def, Role: string(authz.GraphAccess(c.OrgID, c.Role, c.OrgID, def.ID, authz.GraphNone))}}
+		orgR := orgRole(r.Context(), st, c)
+		out := []graphView{{Graph: def, Role: string(authz.GraphAccess(c.OrgID, orgR, c.OrgID, def.ID, authz.GraphNone))}}
 		for _, g := range all {
-			if role := authz.GraphAccess(c.OrgID, c.Role, g.OrgID, g.ID, roles[g.ID]); role.CanRead() {
+			if role := authz.GraphAccess(c.OrgID, orgR, g.OrgID, g.ID, roles[g.ID]); role.CanRead() {
 				out = append(out, graphView{Graph: g, Role: string(role)})
 			}
 		}
@@ -115,8 +116,8 @@ func registerGraphRoutes(mux *http.ServeMux, st graphStore, jwtSecret string) {
 		if c == nil {
 			return
 		}
-		if !authz.HasRole(c, "admin") {
-			http.Error(w, "only organisation admins can create graphs", http.StatusForbidden)
+		if !can(r.Context(), st, c, authz.CapGraphsManage) {
+			http.Error(w, "you do not have permission to create graphs", http.StatusForbidden)
 			return
 		}
 		var body struct {

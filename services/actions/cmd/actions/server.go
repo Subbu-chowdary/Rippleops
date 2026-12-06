@@ -39,7 +39,12 @@ type proposal struct {
 	ExternalID     string `json:"external_id,omitempty"`
 	LastError      string `json:"last_error,omitempty"`
 	CreatedAt      string `json:"created_at,omitempty"`
+	// ProposedBy is the signed-in person who asked for it, from the gateway's header (never from the body).
+	ProposedBy string `json:"proposed_by,omitempty"`
 }
+
+// headerOwnOnly is set by the gateway when the caller may see only their own proposals.
+const headerOwnOnly = "X-RippleOps-Own-Only"
 
 type workOrderReq struct {
 	MachineCode    string `json:"machine_code"`
@@ -111,7 +116,20 @@ func (s *Server) Handler() http.Handler {
 			writeJSON(w, map[string]any{"events": []any{}})
 			return
 		}
-		writeJSON(w, map[string]any{"events": s.Exec.Trace.Recent(50)})
+		// The ring is shared by every organisation; return only this one's events, and nothing without an org.
+		orgID := requestOrg(r)
+		events := []trace.Event{}
+		if orgID != "" {
+			for _, e := range s.Exec.Trace.Recent(512) {
+				if e.OrgID == orgID {
+					events = append(events, e)
+				}
+			}
+			if len(events) > 50 {
+				events = events[len(events)-50:]
+			}
+		}
+		writeJSON(w, map[string]any{"events": events})
 	})
 	mux.HandleFunc("POST /v1/actions/propose", safe.ServiceOrJWT(s.ServiceToken, s.JWTSecret, s.propose))
 	mux.HandleFunc("POST /v1/work-orders", safe.ServiceOrJWT(s.ServiceToken, s.JWTSecret, s.confirmWO))
@@ -128,7 +146,25 @@ func (s *Server) listProposals(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "X-RippleOps-Org required", http.StatusBadRequest)
 		return
 	}
-	writeJSON(w, map[string]any{"proposals": sortedProposals(s.Store.List(orgID), 200)})
+	all := s.Store.List(orgID)
+	if r.Header.Get(headerOwnOnly) == "1" {
+		// Someone without activity_view sees only what they asked for. With no signed-in person there is nothing of
+		// theirs, so the list is empty rather than everyone's.
+		me := r.Header.Get(authz.HeaderUserID)
+		mine := all[:0:0]
+		for _, p := range all {
+			if me != "" && p.ProposedBy == me {
+				mine = append(mine, p)
+			}
+		}
+		all = mine
+	}
+	q, err := parseListQuery(r.URL.Query())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	writeJSON(w, filterProposals(all, q))
 }
 
 func (s *Server) getProposal(w http.ResponseWriter, r *http.Request) {
@@ -141,6 +177,12 @@ func (s *Server) getProposal(w http.ResponseWriter, r *http.Request) {
 	if p.OrgID != "" && orgID != "" && p.OrgID != orgID {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
+	}
+	if r.Header.Get(headerOwnOnly) == "1" {
+		if me := r.Header.Get(authz.HeaderUserID); me == "" || p.ProposedBy != me {
+			http.Error(w, "not found", http.StatusNotFound) // someone else's proposal is hidden, not forbidden
+			return
+		}
 	}
 	writeJSON(w, map[string]any{"proposal": p})
 }
@@ -208,6 +250,7 @@ func (s *Server) propose(w http.ResponseWriter, r *http.Request) {
 	p.ID = "prop-" + time.Now().Format("150405") + "-" + itoa(s.seq)
 	s.mu.Unlock()
 	p.OrgID = orgID
+	p.ProposedBy = r.Header.Get(authz.HeaderUserID)
 	p.Confirmed = false
 	p.Status = statusProposed
 	p.CreatedAt = time.Now().UTC().Format(time.RFC3339)

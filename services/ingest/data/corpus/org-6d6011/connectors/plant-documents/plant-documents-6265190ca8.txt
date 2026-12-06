@@ -1,0 +1,8 @@
+# inventory-seals.csv
+
+<!-- connector metadata: source_path=/Users/subbukethineni/Desk/Hackthons/Rippleops/data/corpus/inventory-seals.csv, template=filesystem, external_id=inventory-seals.csv, source_version=1795793233610404139 -->
+
+part_code,name,qty,bin
+SEAL-DV-22,Discharge valve seal,3,B-14
+SEAL-DV-18,Inlet valve seal,1,B-12
+FILTER-A1,Air filter cartridge,8,B-02

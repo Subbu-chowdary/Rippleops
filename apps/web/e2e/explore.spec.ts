@@ -37,8 +37,8 @@ for (const route of ["graph", "lineage"] as const) {
       const w = page.viewportSize()!.width;
       const scope = w >= 1024 ? page.getByRole("complementary", { name: "Details" }) : page.getByRole("dialog");
       await expect(scope.getByRole("heading", { name: "MT-1042" })).toBeVisible();
-      await expect(scope.getByText("Connections (")).toBeVisible();
-      await expect(scope.getByRole("button", { name: /Line 3 compressor|LINE3-COMP/ }).first()).toBeVisible();
+      await expect(scope.getByRole("tab", { name: /Relationships/ })).toHaveAttribute("aria-selected", "true");
+      await expect(scope.getByRole("button", { name: /Line 3 compressor/ }).first()).toBeVisible();
     });
 
     test("a node can be reached and selected from the keyboard", async ({ page }) => {
@@ -89,5 +89,60 @@ for (const route of ["graph", "lineage"] as const) {
 
 test("the store panel shows the graph store", async ({ page }) => {
   await openApp(page, "/app/knowledge/graph?seed=LINE3-COMP");
-  await expect(page.getByText("7 nodes · 6 edges · 3 chunks")).toBeVisible();
+  await expect(page.getByText("7 nodes · 6 edges · 3 passages")).toBeVisible();
+});
+
+test.describe("focused exploration", () => {
+  const scopeOf = (page: import("@playwright/test").Page) =>
+    page.viewportSize()!.width >= 1024 ? page.getByRole("complementary", { name: "Details" }) : page.getByRole("dialog");
+
+  test("typing suggests entities by name, and picking one explores around it", async ({ page }) => {
+    await openApp(page, "/app/knowledge/graph");
+    const box = page.getByRole("combobox", { name: "Find an entity" });
+    await box.fill("seal");
+    const option = page.getByRole("option", { name: /Discharge valve seal/ });
+    await expect(option).toBeVisible();
+    await box.press("Enter");
+    await expect(page).toHaveURL(/seed=SEAL-DV-22/);
+    await expect(page.getByRole("button", { name: "SEAL-DV-22, Part" })).toBeVisible();
+  });
+
+  test("the inspector shows stock on the relationship and where the facts came from", async ({ page }) => {
+    await openApp(page, "/app/knowledge/graph?seed=LINE3-COMP");
+    await page.getByRole("button", { name: "SEAL-DV-22, Part" }).click();
+    const scope = scopeOf(page);
+    await expect(scope.getByRole("heading", { name: "Discharge valve seal" })).toBeVisible();
+    await expect(scope.getByText("qty 3")).toBeVisible();
+    await scope.getByRole("tab", { name: /Sources/ }).click();
+    await expect(scope.getByText("Compressor SOP")).toBeVisible();
+  });
+
+  test("Path shows the chain between a machine and a bin", async ({ page }) => {
+    await openApp(page, "/app/knowledge/graph?view=path&from=LINE3-COMP&to=B-14");
+    const chain = page.getByRole("list", { name: "Path" });
+    await expect(chain).toBeVisible();
+    await expect(chain.getByRole("button")).toHaveText(["Line 3 compressor", "MT-1042", "Discharge valve seal", "B-14"]);
+  });
+
+  test("Tree places a machine in the plant and Back returns", async ({ page }) => {
+    await openApp(page, "/app/knowledge/graph?view=tree");
+    await page.getByRole("region", { name: "Top level" }).getByRole("button", { name: /^Plant 1/ }).click();
+    await page.getByRole("region", { name: "Inside Plant 1" }).getByRole("button", { name: /^Line 3/ }).click();
+    await expect(page.getByRole("navigation", { name: "Where this sits" }).getByText("Line 3")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Inside Line 3" }).getByRole("button", { name: /^Line 3 compressor/ })).toBeVisible();
+    await page.getByRole("button", { name: "Back" }).click();
+    await expect(page).toHaveURL(/id=plant-1/);
+  });
+
+  for (const scheme of ["light", "dark"] as const) {
+    test(`path and tree have no serious accessibility problems (${scheme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      for (const url of ["/app/knowledge/graph?view=path&from=LINE3-COMP&to=B-14", "/app/knowledge/graph?view=tree&id=line-3"]) {
+        await openApp(page, url);
+        await page.waitForTimeout(300);
+        const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+        expect(r.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
+      }
+    });
+  }
 });

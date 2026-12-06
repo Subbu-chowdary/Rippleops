@@ -133,10 +133,21 @@ def ingest_text_document(
     edges: list[dict] = []
     chunk_payload = []
     claim_items: list[dict] = []
+    from rippleops_ingest.graph_resolver import make_graph_resolver
+
+    from rippleops_ingest.semantics_config import load as load_semantics
+
+    resolver = make_graph_resolver(api, _headers(org))
+    semantics = load_semantics(org)
     for chunk, vec in zip(chunks, vectors, strict=True):
-        extracted = llm_extract_chunk(chunk.text, chunk.id)
+        extracted = llm_extract_chunk(chunk.text, chunk.id, resolver, semantics)
         for ent in extracted["entities"]:
             entities[ent["id"]] = ent
+        evidence_kind = str(meta.get("evidence_kind") or "")
+        for e in extracted["edges"]:
+            # A relationship read from a report (a chat message) says what someone said, not what is established.
+            if evidence_kind and e.get("type") != "MENTIONS":
+                e.setdefault("properties", {})["evidence_kind"] = evidence_kind
         edges.extend(extracted["edges"])
         mentions = list(extracted.get("mentions") or [])
         mentions.append(f"connector:{connector_id}")
@@ -287,7 +298,7 @@ def ingest_text_document(
         "relevance": rel_stats,
         "staged_path": str(staged_path) if staged_path else None,
         "embed_model": embedder.model,
-        "pipeline": "mcp→data→llm→ontology→semantics→relevance→graph",
+        "pipeline": "mcp→data→extract→ontology→semantics→relevance→graph",
     }
     log.info("connector_doc_ingested", **{k: result[k] for k in ("connector_id", "doc_id", "chunks")})
     return result

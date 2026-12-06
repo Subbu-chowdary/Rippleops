@@ -13,16 +13,18 @@ import (
 	"github.com/rippleops/rippleops/packages/go/logging"
 	"github.com/rippleops/rippleops/services/graph/internal/fast"
 	"github.com/rippleops/rippleops/services/graph/internal/graph"
+	"github.com/rippleops/rippleops/services/graph/internal/loader"
 	"go.opentelemetry.io/otel"
 )
 
 // Server is the graph microservice HTTP API (single writer per tenant store).
 type Server struct {
-	Store        graph.Store         // optional single-store mode (tests)
-	Tenants      *graph.TenantStores // distributive multi-tenant mode
-	Cache        *graph.TenantCaches // per-org semantic evidence cache
-	Fast         *fast.Client        // Rust embed + hybrid rank
-	DefaultOrg   string              // fallback when header missing (dev/service)
+	Store        graph.Store          // optional single-store mode (tests)
+	Tenants      *graph.TenantStores  // distributive multi-tenant mode
+	Cache        *graph.TenantCaches  // per-org semantic evidence cache
+	Fast         *fast.Client         // Rust embed + hybrid rank
+	QueryEmbed   loader.QueryEmbedder // local embeddings: the question is embedded by the documents' model
+	DefaultOrg   string               // fallback when header missing (dev/service)
 	Log          *slog.Logger
 	ServiceToken string // required for mutations (WO, seed, ingest, fixes)
 }
@@ -42,6 +44,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/lineage", s.lineage)
 	mux.HandleFunc("GET /v1/graph/neighborhood", s.neighborhood)
 	mux.HandleFunc("GET /v1/graph/overview", s.overview)
+	mux.HandleFunc("GET /v1/graph/entity", s.entity)
+	mux.HandleFunc("GET /v1/graph/entities", s.entities)
+	mux.HandleFunc("GET /v1/graph/path", s.path)
+	mux.HandleFunc("GET /v1/graph/hierarchy", s.hierarchy)
 	mux.HandleFunc("GET /v1/graph/relationships/summary", s.relationshipSummary)
 	mux.HandleFunc("GET /v1/store/stats", s.storeStats)
 	mux.HandleFunc("GET /v1/graph/lineage", s.lineage)
@@ -109,14 +115,14 @@ func (s *Server) resolveConflict(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	type resolver interface {
-		ResolveContradiction(ctx context.Context, conflictID, resolution, note string) (map[string]any, error)
+		ResolveContradiction(ctx context.Context, conflictID, resolution, note, by string) (map[string]any, error)
 	}
 	rs, ok := store.(resolver)
 	if !ok {
 		http.Error(w, "resolve unsupported on this backend", http.StatusNotImplemented)
 		return
 	}
-	out, err := rs.ResolveContradiction(r.Context(), body.ConflictID, body.Resolution, body.Note)
+	out, err := rs.ResolveContradiction(r.Context(), body.ConflictID, body.Resolution, body.Note, strings.TrimSpace(r.Header.Get(authz.HeaderUserID)))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -429,7 +435,27 @@ func (s *Server) lineage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, http.StatusOK, bundle)
+	writeJSON(w, http.StatusOK, publicLineage(bundle))
+}
+
+// publicLineage keeps the provenance chain, chunks included (they show which document a fact came from), but never
+// returns text, embeddings or access lists: chunk text is gated by document permissions and is served only by search.
+func publicLineage(b graph.LineageBundle) graph.LineageBundle {
+	nodes := make([]graph.Node, 0, len(b.Nodes))
+	for _, n := range b.Nodes {
+		props := make(map[string]any, len(n.Properties))
+		for k, v := range n.Properties {
+			switch k {
+			case "text", "embedding", "principals":
+				continue
+			}
+			props[k] = v
+		}
+		n.Properties = props
+		nodes = append(nodes, n)
+	}
+	b.Nodes = nodes
+	return b
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

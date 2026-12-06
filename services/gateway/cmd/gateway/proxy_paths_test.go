@@ -3,6 +3,8 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strings"
 	"testing"
 )
 
@@ -52,5 +54,24 @@ func TestProxyRewritesPrefixesWithoutAddingATrailingSlash(t *testing.T) {
 				t.Fatalf("%s: upstream saw %q, want %q", c.in, got, c.want)
 			}
 		})
+	}
+}
+
+// The graph service serves its routes under /v1/graph/, so the gateway must pass that path through unchanged. It
+// once stripped the prefix, which sent /v1/graph/overview upstream as /overview: a 404 for every API client.
+func TestGraphRoutesKeepTheirPrefix(t *testing.T) {
+	src, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(src), `mux.Handle("/v1/graph/", proxy(graphURL, "", "", ""))`) {
+		t.Fatal(`/v1/graph/ must be proxied with no prefix rewrite`)
+	}
+	var got string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got = r.URL.Path }))
+	defer up.Close()
+	proxy(up.URL, "", "", "").ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/v1/graph/entity?id=x", nil))
+	if got != "/v1/graph/entity" {
+		t.Fatalf("upstream saw %q", got)
 	}
 }

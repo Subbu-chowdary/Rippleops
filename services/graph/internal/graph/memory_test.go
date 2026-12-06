@@ -107,3 +107,13 @@ func TestMemoryUpsertBatchMutation(t *testing.T) {
 		t.Fatal("expected ingested chunk")
 	}
 }
+
+// Vectors of different sizes come from different models; they must not be compared by truncating one of them.
+func TestCosineRefusesVectorsOfDifferentSizes(t *testing.T) {
+	if c := cosine([]float32{1, 0}, []float32{1, 0, 5}); c != 0 {
+		t.Fatalf("different sizes must score 0, got %v", c)
+	}
+	if c := cosine([]float32{1, 0}, []float32{1, 0}); c < 0.99 {
+		t.Fatalf("same vector should score 1, got %v", c)
+	}
+}

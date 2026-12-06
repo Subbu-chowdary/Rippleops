@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -253,6 +255,23 @@ func callAs(h http.Handler, method, path, token string, hdr map[string]string, r
 	return rec
 }
 
+// callAsUser is callAs for a named user: the capability gate caches per person, so different people need different ids.
+func callAsUser(h http.Handler, method, path, token string, hdr map[string]string, role, userID string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, path, nil)
+	if token != "" {
+		r.Header.Set("Authorization", "Bearer "+token)
+	}
+	for k, v := range hdr {
+		r.Header.Set(k, v)
+	}
+	if role != "-" {
+		r = r.WithContext(authz.WithClaims(r.Context(), &authz.Claims{UserID: userID, OrgID: "org-a", StoreKey: "org-a", Role: role}))
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, r)
+	return rec
+}
+
 func viewerGraph(t *testing.T) (http.Handler, *http.Header) {
 	t.Helper()
 	var calls atomic.Int32
@@ -304,16 +323,63 @@ func TestEverythingFromAViewerIsMarkedReadOnlyIncludingLiveVoice(t *testing.T) {
 	}
 }
 
-func TestAnEditorIsNotMarkedReadOnly(t *testing.T) {
+// capsAuth answers the graph-access check like fakeAuth and also /v1/auth/capabilities, from the token: each test
+// token names a set of capabilities, as the auth service would read them live for that person.
+func capsAuth(t *testing.T, graphAnswers map[string]string, capsByToken map[string][]authz.Capability) *httptest.Server {
+	t.Helper()
 	var calls atomic.Int32
-	auth := fakeAuth(t, &calls, map[string]string{gid + "|tok": `{"store_key":"org-a--` + gid + `","can_write":true,"role":"editor"}`})
-	defer auth.Close()
+	graphs := fakeAuth(t, &calls, graphAnswers)
+	t.Cleanup(graphs.Close)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if r.URL.Path == "/v1/auth/capabilities" {
+			caps, ok := capsByToken[tok]
+			if !ok {
+				http.Error(w, "unauthorized", 401)
+				return
+			}
+			out := make([]string, len(caps))
+			for i, c := range caps {
+				out[i] = string(c)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"capabilities": out})
+			return
+		}
+		req, _ := http.NewRequest(r.Method, graphs.URL+r.URL.Path, nil)
+		req.Header = r.Header.Clone()
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			http.Error(w, "down", 502)
+			return
+		}
+		defer resp.Body.Close()
+		w.WriteHeader(resp.StatusCode)
+		_, _ = io.Copy(w, resp.Body)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// gated is the order the gateway uses: the capability gate, then graph scope, then the service.
+func gated(authURL string, seen *http.Header) http.Handler {
+	return newCapabilityGate(authURL).Middleware(downstream(newGraphResolver(authURL), seen, true))
+}
+
+var testCaps = map[string][]authz.Capability{
+	"admin":  authz.PresetCapabilities(authz.PresetAdmin),
+	"worker": authz.PresetCapabilities(authz.PresetWorker),
+	"viewer": {authz.CapAsk, authz.CapOwnHistory},
+	"none":   {},
+}
+
+func TestSomeoneWhoMayRaiseWorkOrdersIsNotMarkedReadOnly(t *testing.T) {
+	auth := capsAuth(t, map[string]string{gid + "|worker": `{"store_key":"org-a--` + gid + `","can_write":true,"role":"editor"}`}, testCaps)
 	var seen http.Header
-	h := downstream(newGraphResolver(auth.URL), &seen, true)
+	h := gated(auth.URL, &seen)
 	for _, c := range [][2]string{{"POST", "/api/turn"}, {"POST", "/api/work-orders"}, {"GET", "/api/live/ws"}} {
 		seen = nil
-		if rec := callAs(h, c[0], c[1], "tok", map[string]string{authz.HeaderGraph: gid}, "operator"); rec.Code != 200 {
-			t.Fatalf("%v: %d", c, rec.Code)
+		if rec := callAs(h, c[0], c[1], "worker", map[string]string{authz.HeaderGraph: gid}, "operator"); rec.Code != 200 {
+			t.Fatalf("%v: %d %s", c, rec.Code, rec.Body.String())
 		}
 		if seen.Get(authz.HeaderReadOnly) != "" {
 			t.Errorf("%v: someone who may write must not be marked read-only", c)
@@ -328,56 +394,65 @@ func TestAClientCannotSetOrClearTheReadOnlyMark(t *testing.T) {
 	if seen.Get(authz.HeaderReadOnly) != "1" {
 		t.Fatal("a viewer cannot turn the mark off by sending their own")
 	}
-	var calls atomic.Int32
-	auth := fakeAuth(t, &calls, map[string]string{gid + "|tok": `{"store_key":"org-a--` + gid + `","can_write":true,"role":"editor"}`})
-	defer auth.Close()
+	auth := capsAuth(t, map[string]string{gid + "|worker": `{"store_key":"org-a--` + gid + `","can_write":true,"role":"editor"}`}, testCaps)
 	var seen2 http.Header
-	h2 := downstream(newGraphResolver(auth.URL), &seen2, true)
-	callAs(h2, "POST", "/api/turn", "tok", map[string]string{authz.HeaderGraph: gid, authz.HeaderReadOnly: "1"}, "operator")
+	h2 := gated(auth.URL, &seen2)
+	callAs(h2, "POST", "/api/turn", "worker", map[string]string{authz.HeaderGraph: gid, authz.HeaderReadOnly: "1"}, "operator")
 	if seen2.Get(authz.HeaderReadOnly) != "" {
 		t.Fatal("the gateway sets this header itself; a copy from the client is removed")
 	}
 }
 
-func TestTheDefaultGraphFollowsTheOrganisationRole(t *testing.T) {
+// On the default graph, what a person may do comes from their capabilities (read live through the gate), not from
+// the role written in their token. The token below always says "operator": the capabilities decide.
+func TestTheDefaultGraphFollowsCapabilities(t *testing.T) {
+	auth := capsAuth(t, map[string]string{}, testCaps)
 	var seen http.Header
-	h := downstream(newGraphResolver("http://127.0.0.1:1"), &seen, true) // no auth service needed: the default graph has no member list
+	h := gated(auth.URL, &seen)
 	type tc struct {
-		role, method, path string
-		want               int
-		marked             bool
+		who, method, path string
+		want              int
+		marked            bool
 	}
 	for _, c := range []tc{
 		{"admin", "POST", "/api/work-orders", 200, false},
-		{"operator", "POST", "/api/work-orders", 200, false},
-		{"operator", "POST", "/api/turn", 200, false},
-		{"viewer", "GET", "/api/graph/overview", 200, true},
-		{"viewer", "GET", "/api/live/ws", 200, true},
+		{"admin", "GET", "/api/graph/overview", 200, false},
+		{"worker", "POST", "/api/work-orders", 200, false},
+		{"worker", "POST", "/api/turn", 200, false},
+		{"worker", "GET", "/api/live/ws", 200, false},
+		{"worker", "GET", "/api/graph/overview", 403, false}, // exploring the graph is a console capability
+		{"worker", "POST", "/api/connectors", 403, false},
+		{"worker", "POST", "/v1/ingest/batch", 403, false},
+		{"worker", "POST", "/api/claims/conflicts/resolve", 403, false},
+		{"worker", "POST", "/api/agents", 403, false},
+		{"worker", "POST", "/api/graphs", 403, false},
+		{"worker", "GET", "/api/agent-runs", 403, false},
+		{"worker", "GET", "/api/audit-events", 403, false},
 		{"viewer", "POST", "/api/search", 200, true},
 		{"viewer", "POST", "/api/turn", 200, true},
+		{"viewer", "GET", "/api/live/ws", 200, true},
+		{"viewer", "PUT", "/api/me/memory/settings", 200, false}, // personal memory is not graph data: no voice mark
 		{"viewer", "POST", "/api/work-orders", 403, false},
-		{"viewer", "POST", "/api/connectors", 403, false},
-		{"viewer", "POST", "/api/claims/conflicts/resolve", 403, false},
-		{"member", "DELETE", "/api/connectors/x", 403, false}, // any role other than admin or operator reads only
-		{"", "POST", "/api/work-orders", 403, false},          // a token with no role is not a writer either
-		// control-plane routes decide for themselves in the auth service
-		{"viewer", "POST", "/api/agents", 200, false},
-		{"viewer", "POST", "/api/graphs", 200, false},
-		{"viewer", "PUT", "/api/me/memory/settings", 200, false},
-		// no signed-in user (service traffic, the API-key-only development edge) is not decided here
-		{"-", "POST", "/api/work-orders", 200, false},
+		{"none", "POST", "/api/turn", 403, false},
+		{"none", "POST", "/api/search", 403, false},
+		{"-", "POST", "/api/turn", 401, false},            // no signed-in user: nothing that needs a capability
+		{"admin", "GET", "/api/nothing-here", 404, false}, // a route the table does not know is refused
 	} {
 		seen = nil
-		rec := callAs(h, c.method, c.path, "tok", nil, c.role)
+		role := "operator"
+		if c.who == "-" {
+			role = "-"
+		}
+		rec := callAsUser(h, c.method, c.path, c.who, nil, role, "user-"+c.who)
 		if rec.Code != c.want {
-			t.Errorf("role %q %s %s: %d, want %d", c.role, c.method, c.path, rec.Code, c.want)
+			t.Errorf("%s %s %s: %d, want %d", c.who, c.method, c.path, rec.Code, c.want)
 			continue
 		}
 		if c.want == 200 && (seen.Get(authz.HeaderReadOnly) == "1") != c.marked {
-			t.Errorf("role %q %s %s: read-only mark = %v, want %v", c.role, c.method, c.path, seen.Get(authz.HeaderReadOnly) == "1", c.marked)
+			t.Errorf("%s %s %s: read-only mark = %v, want %v", c.who, c.method, c.path, seen.Get(authz.HeaderReadOnly) == "1", c.marked)
 		}
-		if c.want == 403 && seen != nil {
-			t.Errorf("role %q %s %s: a refused write must not reach the service", c.role, c.method, c.path)
+		if c.want != 200 && seen != nil {
+			t.Errorf("%s %s %s: a refused request must not reach the service", c.who, c.method, c.path)
 		}
 	}
 }

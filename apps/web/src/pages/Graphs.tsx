@@ -19,7 +19,8 @@ function when(iso?: string): string {
 
 /** The organisation's graphs: who can open each, and a way to make and remove them. */
 export function Graphs() {
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
+  const isAdmin = can("graphs_manage");
   const { graphs, current, select, reload, loading } = useGraph();
   const [openId, setOpenId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);

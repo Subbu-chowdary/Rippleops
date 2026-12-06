@@ -40,8 +40,8 @@ func registerAPIClientRoutes(mux *http.ServeMux, st apiClientStore, jwtSecret st
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return nil
 		}
-		if !authz.HasRole(c, "admin") {
-			http.Error(w, "only organisation admins can manage API keys", http.StatusForbidden)
+		if !can(r.Context(), st, c, authz.CapAPIKeys) {
+			http.Error(w, "you do not have permission to manage API keys", http.StatusForbidden)
 			return nil
 		}
 		return c

@@ -21,17 +21,11 @@ export function describeStatus(p: Pick<ProposalRow, "status" | "confirmed">): { 
   }
 }
 
-export function filterActivity(rows: ProposalRow[], filter: ActivityFilter, term: string): ProposalRow[] {
-  const t = term.trim().toLowerCase();
-  return rows.filter((r) => {
-    if (filter !== "all" && describeStatus(r).group !== filter) return false;
-    if (!t) return true;
-    return [r.id, r.machine_code, r.assignee, r.description, r.external_id].some((v) => (v ?? "").toLowerCase().includes(t));
-  });
-}
+export type ActivityFilters = { q: string; group: ActivityFilter; machine: string; assignee: string; from: string; to: string };
 
-export function countByFilter(rows: ProposalRow[]): Record<ActivityFilter, number> {
-  const out: Record<ActivityFilter, number> = { all: rows.length, awaiting: 0, done: 0, attention: 0 };
-  for (const r of rows) out[describeStatus(r).group]++;
-  return out;
+export const NO_FILTERS: ActivityFilters = { q: "", group: "all", machine: "", assignee: "", from: "", to: "" };
+
+/** How many filters narrow the list (the status tabs are not counted: they are always visible). */
+export function narrowing(f: ActivityFilters): number {
+  return [f.q.trim(), f.machine, f.assignee, f.from, f.to].filter(Boolean).length;
 }

@@ -8,9 +8,23 @@ async function ask(page: import("@playwright/test").Page, text: string) {
 }
 
 test.describe("ask workspace", () => {
+  test("the composer has one primary action; Send appears with text, language sits in voice settings", async ({ page }) => {
+    await openApp(page, "/app/ask");
+    await expect(page.getByRole("button", { name: "Send" })).toHaveCount(0);
+    await page.getByRole("textbox", { name: "Ask a question" }).fill("pump 7 bearing");
+    await expect(page.getByRole("button", { name: "Send" })).toBeVisible();
+    const settings = page.getByRole("button", { name: /^Voice settings/ });
+    await settings.click();
+    await expect(settings).toHaveAttribute("aria-expanded", "true");
+    await page.getByLabel("Language").selectOption({ index: 1 });
+    await page.keyboard.press("Escape");
+    await expect(settings).toHaveAttribute("aria-expanded", "false");
+    await expect(settings).toBeFocused();
+  });
+
   test("empty state offers sample questions and fits the screen", async ({ page }) => {
     await openApp(page, "/app/ask");
-    await expect(page.getByRole("heading", { name: "What do you need to know?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What can I help you find?" })).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
     const ws = (await page.getByTestId("ask-workspace").boundingBox())!;
@@ -80,12 +94,14 @@ test.describe("ask workspace", () => {
     await expect(scope.getByText("graph.search").first()).toBeVisible();
   });
 
-  test("large screens dock history and the xl screen docks evidence", async ({ page }) => {
+  test("large screens keep history in the sidebar and the xl screen docks evidence", async ({ page }) => {
     const w = page.viewportSize()!.width;
     test.skip(w < 1440, "pane layout is checked at large and xl");
     await openApp(page, "/app/ask");
-    const hist = (await page.getByRole("complementary", { name: "History" }).boundingBox())!;
-    expect(Math.round(hist.width)).toBe(w >= 1920 ? 320 : 280);
+    // The conversations sit in the wide sidebar, under the navigation, not in a column of their own.
+    const side = page.getByRole("complementary", { name: "Primary" });
+    await expect(side.getByRole("complementary", { name: "History" })).toBeVisible();
+    expect(Math.round((await side.boundingBox())!.width)).toBe(248);
     if (w >= 1920) {
       const ev = (await page.getByRole("complementary", { name: "Evidence" }).boundingBox())!;
       expect(Math.round(ev.width)).toBe(480);
@@ -103,12 +119,28 @@ test.describe("ask workspace", () => {
     const nav = page.getByRole("navigation", { name: "Conversations" });
     await expect(nav.getByRole("button", { name: "Line 3 compressor pressure drop", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "New conversation" }).click();
-    await expect(page.getByRole("heading", { name: "What do you need to know?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What can I help you find?" })).toBeVisible();
     await page.reload();
-    await expect(page.getByRole("heading", { name: "What do you need to know?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What can I help you find?" })).toBeVisible();
     if (w < 1440) await page.getByRole("button", { name: "History" }).click();
     await page.getByRole("navigation", { name: "Conversations" }).getByRole("button", { name: "Line 3 compressor pressure drop", exact: true }).click();
     await expect(page.getByText("On LINE3-COMP").first()).toBeVisible();
+  });
+
+  test("a conversation can be pinned to the top of the history, and unpinned", async ({ page }) => {
+    await openApp(page, "/app/ask");
+    await ask(page, "Line 3 compressor pressure drop");
+    await expect(page.getByText("On LINE3-COMP").first()).toBeVisible();
+    if (page.viewportSize()!.width < 1440) await page.getByRole("button", { name: "History" }).click();
+    const title = "Line 3 compressor pressure drop";
+    await page.getByRole("button", { name: `Pin conversation: ${title}` }).first().click({ force: true });
+    const pinned = page.getByRole("region", { name: "Pinned" });
+    await expect(pinned.getByRole("button", { name: title, exact: true })).toBeVisible();
+    await page.reload();
+    if (page.viewportSize()!.width < 1440) await page.getByRole("button", { name: "History" }).click();
+    await expect(page.getByRole("region", { name: "Pinned" })).toBeVisible();
+    await page.getByRole("button", { name: `Unpin conversation: ${title}` }).first().click({ force: true });
+    await expect(page.getByRole("region", { name: "Pinned" })).toHaveCount(0);
   });
 
   test("a work order proposal needs confirm and is confirmed once", async ({ page }) => {
@@ -129,6 +161,8 @@ test.describe("ask workspace", () => {
       await openApp(page, "/app/ask", theme);
       await ask(page, "Line 3 compressor pressure drop");
       await expect(page.getByText("On LINE3-COMP").first()).toBeVisible();
+      // New answers fade in over 0.2 s; scan the settled page, not a frame where text is still half transparent.
+      await page.waitForTimeout(400);
       const r = await new AxeBuilder({ page }).analyze();
       const bad = r.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
       expect(bad.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
