@@ -17,8 +17,8 @@ github.com/grpc-ecosystem/grpc-gateway/v2 v2.23.0 h1:ad0vkEBuk23VJzZR9nkLVG0YAoN
 github.com/grpc-ecosystem/grpc-gateway/v2 v2.23.0/go.mod h1:igFoXX2ELCW06bol23DWPB5BEWfZISOzSP5K2sbLea0=
 github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
-github.com/relatedb/relate/clients/go v1.4.0 h1:DLEJlnOZ3H+UTPjgS4S7FBX4n9j9cFfQbkCZuwz6Zz0=
-github.com/relatedb/relate/clients/go v1.4.0/go.mod h1:jFVz1nF/g2WTJiK/zA3e3rWNu5eEd+sUjp/YL93VVUU=
+github.com/relatedb/relate/clients/go v1.5.0 h1:VkWJsxJCzrT5LfF4mpo3Fg+PTftPSlefKm8EKl+8D6w=
+github.com/relatedb/relate/clients/go v1.5.0/go.mod h1:jFVz1nF/g2WTJiK/zA3e3rWNu5eEd+sUjp/YL93VVUU=
 github.com/stretchr/testify v1.9.0 h1:HtqpIVDClZ4nwg75+f6Lvsy/wHu+3BoSGCbBAcpTsTg=
 github.com/stretchr/testify v1.9.0/go.mod h1:r2ic/lqez/lEtzL7wO/rwa5dbSLXVDPFyf8C91i36aY=
 go.opentelemetry.io/otel v1.32.0 h1:WnBN+Xjcteh0zdk01SVqV55d/m62NJLJdIyb4y/WO5U=
