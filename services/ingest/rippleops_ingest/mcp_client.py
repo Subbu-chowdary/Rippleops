@@ -11,6 +11,7 @@ from typing import Any
 from rippleops_ingest.parse import SUPPORTED, parse_file
 from rippleops_ingest.connectors import get_connector, record_history, update_connector
 from rippleops_ingest.document_ingest import ingest_text_document
+from rippleops_ingest.mcp_tools import NotApproved, ToolsChanged
 from rippleops_ingest.logging_setup import get_logger
 
 log = get_logger("ingest.mcp_client")
@@ -290,7 +291,14 @@ def _sync_recipe(conn: dict[str, Any], recipe: Any, org_id: str | None, *, job_i
     from rippleops_ingest.mcp_pull import pull
     from rippleops_ingest.tenant_context import STORE_KEY
 
-    docs, mark, calls = pull(conn, recipe)
+    def remember(approval: dict[str, Any]) -> None:
+        # A ready-made source approves its own read tools the first time, as found; later changes are compared to this.
+        update_connector(conn["id"], {"metadata": {"tool_approval": approval}}, org_id=org_id)
+
+    docs, mark, calls = pull(conn, recipe, on_first_use=remember)
+    # A good poll means the approved tools are as approved: a review that was pending is over.
+    if (conn.get("metadata") or {}).get("tool_review"):
+        update_connector(conn["id"], {"metadata": {"tool_review": {}}}, org_id=org_id)
     scope = str((conn.get("metadata") or {}).get("ingest_scope") or "selected")
     ingested = 0
     chunks = 0
@@ -506,7 +514,8 @@ def sync_connector(connector_id: str, org_id: str | None = None) -> dict[str, An
             connector_id=connector_id,
             error=str(e),
         )
-        update_connector(connector_id, {"status": "error", "last_error": str(e)}, org_id=org_id)
+        review = {"tool_review": {"changed": e.changed, "removed": e.removed}} if isinstance(e, ToolsChanged) else {}
+        update_connector(connector_id, {"status": "needs_review" if isinstance(e, (ToolsChanged, NotApproved)) else "error", "last_error": str(e), **({"metadata": review} if review else {})}, org_id=org_id)
         record_history(connector_id, {"status": "failed", "error": str(e), "seconds": round(time.time() - started, 1), "job_id": job_id}, org_id=org_id)
         raise
 

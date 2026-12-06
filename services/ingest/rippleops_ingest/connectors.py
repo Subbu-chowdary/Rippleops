@@ -40,7 +40,7 @@ def redact_secrets(value: Any) -> Any:
         return [redact_secrets(v) for v in value]
     return value
 
-SERVER_ONLY_METADATA = {"store_key", "watermark", "last_tools_called"}
+SERVER_ONLY_METADATA = {"store_key", "watermark", "last_tools_called", "tool_approval", "tool_review"}
 
 ALLOWED_KINDS = {
     "custom",
@@ -59,7 +59,7 @@ ALLOWED_KINDS = {
 }
 ALLOWED_MODES = {"inbound_push", "mcp_pull", "manual", "indexing", "tools", "both"}
 ALLOWED_TRANSPORTS = {"stdio", "sse", "streamable-http", "manual", ""}
-STATUS_VALUES = {"not_connected", "setup_incomplete", "syncing", "ready", "error", "connected"}
+STATUS_VALUES = {"not_connected", "setup_incomplete", "syncing", "ready", "error", "connected", "needs_review"}
 
 
 def _slug(s: str) -> str:
@@ -257,9 +257,30 @@ def next_sync_at(conn: dict[str, Any]) -> str | None:
     return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(last + minutes * 60)) if last else None
 
 
+def tools_state(conn: dict[str, Any]) -> dict[str, Any] | None:
+    """Where the connection's tool approval stands, for the console. None for a source that does not use MCP tools."""
+    from rippleops_ingest.mcp_pull import recipe_for
+
+    if recipe_for(conn) is None:
+        return None
+    meta = conn.get("metadata") or {}
+    approval = meta.get("tool_approval") or {}
+    review = meta.get("tool_review") or {}
+    state = "needs_review" if (review.get("changed") or review.get("removed")) else ("approved" if approval.get("tools") else "none")
+    return {
+        "state": state,
+        "approved": sorted((approval.get("tools") or {}).keys()),
+        "approved_by": approval.get("approved_by") or "",
+        "approved_at": approval.get("approved_at") or "",
+        "first_use": bool(approval.get("first_use")),
+        "changed": review.get("changed") or [],
+        "removed": review.get("removed") or [],
+    }
+
+
 def with_schedule(conn: dict[str, Any]) -> dict[str, Any]:
-    """The connection as the console sees it: with the next scheduled sync, when there is one."""
-    return {**conn, "next_sync_at": next_sync_at(conn)}
+    """The connection as the console sees it: with the next scheduled sync and the state of its tool approval."""
+    return {**conn, "next_sync_at": next_sync_at(conn), "tools_state": tools_state(conn)}
 
 
 def bump_docs(connector_id: str, n: int = 1, org_id: str | None = None) -> None:

@@ -317,6 +317,45 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(500, {"error": str(e)})
             return
 
+        m_tools = re.fullmatch(r"/v1/connectors/([^/]+)/tools/(discover|approve)", path)
+        if m_tools:
+            if not self._authorized():
+                return
+            from rippleops_ingest import mcp_pull, mcp_tools
+            from rippleops_ingest import connectors as store
+
+            org = self._org_id(None)
+            conn = store.get_connector(m_tools.group(1), org)
+            if not conn:
+                self._json(404, {"error": "not found"})
+                return
+            recipe = mcp_pull.recipe_for(conn)
+            if recipe is None:
+                self._json(400, {"error": "this source does not use MCP tools"})
+                return
+            allowed = recipe.tools or None
+            try:
+                # Always asks the server now: what is shown, and what is approved, is what the server offers today.
+                tools = mcp_pull.discover(conn, recipe)
+                if m_tools.group(2) == "approve":
+                    body = self._read_json()
+                    names = body.get("tools")
+                    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+                        raise mcp_tools.ToolApprovalError("send the names of the tools to approve")
+                    approval = mcp_tools.approve(names, tools, allowed, by=(self.headers.get("X-RippleOps-User") or "").strip())
+                    patch: dict = {"metadata": {"tool_approval": approval, "tool_review": {}}}
+                    if conn.get("status") == "needs_review":
+                        patch.update({"status": "connected", "last_error": ""})
+                    conn = store.update_connector(conn["id"], patch, org_id=org)
+                current = (conn.get("metadata") or {}).get("tool_approval")
+                self._json(200, store.redact_secrets({"tools": mcp_tools.describe(tools, current, allowed), "tools_state": store.tools_state(conn)}))
+            except (mcp_tools.ToolApprovalError, ValueError) as e:
+                self._json(400, {"error": str(e)})
+            except Exception as e:  # noqa: BLE001
+                log.warning("tool_discovery_failed", connector=m_tools.group(1), error=str(e)[:200])
+                self._json(502, {"error": "could not reach the server to read its tools: " + str(e)[:160]})
+            return
+
         m_sync = re.fullmatch(r"/v1/connectors/([^/]+)/sync", path)
         if m_sync:
             if not self._authorized():

@@ -18,24 +18,18 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 from rippleops_ingest.logging_setup import get_logger
+from rippleops_ingest.mcp_tools import MAX_TOOLS, NotApproved, ToolsChanged, compare, plain, trust_on_first_use
 
 log = get_logger("rippleops.mcp_pull")
 
 CALL_TIMEOUT_S = 60.0
 MAX_DOC_CHARS = 200_000
-
-_READ_VERBS = {"list", "get", "search", "read", "fetch", "query", "find", "retrieve", "describe", "show"}
-_WRITE_VERBS = {
-    "create", "update", "delete", "remove", "send", "post", "add", "edit", "write", "set", "move", "archive", "close",
-    "merge", "assign", "transition", "upload", "comment", "react", "invite", "kick", "publish", "run", "exec", "execute",
-}
 
 
 class ToolRefused(Exception):
@@ -207,14 +201,7 @@ async def _poll_github(c: Caller, meta: dict[str, Any], watermark: str) -> tuple
     return docs, str(time.time())
 
 
-# --- Any other MCP server over HTTP --------------------------------------------------------------------------------
-
-
-def is_read_tool(name: str) -> bool:
-    """A custom server's tool may be polled only when its name starts with a read verb and holds no write verb."""
-    words = [w for w in re.split(r"[_\-.\s]+|(?<=[a-z])(?=[A-Z])", name.strip()) if w]
-    words = [w.lower() for w in words]
-    return bool(words) and words[0] in _READ_VERBS and not any(w in _WRITE_VERBS for w in words[1:])
+# --- Any other MCP server over HTTP: the administrator approves the tool; there is no rule about names ---------------
 
 
 async def _poll_custom(c: Caller, meta: dict[str, Any], watermark: str) -> tuple[list[Doc], str]:
@@ -329,21 +316,70 @@ async def _with_session(recipe: Recipe, conn: dict[str, Any], fn: Callable[[Any]
             return await fn(session)
 
 
-def pull(conn: dict[str, Any], recipe: Recipe) -> tuple[list[Doc], str, list[str]]:
-    """Open the server, run the recipe's poll with the read-only allow-list, close. Returns docs, new watermark, calls."""
+def _run_session(recipe: Recipe, conn: dict[str, Any], fn: Callable[[Any], Awaitable[Any]]) -> Any:
+    """Run fn inside a session. The MCP client wraps what fn raises in an ExceptionGroup (it runs in a task group), which
+    would hide the real error from callers that look for ToolsChanged or NotApproved; this puts the real one back."""
+    try:
+        return asyncio.run(_with_session(recipe, conn, fn))
+    except BaseExceptionGroup as group:
+        leaf: BaseException = group
+        while isinstance(leaf, BaseExceptionGroup) and leaf.exceptions:
+            leaf = leaf.exceptions[0]
+        raise leaf from None
+
+
+async def _all_tools(session: Any) -> list[dict[str, Any]]:
+    """Every tool the server offers (the list is paged), as plain data."""
+    out: list[dict[str, Any]] = []
+    cursor = None
+    for _ in range(20):
+        page = await session.list_tools(cursor=cursor) if cursor else await session.list_tools()
+        out.extend(plain(t) for t in (page.tools or []))
+        cursor = getattr(page, "nextCursor", None)
+        if not cursor or len(out) >= MAX_TOOLS:
+            break
+    return out[:MAX_TOOLS]
+
+
+def discover(conn: dict[str, Any], recipe: Recipe) -> list[dict[str, Any]]:
+    """Ask the server what tools it offers. Calls nothing: only lists."""
+    async def run(session: Any) -> list[dict[str, Any]]:
+        return await _all_tools(session)
+
+    return _run_session(recipe, conn, run)
+
+
+def pull(conn: dict[str, Any], recipe: Recipe, on_first_use: Callable[[dict[str, Any]], None] | None = None) -> tuple[list[Doc], str, list[str]]:
+    """Open the server, check its tools against what was approved, run the recipe's poll with only the approved tools,
+    close. Returns docs, new watermark, calls.
+
+    A ready-made source approves its own read tools on first use (and tells on_first_use so it is remembered). A custom
+    server has nothing approved until an administrator chooses. If any approved tool differs from what was approved, or
+    is gone, nothing is called at all."""
     meta = conn.get("metadata") or {}
     missing = [f for f in recipe.required if not str(meta.get(f) or ("x" if f == "endpoint" and conn.get("endpoint") else "")).strip()]
     if missing:
         raise ValueError(f"missing settings: {', '.join(missing)}")
-    allowed: frozenset[str] | Callable[[str], bool] = recipe.tools if recipe.tools else is_read_tool
     watermark = str(meta.get("watermark") or "")
 
     async def run(session: Any) -> tuple[list[Doc], str, list[str]]:
-        caller = Caller(session, allowed)
+        tools = await _all_tools(session)
+        approval = meta.get("tool_approval") or None
+        if not approval:
+            if not recipe.tools:
+                raise NotApproved("Choose which of this server's tools may run before syncing.")
+            approval = trust_on_first_use(recipe.tools, tools)
+            if on_first_use:
+                on_first_use(approval)
+        review = compare(approval, tools)
+        if not review.clean:
+            raise ToolsChanged(review.changed, review.removed)
+        approved = frozenset(approval["tools"])
+        caller = Caller(session, approved & recipe.tools if recipe.tools else approved)
         docs, mark = await recipe.poll(caller, meta, watermark)
         return docs, mark, caller.calls
 
-    docs, mark, calls = asyncio.run(_with_session(recipe, conn, run))
+    docs, mark, calls = _run_session(recipe, conn, run)
     for d in docs:
         d.text = d.text[:MAX_DOC_CHARS]
     return docs, mark, calls

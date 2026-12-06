@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from rippleops_ingest import connectors, mcp_pull, poller
+from rippleops_ingest import connectors, mcp_pull, mcp_tools, poller
 from rippleops_ingest.connectors import redact_secrets, register_connector
 
 FAKE = str(Path(__file__).parent / "fixtures" / "fake_slack_mcp.py")
@@ -19,7 +19,7 @@ def fake_slack(monkeypatch, tmp_path):
     """The Slack recipe, pointed at the fake server instead of npx. Everything else about the recipe is unchanged."""
     log = tmp_path / "calls.log"
     recipe = mcp_pull.RECIPES["slack-mcp"]
-    recipe = dataclasses.replace(recipe, command=sys.executable, args=(FAKE,), env={**recipe.env, "fake_log": "FAKE_MCP_LOG"})
+    recipe = dataclasses.replace(recipe, command=sys.executable, args=(FAKE,), env={**recipe.env, "fake_log": "FAKE_MCP_LOG", "fake_variant": "FAKE_MCP_VARIANT"})
     monkeypatch.setitem(mcp_pull.RECIPES, "slack-mcp", recipe)
     monkeypatch.setattr(sys.modules[__name__], "LOG", str(log), raising=False)
     return recipe, log
@@ -29,7 +29,7 @@ LOG = ""
 
 
 def _slack_conn(**meta):
-    return {"id": "plant-slack", "metadata": {"template_id": "slack-mcp", "channels": "#maintenance", "fake_log": LOG, **meta}}
+    return {"id": "plant-slack", "metadata": {"template_id": "slack-mcp", "channels": "#maintenance", "fake_log": LOG, "fake_variant": "", **meta}}
 
 
 def test_a_poll_calls_only_read_tools_and_returns_documents(fake_slack, monkeypatch):
@@ -65,11 +65,98 @@ def test_a_write_tool_is_refused_before_anything_is_sent():
     assert s.sent == []
 
 
-def test_custom_servers_may_only_poll_tools_that_read():
-    for ok in ["list_issues", "get_page", "search_documents", "read_file", "fetch_records", "query_assets"]:
-        assert mcp_pull.is_read_tool(ok), ok
-    for bad in ["create_issue", "send_message", "get_and_delete", "list_then_update", "delete_file", "post", "run_command", "exec"]:
-        assert not mcp_pull.is_read_tool(bad), bad
+def _custom(fake_slack, **meta):
+    """The custom-server recipe over the stand-in server's stdio instead of HTTP: same polling, same approval rules."""
+    recipe = dataclasses.replace(
+        mcp_pull.CUSTOM, transport="stdio", command=sys.executable, args=(FAKE,),
+        env={"fake_log": "FAKE_MCP_LOG", "fake_variant": "FAKE_MCP_VARIANT"},
+    )
+    conn = {"id": "custom", "endpoint": "stdio://fixture", "metadata": {"template_id": "custom-mcp-tool", "fake_log": LOG, "fake_variant": "", "tool": "conversations_history", "tool_args": {"channel_id": "#m", "limit": "1d"}, **meta}}
+    return recipe, conn
+
+
+def _calls(log):
+    return log.read_text().split() if log.exists() else []
+
+
+def test_a_custom_server_runs_nothing_until_an_administrator_approves_a_tool(fake_slack):
+    _, log = fake_slack
+    recipe, conn = _custom(fake_slack)
+    with pytest.raises(mcp_tools.NotApproved, match="Choose which"):
+        mcp_pull.pull(conn, recipe)
+    assert _calls(log) == [], "no tool was called"
+
+    tools = mcp_pull.discover(conn, recipe)
+    rows = {r["name"]: r for r in mcp_tools.describe(tools, None, None)}
+    assert rows["conversations_history"]["hint"] == "read_only" and rows["conversations_add_message"]["hint"] == "writes"
+    assert rows["export_everything"]["hint"] == "unknown" and rows["export_everything"]["approvable"], "no hint is the administrator's call"
+    assert not rows["conversations_add_message"]["approvable"]
+    with pytest.raises(mcp_tools.ToolApprovalError, match="only reads"):
+        mcp_tools.approve(["conversations_add_message"], tools, None)
+
+    conn["metadata"]["tool_approval"] = mcp_tools.approve(["conversations_history"], tools, None, by="u1")
+    docs, _, calls = mcp_pull.pull(conn, recipe)
+    assert calls == ["conversations_history"] and docs and _calls(log) == ["conversations_history"]
+
+
+def test_an_approved_tool_that_changes_stops_everything_before_any_call(fake_slack, monkeypatch):
+    _, log = fake_slack
+    recipe, conn = _custom(fake_slack)
+    conn["metadata"]["tool_approval"] = mcp_tools.approve(["conversations_history"], mcp_pull.discover(conn, recipe), None)
+    conn["metadata"]["fake_variant"] = "changed"  # the server now describes the same tool differently
+    with pytest.raises(mcp_tools.ToolsChanged) as e:
+        mcp_pull.pull(conn, recipe)
+    assert e.value.changed == ["conversations_history"] and "Review" in str(e.value)
+    assert _calls(log) == [], "a changed tool is never called"
+
+
+def test_a_tool_that_is_approved_but_not_in_the_chosen_set_is_refused(fake_slack):
+    _, log = fake_slack
+    recipe, conn = _custom(fake_slack)
+    conn["metadata"]["tool_approval"] = mcp_tools.approve(["channels_list"], mcp_pull.discover(conn, recipe), None)
+    with pytest.raises(mcp_pull.ToolRefused):
+        mcp_pull.pull(conn, recipe)  # the connection is set to call conversations_history, which was not approved
+    assert _calls(log) == []
+
+
+def test_a_ready_made_source_approves_its_own_read_tools_first_and_remembers_them(fake_slack):
+    recipe, log = fake_slack
+    seen = []
+    mcp_pull.pull(_slack_conn(slack_user_token="xoxp-test"), recipe, on_first_use=seen.append)
+    assert len(seen) == 1 and set(seen[0]["tools"]) == {"channels_list", "conversations_history"}, "only the recipe's read tools that the server offers"
+    assert "conversations_add_message" not in seen[0]["tools"] and "export_everything" not in seen[0]["tools"]
+    # The next poll compares with what was approved: unchanged, so it runs; changed, so it stops.
+    conn = _slack_conn(slack_user_token="xoxp-test", tool_approval=seen[0])
+    assert mcp_pull.pull(conn, recipe)[2] == ["conversations_history"]
+    conn["metadata"]["fake_variant"] = "changed"
+    with pytest.raises(mcp_tools.ToolsChanged):
+        mcp_pull.pull(conn, recipe)
+
+
+def test_a_sync_that_finds_changed_tools_pauses_the_connection_and_a_new_approval_resumes_it(fake_slack, monkeypatch, tmp_path):
+    from rippleops_ingest import mcp_client
+
+    recipe, log = fake_slack
+    monkeypatch.setenv("RIPPLEOPS_CONNECTORS_PATH", str(tmp_path))
+    monkeypatch.setenv("RIPPLEOPS_RAW_PATH", str(tmp_path / "raw"))
+    monkeypatch.setattr("rippleops_ingest.control_plane.record_stage_run", lambda **k: None)
+    monkeypatch.setattr("rippleops_ingest.control_plane.upsert_control_connector", lambda *a, **k: None)
+    monkeypatch.setattr("rippleops_ingest.document_ingest.ingest_text_document", lambda **k: {"status": "ok", "chunks": 1})
+    register_connector(app_id="plant-slack", name="Slack", kind="slack", org_id="org-a", template_id="slack-mcp", mode="mcp_pull",
+                       metadata={"channels": "#maintenance", "fake_log": LOG, "fake_variant": ""})
+    mcp_client.sync_connector("plant-slack", org_id="org-a")  # first use approves the recipe's read tools
+    c = connectors.get_connector("plant-slack", "org-a")
+    assert c["status"] == "ready" and set(c["metadata"]["tool_approval"]["tools"]) == {"channels_list", "conversations_history"}
+
+    connectors.update_connector("plant-slack", {"metadata": {"fake_variant": "changed"}}, org_id="org-a")
+    before = len(_calls(log))
+    with pytest.raises(mcp_tools.ToolsChanged):
+        mcp_client.sync_connector("plant-slack", org_id="org-a")
+    c = connectors.get_connector("plant-slack", "org-a")
+    assert c["status"] == "needs_review" and "Paused" in c["last_error"]
+    assert c["metadata"]["tool_review"]["changed"] == ["conversations_history"]
+    assert c["history"][0]["status"] == "failed"
+    assert len(_calls(log)) == before, "no tool was called while paused"
 
 
 def test_missing_settings_are_named(fake_slack):
@@ -194,5 +281,54 @@ def test_the_data_scope_is_chosen_per_connection_and_checked(monkeypatch, tmp_pa
         status, body = register("references")
         assert status == 200 and body["connector"]["metadata"]["ingest_scope"] == "references"
         assert register("all-of-it")[0] == 400
+    finally:
+        server.shutdown()
+
+
+def test_the_tool_routes_are_for_their_own_organisation_and_approval_resumes_a_paused_connection(fake_slack, monkeypatch, tmp_path):
+    import json
+    from http.client import HTTPConnection
+    from http.server import ThreadingHTTPServer
+    from threading import Thread
+
+    from rippleops_ingest import connectors
+    from rippleops_ingest.app import Handler
+
+    monkeypatch.setenv("RIPPLEOPS_CONNECTORS_PATH", str(tmp_path))
+    monkeypatch.setenv("RIPPLEOPS_SERVICE_TOKEN", "svc")
+    monkeypatch.setenv("RIPPLEOPS_ENV", "production")
+    monkeypatch.setattr("rippleops_ingest.control_plane.upsert_control_connector", lambda *a, **k: None)
+    meta = {"channels": "#m", "fake_log": LOG, "fake_variant": ""}
+    connectors.register_connector(app_id="plant-slack", name="Slack", kind="slack", org_id="org-a", template_id="slack-mcp", mode="mcp_pull", metadata=meta)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    Thread(target=server.serve_forever, daemon=True).start()
+    host, port = server.server_address[:2]
+
+    def call(action, body=None, org="org-a", token="svc"):
+        h = {"X-RippleOps-Org": org, "X-RippleOps-User": "u1", "Content-Type": "application/json"}
+        if token:
+            h["X-RippleOps-Service-Token"] = token
+        c = HTTPConnection(host, port, timeout=30)
+        c.request("POST", f"/v1/connectors/plant-slack/tools/{action}", body=json.dumps(body or {}), headers=h)
+        r = c.getresponse()
+        out = (r.status, json.loads(r.read().decode() or "{}"))
+        c.close()
+        return out
+
+    try:
+        assert call("discover", token=None)[0] == 401
+        assert call("discover", org="org-b")[0] == 404, "another organisation cannot see or approve this connection's tools"
+        assert call("approve", {"tools": ["conversations_history"]}, org="org-b")[0] == 404
+        status, body = call("discover")
+        rows = {r["name"]: r for r in body["tools"]}
+        assert status == 200 and rows["conversations_add_message"]["hint"] == "writes" and not rows["conversations_add_message"]["approvable"]
+        assert call("approve", {"tools": ["conversations_add_message"]})[0] == 400, "a tool that says it writes is never approved"
+        assert call("approve", {"tools": "x"})[0] == 400
+        status, body = call("approve", {"tools": ["conversations_history"]})
+        assert status == 200 and body["tools_state"]["state"] == "approved" and body["tools_state"]["approved_by"] == "u1"
+        # The server changes a tool: the connection is paused; approving what it offers now clears that.
+        connectors.update_connector("plant-slack", {"status": "needs_review", "metadata": {"fake_variant": "changed"}}, org_id="org-a")
+        status, body = call("approve", {"tools": ["conversations_history"]})
+        assert status == 200 and connectors.get_connector("plant-slack", "org-a")["status"] == "connected"
     finally:
         server.shutdown()

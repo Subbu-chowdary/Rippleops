@@ -1,0 +1,1 @@
+target-version = "py312"  # every service runs on Python 3.12 (Dockerfiles and CI)
