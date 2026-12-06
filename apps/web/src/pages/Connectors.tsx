@@ -20,6 +20,7 @@ import { connectorState } from "../lib/connectorStatus";
 import { useGraph } from "../lib/graphContext";
 import { PageHeader } from "../components/PageHeader";
 import { ErrorNotice } from "../components/ErrorNotice";
+import { ToolApproval } from "../components/ToolApproval";
 import { Button, Card, EmptyState, Sheet, Skeleton, StatusChip, cx } from "../components/ui";
 
 const OAUTH_BY_KIND: Record<string, string> = { gdrive: "google", "google-drive": "google", slack: "slack", jira: "atlassian", sharepoint: "microsoft", github: "github" };
@@ -325,6 +326,8 @@ function SourceDetails({ connector: c, onChanged, onRemoved }: { connector: Conn
       </div>
       {note && <p role="status" className="rounded-md border border-ok/40 bg-ok/10 px-3 py-2 text-sm text-ok">{note}</p>}
       {error && <ErrorNotice error={error} />}
+
+      <ToolApproval connector={c} onChanged={onChanged} canEdit={canWrite} />
 
       <section aria-labelledby={`hist-${c.id}`} className="space-y-2">
         <h3 id={`hist-${c.id}`} className="text-sm font-semibold text-fg">History</h3>

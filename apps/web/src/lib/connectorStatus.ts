@@ -6,6 +6,7 @@ export type Tone = "neutral" | "ok" | "warn" | "danger" | "info";
 /** One vocabulary for connector health, shared by Home and Sources. */
 export function connectorState(c: Pick<Connector, "status" | "last_error">): { state: ConnectorState; label: string; tone: Tone } {
   const s = (c.status || "not_connected").toLowerCase();
+  if (s === "needs_review") return { state: "needs_attention", label: "Review tools", tone: "warn" };
   if (c.last_error && s !== "syncing" && s !== "indexing")
     return { state: "needs_attention", label: "Needs attention", tone: "danger" };
   if (s === "ready") return { state: "ready", label: "Ready", tone: "ok" };

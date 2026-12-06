@@ -291,7 +291,35 @@ export type Connector = {
   history?: SyncRun[];
   /** When the scheduler will sync next; absent when nothing is scheduled. */
   next_sync_at?: string | null;
+  /** Where the approval of this source's MCP tools stands; absent for sources that do not use MCP tools. */
+  tools_state?: ToolsState | null;
 };
+
+export type ToolsState = { state: "none" | "approved" | "needs_review"; approved: string[]; approved_by: string; approved_at: string; first_use: boolean; changed: string[]; removed: string[] };
+export type ServerTool = { name: string; description: string; params: string[]; hint: "read_only" | "writes" | "unknown"; approvable: boolean; reason: string; approved: boolean; changed: boolean };
+
+/** Ask the server what tools it offers now (nothing is called). */
+export async function discoverTools(id: string): Promise<{ tools: ServerTool[]; tools_state: ToolsState }> {
+  const r = await fetch(`${API}/api/connectors/${encodeURIComponent(id)}/tools/discover`, { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: "{}" });
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
+}
+
+/** Approve exactly these tools, as the server offers them now. */
+export async function approveTools(id: string, tools: string[]): Promise<{ tools: ServerTool[]; tools_state: ToolsState }> {
+  const r = await fetch(`${API}/api/connectors/${encodeURIComponent(id)}/tools/approve`, { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ tools }) });
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
+}
+
+async function errorText(r: Response): Promise<string> {
+  const t = await r.text();
+  try {
+    return String((JSON.parse(t) as { error?: string }).error || t);
+  } catch {
+    return t;
+  }
+}
 
 export type SyncRun = { at: string; status: "ok" | "failed"; docs?: number; chunks?: number; seconds?: number; error?: string; job_id?: string };
 

@@ -83,6 +83,29 @@ test.describe("sources", () => {
     await expect(history.getByRole("listitem")).toHaveCount(3);
   });
 
+  test("a source whose tools changed is paused until a person reviews and approves them", async ({ page }) => {
+    await openApp(page, url);
+    await expect(vis(page.getByText("Review tools", { exact: true }))).toBeVisible();
+    await vis(page.getByRole("button", { name: /Plant chat/ })).click();
+    const drawer = page.getByRole("dialog", { name: "Plant chat" });
+    await expect(drawer.getByText("Paused: the server changed tools you approved.")).toBeVisible();
+    await drawer.getByRole("button", { name: "Review changes" }).click();
+    const list = drawer.getByRole("list", { name: "Tools the server offers" });
+    await expect(list.getByText("Changed since approved")).toBeVisible();
+    await expect(list.getByText("Says it changes data")).toBeVisible();
+    // A tool that says it writes cannot be chosen; the changed one starts unchosen until it is read again.
+    await expect(drawer.getByRole("checkbox", { name: "conversations_add_message" })).toBeDisabled();
+    await expect(drawer.getByRole("checkbox", { name: "conversations_history" })).not.toBeChecked();
+    await expect(drawer.getByRole("button", { name: "Save approval" })).toBeDisabled();
+    await noSeriousViolations(page);
+    await drawer.getByRole("checkbox", { name: "conversations_history" }).check();
+    await drawer.getByRole("button", { name: "Save approval" }).click();
+    await expect(drawer.getByText("Approval saved.")).toBeVisible();
+    await expect(drawer.getByText(/1 approved: conversations_history/)).toBeVisible();
+    await expect(drawer.getByText("Paused: the server changed tools you approved.")).toHaveCount(0);
+    await noHScroll(page);
+  });
+
   test("a source without history says how to get the first documents", async ({ page }) => {
     await openApp(page, url);
     await vis(page.getByRole("button", { name: /Maintenance tickets/ })).click();

@@ -17,7 +17,7 @@ test.describe("overview", () => {
     await openAs(page, url, "admin");
     await expect(page.getByRole("heading", { name: "Overview", level: 1 })).toBeVisible();
     const attn = page.getByRole("list", { name: "Needs attention" });
-    await expect(attn.getByRole("listitem")).toHaveText(["A work order failed", "A source needs attention", "Some ingest work failed", "Two sources disagree", "A work order awaits confirmation"]);
+    await expect(attn.getByRole("listitem")).toHaveText(["A work order failed", "2 sources need attention", "Some ingest work failed", "Two sources disagree", "A work order awaits confirmation"]);
     await attn.getByRole("link", { name: "Two sources disagree" }).click();
     await expect(page).toHaveURL(/knowledge\/conflicts/);
     await page.goBack();
