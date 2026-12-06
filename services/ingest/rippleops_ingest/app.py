@@ -325,6 +325,47 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(502, {"error": "Could not read tools from that address. Check that it is an MCP server over streamable HTTP and that the sign-in header is right."})
             return
 
+        if path == "/v1/connectors/oauth/complete":
+            # The browser came back from the server's sign-in page with a code (or a refusal).
+            if not self._authorized():
+                return
+            from rippleops_ingest import mcp_oauth
+
+            body = self._read_json()
+            try:
+                out = mcp_oauth.complete(self._org_id(None), (self.headers.get("X-RippleOps-User") or "").strip(), str(body.get("state") or ""), str(body.get("code") or ""), str(body.get("error") or ""))
+                self._json(200, out)
+            except KeyError:
+                self._json(404, {"error": "This sign-in is not waiting any more. Start it again."})
+            except mcp_oauth.NeedsSignIn as e:
+                self._json(409, {"error": str(e), "needs_sign_in": True})
+            except Exception as e:  # noqa: BLE001
+                log.warning("mcp_oauth_complete_failed", error=str(e)[:200])
+                self._json(502, {"error": "Signing in did not finish: " + str(e)[:160]})
+            return
+
+        m_oauth = re.fullmatch(r"/v1/connectors/([^/]+)/oauth/start", path)
+        if m_oauth:
+            if not self._authorized():
+                return
+            from rippleops_ingest import mcp_oauth
+            from rippleops_ingest import connectors as store
+            from rippleops_ingest.url_guard import UnsafeEndpoint
+
+            org = self._org_id(None)
+            conn = store.get_connector(m_oauth.group(1), org)
+            if not conn:
+                self._json(404, {"error": "not found"})
+                return
+            try:
+                self._json(200, mcp_oauth.start(conn, org, (self.headers.get("X-RippleOps-User") or "").strip(), str(self._read_json().get("redirect_uri") or "")))
+            except (UnsafeEndpoint, ValueError) as e:
+                self._json(400, {"error": str(e)})
+            except Exception as e:  # noqa: BLE001
+                log.warning("mcp_oauth_start_failed", connector=m_oauth.group(1), error=str(e)[:200])
+                self._json(502, {"error": "Could not start signing in: " + str(e)[:160]})
+            return
+
         m_test = re.fullmatch(r"/v1/connectors/([^/]+)/test", path)
         if m_test:
             if not self._authorized():
@@ -348,7 +389,7 @@ class Handler(BaseHTTPRequestHandler):
         if m_tools:
             if not self._authorized():
                 return
-            from rippleops_ingest import mcp_pull, mcp_tools
+            from rippleops_ingest import mcp_oauth, mcp_pull, mcp_tools
             from rippleops_ingest import connectors as store
 
             org = self._org_id(None)
@@ -378,6 +419,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, store.redact_secrets({"tools": mcp_tools.describe(tools, current, allowed), "tools_state": store.tools_state(conn)}))
             except (mcp_tools.ToolApprovalError, ValueError) as e:
                 self._json(400, {"error": str(e)})
+            except mcp_oauth.NeedsSignIn as e:
+                self._json(409, {"error": str(e), "needs_sign_in": True})
             except Exception as e:  # noqa: BLE001
                 log.warning("tool_discovery_failed", connector=m_tools.group(1), error=str(e)[:200])
                 self._json(502, {"error": "could not reach the server to read its tools: " + str(e)[:160]})

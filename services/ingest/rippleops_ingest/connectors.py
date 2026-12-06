@@ -29,7 +29,9 @@ def redact_secrets(value: Any) -> Any:
         out: dict[str, Any] = {}
         for k, v in value.items():
             key = str(k)
-            if key == "auth_headers" and isinstance(v, dict):
+            if key == "oauth" and isinstance(v, dict):
+                out[key] = {"signed_in": bool(v.get("tokens"))}  # the tokens and the registered client never leave the service
+            elif key == "auth_headers" and isinstance(v, dict):
                 out[key] = {str(h): REDACTED for h in v}
             elif _SENSITIVE.search(key) and not key.lower().endswith("_ref") and isinstance(v, str) and v:
                 out[key] = REDACTED
@@ -40,7 +42,7 @@ def redact_secrets(value: Any) -> Any:
         return [redact_secrets(v) for v in value]
     return value
 
-SERVER_ONLY_METADATA = {"store_key", "watermark", "last_tools_called", "tool_approval", "tool_review"}
+SERVER_ONLY_METADATA = {"store_key", "watermark", "last_tools_called", "tool_approval", "tool_review", "oauth", "auth_mode"}
 
 ALLOWED_KINDS = {
     "custom",

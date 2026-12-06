@@ -29,7 +29,7 @@ func limitClass(r *http.Request) string {
 	switch {
 	case strings.HasSuffix(p, "/auth/login") || strings.HasSuffix(p, "/auth/register"):
 		return "login"
-	case p == "/api/connectors/probe":
+	case p == "/api/connectors/probe" || p == "/api/connectors/oauth/complete" || strings.HasSuffix(p, "/oauth/start"):
 		return "probe" // makes this service fetch an address a person typed
 	case p == "/api/turn" || p == liveWSPath || strings.HasPrefix(p, "/api/live") || strings.HasPrefix(p, "/v1/voice"):
 		return "model"

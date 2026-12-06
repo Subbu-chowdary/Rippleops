@@ -126,6 +126,28 @@ test.describe("sources", () => {
     await noHScroll(page);
   });
 
+  test("signing in to a remote server goes out to its page and comes back signed in", async ({ page }) => {
+    await openApp(page, url);
+    await vis(page.getByRole("button", { name: /Remote tools/ })).click();
+    const drawer = page.getByRole("dialog", { name: "Remote tools" });
+    await expect(drawer.getByRole("button", { name: "Sign in again" })).toBeVisible();
+    await noSeriousViolations(page);
+    // The mock's sign-in page is this page again, with a code, as the real server's redirect would be.
+    await drawer.getByRole("button", { name: "Sign in again" }).click();
+    await expect(page.getByText("Signed in. RippleOps can read from this server now.")).toBeVisible();
+    await expect(page).toHaveURL(/\/app\/knowledge\/connectors$/);
+    const again = page.getByRole("dialog", { name: "Remote tools" });
+    await expect(again.getByText("Signed in with OAuth")).toBeVisible();
+    await noHScroll(page);
+  });
+
+  test("a refused sign-in says so and changes nothing", async ({ page }) => {
+    await openApp(page, `${url}?error=access_denied&state=st-1`);
+    await page.evaluate(() => sessionStorage.setItem("rippleops.mcp_oauth", "c5"));
+    await page.goto(`${url}?error=access_denied&state=st-1`);
+    await expect(page.getByRole("alert").filter({ hasText: "cancelled or refused" })).toBeVisible();
+  });
+
   test("a source without history says how to get the first documents", async ({ page }) => {
     await openApp(page, url);
     await vis(page.getByRole("button", { name: /Maintenance tickets/ })).click();

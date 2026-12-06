@@ -316,6 +316,20 @@ export async function probeServer(endpoint: string, authorization?: string): Pro
   return r.json();
 }
 
+/** Begin signing in to a remote MCP server that uses OAuth. Open `authorize_url`; the server sends the person back to `redirectUri`. */
+export async function startMcpSignIn(id: string, redirectUri: string): Promise<{ authorize_url?: string; signed_in?: boolean }> {
+  const r = await fetch(`${API}/api/connectors/${encodeURIComponent(id)}/oauth/start`, { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ redirect_uri: redirectUri }) });
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
+}
+
+/** The browser is back from the server's sign-in page with a code (or a refusal). */
+export async function completeMcpSignIn(p: { state: string; code?: string; error?: string }): Promise<{ signed_in: boolean; connector_id: string }> {
+  const r = await fetch(`${API}/api/connectors/oauth/complete`, { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify(p) });
+  if (!r.ok) throw new Error(await errorText(r));
+  return r.json();
+}
+
 /** Approve exactly these tools, as the server offers them now. */
 export async function approveTools(id: string, tools: string[]): Promise<{ tools: ServerTool[]; tools_state: ToolsState }> {
   const r = await fetch(`${API}/api/connectors/${encodeURIComponent(id)}/tools/approve`, { method: "POST", headers: authHeaders({ "Content-Type": "application/json" }), body: JSON.stringify({ tools }) });

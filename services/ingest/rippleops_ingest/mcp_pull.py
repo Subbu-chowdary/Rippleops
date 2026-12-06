@@ -282,7 +282,7 @@ def catalog_entries() -> list[dict[str, Any]]:
     return out
 
 
-async def _with_session(recipe: Recipe, conn: dict[str, Any], fn: Callable[[Any], Awaitable[Any]]) -> Any:
+async def _with_session(recipe: Recipe, conn: dict[str, Any], fn: Callable[[Any], Awaitable[Any]], auth: Any = None) -> Any:
     from mcp import ClientSession
 
     meta = conn.get("metadata") or {}
@@ -309,22 +309,39 @@ async def _with_session(recipe: Recipe, conn: dict[str, Any], fn: Callable[[Any]
     headers = {str(k): str(v) for k, v in (meta.get("auth_headers") or {}).items()} if isinstance(meta.get("auth_headers"), dict) else {}
     if recipe.bearer and str(meta.get(recipe.bearer) or "").strip():
         headers["Authorization"] = f"Bearer {str(meta[recipe.bearer]).strip()}"
-    async with streamablehttp_client(url, headers=headers or None, httpx_client_factory=guarded_client) as (read, write, _):
+    from rippleops_ingest import mcp_oauth
+
+    if auth is None and mcp_oauth.uses_oauth(conn):
+        auth = mcp_oauth.provider_for_sync(conn)
+    async with streamablehttp_client(url, headers=headers or None, httpx_client_factory=guarded_client, auth=auth) as (read, write, _):
         async with ClientSession(read, write) as session:
             await session.initialize()
             return await fn(session)
 
 
-def _run_session(recipe: Recipe, conn: dict[str, Any], fn: Callable[[Any], Awaitable[Any]]) -> Any:
+def _run_session(recipe: Recipe, conn: dict[str, Any], fn: Callable[[Any], Awaitable[Any]], auth: Any = None) -> Any:
     """Run fn inside a session. The MCP client wraps what fn raises in an ExceptionGroup (it runs in a task group), which
-    would hide the real error from callers that look for ToolsChanged or NotApproved; this puts the real one back."""
+    would hide the real error from callers that look for ToolsChanged or NotApproved; this puts the real one back.
+
+    A signed-in connection whose access token the server no longer accepts gets one chance to use its refresh token before
+    a person is asked: the client library only refreshes a token it believes has expired."""
+    from rippleops_ingest import mcp_oauth
+
+    def attempt() -> Any:
+        try:
+            return asyncio.run(_with_session(recipe, conn, fn, auth))
+        except BaseExceptionGroup as group:
+            leaf: BaseException = group
+            while isinstance(leaf, BaseExceptionGroup) and leaf.exceptions:
+                leaf = leaf.exceptions[0]
+            raise leaf from None
+
     try:
-        return asyncio.run(_with_session(recipe, conn, fn))
-    except BaseExceptionGroup as group:
-        leaf: BaseException = group
-        while isinstance(leaf, BaseExceptionGroup) and leaf.exceptions:
-            leaf = leaf.exceptions[0]
-        raise leaf from None
+        return attempt()
+    except mcp_oauth.NeedsSignIn:
+        if auth is None and mcp_oauth.uses_oauth(conn) and mcp_oauth.mark_expired(conn):
+            return attempt()
+        raise
 
 
 async def _all_tools(session: Any) -> list[dict[str, Any]]:

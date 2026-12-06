@@ -31,6 +31,8 @@ const baseConnectors = [
     history: [{ at: "2026-11-29T05:40:00Z", status: "ok", docs: 12, chunks: 40, seconds: 8.2, job_id: "sync-aaa" }, { at: "2026-11-28T05:40:00Z", status: "failed", error: "channel not found: #old-line", seconds: 1.1, job_id: "sync-bbb" }] },
   { id: "c2", name: "Maintenance tickets", kind: "jira", status: "syncing", docs_ingested: 412, last_sync_at: "2026-11-29T06:10:00Z" },
   { id: "c3", name: "Shift chat", kind: "slack", status: "needs_reauth", docs_ingested: 0, last_sync_at: null },
+  { id: "c5", name: "Remote tools", kind: "mcp", status: "needs_reauth", docs_ingested: 0, last_sync_at: null, endpoint: "https://mcp.example.com/mcp", metadata: {},
+    tools_state: { state: "none", approved: [], approved_by: "", approved_at: "", first_use: false, changed: [], removed: [] } },
   { id: "c4", name: "Plant chat", kind: "slack", status: "needs_review", docs_ingested: 40, last_sync_at: "2026-11-29T04:00:00Z",
     tools_state: { state: "needs_review", approved: ["conversations_history"], approved_by: "usr-1", approved_at: "2026-11-28T09:00:00Z", first_use: false, changed: ["conversations_history"], removed: [] } },
 ];
@@ -541,6 +543,12 @@ http.createServer((req, res) => {
       { name: "export_all", description: "Export.", params: [], hint: "unknown", approvable: true, reason: "", approved: false, changed: false },
     ] });
   });
+  if (p === "/api/connectors/oauth/complete" && req.method === "POST") return readBody(req).then((b) => {
+    if (b.error || b.state !== "st-1") { res.writeHead(409, { "content-type": "application/json" }); return res.end(JSON.stringify({ error: "Sign-in was cancelled or refused: " + (b.error || "wrong state"), needs_sign_in: true })); }
+    S.connectors = S.connectors.map((c) => (c.id === "c5" ? { ...c, status: "connected", last_error: "", metadata: { ...c.metadata, oauth: { signed_in: true } } } : c));
+    return json(res, { signed_in: true, connector_id: "c5" });
+  });
+  if (/^\/api\/connectors\/[^/]+\/oauth\/start$/.test(p) && req.method === "POST") return readBody(req).then((b) => json(res, { authorize_url: `${b.redirect_uri}?code=good&state=st-1` }));
   const tm = p.match(/^\/api\/connectors\/([^/]+)\/tools\/(discover|approve)$/);
   if (tm && req.method === "POST") return readBody(req).then((b) => {
     const c = S.connectors.find((x) => x.id === tm[1]);

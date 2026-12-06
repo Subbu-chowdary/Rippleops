@@ -11,6 +11,7 @@ import {
   startOAuth,
   syncConnector,
   probeServer,
+  completeMcpSignIn,
   deleteConnector,
   type SyncRun,
   testConnector,
@@ -23,6 +24,7 @@ import { PageHeader } from "../components/PageHeader";
 import { ErrorNotice } from "../components/ErrorNotice";
 import type { ServerTool } from "../lib/api";
 import { ToolApproval } from "../components/ToolApproval";
+import { McpSignIn, SIGN_IN_KEY } from "../components/McpSignIn";
 import { Button, Card, EmptyState, Sheet, Skeleton, StatusChip, cx } from "../components/ui";
 
 const OAUTH_BY_KIND: Record<string, string> = { gdrive: "google", "google-drive": "google", slack: "slack", jira: "atlassian", sharepoint: "microsoft", github: "github" };
@@ -111,6 +113,30 @@ export function Connectors() {
     void refresh();
   }, [refresh]);
 
+  // Back from a server's sign-in page: hand the code to the service, which finishes signing in.
+  const [signInNote, setSignInNote] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const state = q.get("state");
+    if (!state || !(q.get("code") || q.get("error"))) return;
+    let id: string | null = null;
+    try {
+      id = sessionStorage.getItem(SIGN_IN_KEY);
+      sessionStorage.removeItem(SIGN_IN_KEY);
+    } catch {
+      id = null;
+    }
+    if (!id) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    void completeMcpSignIn({ state, code: q.get("code") ?? undefined, error: q.get("error") ?? undefined })
+      .then(async () => {
+        setSignInNote({ ok: true, text: "Signed in. RippleOps can read from this server now." });
+        await refresh();
+        setOpenId(id);
+      })
+      .catch((e) => setSignInNote({ ok: false, text: String((e as Error).message || e) }));
+  }, [refresh]);
+
   const open = connectors?.find((c) => c.id === openId) ?? null;
 
   return (
@@ -130,6 +156,11 @@ export function Connectors() {
         </p>
       )}
       {error && <ErrorNotice error={error} onRetry={() => void refresh()} />}
+      {signInNote && (
+        <p role={signInNote.ok ? "status" : "alert"} className={cx("rounded-md border px-4 py-2 text-sm", signInNote.ok ? "border-ok/40 bg-ok/10 text-ok" : "border-danger/40 bg-danger/10 text-danger")}>
+          {signInNote.text}
+        </p>
+      )}
 
       {connectors === null ? (
         <Card className="space-y-2">
@@ -328,6 +359,8 @@ function SourceDetails({ connector: c, onChanged, onRemoved }: { connector: Conn
       </div>
       {note && <p role="status" className="rounded-md border border-ok/40 bg-ok/10 px-3 py-2 text-sm text-ok">{note}</p>}
       {error && <ErrorNotice error={error} />}
+
+      {c.tools_state && c.endpoint && /^https?:/.test(c.endpoint) && <McpSignIn connector={c} canEdit={canWrite} />}
 
       <ToolApproval connector={c} onChanged={onChanged} canEdit={canWrite} />
 

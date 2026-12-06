@@ -11,6 +11,7 @@ from typing import Any
 from rippleops_ingest.parse import SUPPORTED, parse_file
 from rippleops_ingest.connectors import get_connector, record_history, update_connector
 from rippleops_ingest.document_ingest import ingest_text_document
+from rippleops_ingest.mcp_oauth import NeedsSignIn
 from rippleops_ingest.mcp_tools import NotApproved, ToolsChanged
 from rippleops_ingest.logging_setup import get_logger
 
@@ -521,7 +522,7 @@ def sync_connector(connector_id: str, org_id: str | None = None) -> dict[str, An
             error=str(e),
         )
         review = {"tool_review": {"changed": e.changed, "removed": e.removed}} if isinstance(e, ToolsChanged) else {}
-        update_connector(connector_id, {"status": "needs_review" if isinstance(e, (ToolsChanged, NotApproved)) else "error", "last_error": str(e), **({"metadata": review} if review else {})}, org_id=org_id)
+        update_connector(connector_id, {"status": "needs_review" if isinstance(e, (ToolsChanged, NotApproved)) else "needs_reauth" if isinstance(e, NeedsSignIn) else "error", "last_error": str(e), **({"metadata": review} if review else {})}, org_id=org_id)
         record_history(connector_id, {"status": "failed", "error": str(e), "seconds": round(time.time() - started, 1), "job_id": job_id}, org_id=org_id)
         raise
 
