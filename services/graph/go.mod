@@ -3,7 +3,7 @@ module github.com/rippleops/rippleops/services/graph
 go 1.22
 
 require (
-	github.com/relatedb/relate/clients/go v1.4.0
+	github.com/relatedb/relate/clients/go v1.5.0
 	github.com/rippleops/rippleops/packages/go v0.0.0
 	go.opentelemetry.io/otel v1.32.0
 )
