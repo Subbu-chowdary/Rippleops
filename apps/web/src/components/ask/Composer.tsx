@@ -145,7 +145,7 @@ export function VoiceSettings(p: ComposerProps & { compact?: boolean }) {
   const current = LOCALES.find((l) => l.code === p.lang)?.label ?? p.lang;
 
   return (
-    <div ref={wrap} className="relative">
+    <div ref={wrap} className={cx("relative", p.compact && "h-full")}>
       <button
         ref={btn}
         type="button"
@@ -153,7 +153,8 @@ export function VoiceSettings(p: ComposerProps & { compact?: boolean }) {
         aria-controls={open ? panelId : undefined}
         aria-label={`Voice settings: ${current}`}
         onClick={() => setOpen((o) => !o)}
-        className={cx("pressable touch inline-flex items-center justify-center gap-1.5 rounded-full text-sm text-muted hover:bg-sunken hover:text-fg", p.compact ? "h-14 w-16 !rounded-lg text-fg hover:!bg-fg/[0.08]" : "px-3")}
+        className={cx("pressable touch inline-flex items-center justify-center gap-1.5 rounded-full text-sm text-muted hover:bg-sunken hover:text-fg", p.compact ? "!h-full !rounded-[0.8cqw] text-fg hover:!bg-fg/[0.08]" : "px-3")}
+        style={p.compact ? { width: "7cqw", minWidth: 62 } : undefined}
       >
         {p.compact ? (
           <Settings aria-hidden size={22} strokeWidth={1.5} />

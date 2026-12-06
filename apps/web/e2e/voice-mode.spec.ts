@@ -69,10 +69,12 @@ test("without a microphone the mic says so and does not open voice mode", async 
 
 test.describe("the frame", () => {
   test("in dark on a laptop the page is a rounded panel in a darker frame, in light and on a phone it is full-bleed", async ({ page }, info) => {
-    const radius = async () => page.evaluate(() => getComputedStyle(document.querySelector(".shell-panel")!).borderRadius);
+    const radius = async () => page.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".shell-panel")!).borderRadius));
     await openApp(page, "/app/overview", "dark");
-    expect(await radius()).toBe(info.project.name === "phone" ? "0px" : "16px");
+    // Measured from the reference: 0.97% of the window width, kept between 12 and 18px.
+    if (info.project.name === "phone") expect(await radius()).toBe(0);
+    else expect(Math.abs((await radius()) - Math.min(18, Math.max(12, page.viewportSize()!.width * 0.0097)))).toBeLessThan(0.6);
     await openApp(page, "/app/overview", "light");
-    expect(await radius()).toBe("0px");
+    expect(await radius()).toBe(0);
   });
 });

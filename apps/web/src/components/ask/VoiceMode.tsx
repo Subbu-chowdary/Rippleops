@@ -24,13 +24,16 @@ type Props = {
   settings: ComposerProps;
 };
 
-// Soft beams of light falling from the top right, as in the reference: a few long angled gradients that fade down the page.
-const RAYS = [
-  "linear-gradient(104deg, transparent 56%, var(--voice-ray) 60%, transparent 66%)",
-  "linear-gradient(101deg, transparent 66%, var(--voice-ray) 71%, transparent 78%)",
-  "linear-gradient(107deg, transparent 38%, var(--voice-ray) 41%, transparent 45%)",
-  "linear-gradient(103deg, transparent 80%, var(--voice-ray) 84%, transparent 91%)",
-].join(", ");
+/*
+ * Every size here is a share of the panel the screen fills (cqw = 1% of its width, cqh = 1% of its height), taken from
+ * measurements of the reference design, so the proportions hold at any window size:
+ *   sphere   28.1cqw across, centred 37.2cqh down        words   47cqw wide, 1.96cqw type, 1.3 line height, from 59.2cqh
+ *   status   1.22cqw type, centred at 85.7cqh            pill    19.65cqw by 6.35cqw, from 88.6cqh, radius 1.2cqw
+ *   title    1.3cqw type, centred at 3.9cqh
+ * The sphere's rim and glow are the reference's radial brightness profile (as a share of its radius).
+ */
+const SPHERE =
+  "radial-gradient(circle closest-side, transparent 0 62%, rgb(255 255 255 / .02) 68%, rgb(255 255 255 / .056) 74%, rgb(255 255 255 / .11) 80%, rgb(255 255 255 / .19) 86.5%, rgb(255 255 255 / .3) 93%, rgb(255 255 255 / .36) 96%, rgb(255 255 255 / .55) 98.4%, rgb(255 255 255 / .8) 99.2%, rgb(255 255 255 / .55) 99.8%, transparent 100%)";
 
 /** The last words of a reply that is still arriving are softened, so the eye follows the newest word. */
 function Words({ text, streaming }: { text: string; streaming: boolean }) {
@@ -52,10 +55,8 @@ function Words({ text, streaming }: { text: string; streaming: boolean }) {
 }
 
 /**
- * Voice mode: nothing on the screen but a sphere, the words, one line of status and a small control pill. The sphere
- * is a dark disc lit at its rim, and it shows the same states as the small orb elsewhere (still, breathing with the
- * mic, turning, rippling). It sits over the conversation, which is still there underneath and still saved; closing
- * returns to it.
+ * Voice mode: nothing on the screen but a sphere, the words, one line of status and a small control pill. It fills the
+ * whole panel, over the conversation, which is still there underneath and still saved; closing returns to it.
  */
 export function VoiceMode({ state, level, text, title, status, error, onClose, onMic, micLabel, micOn, micDisabled, settings }: Props) {
   const reduce = useReducedMotion();
@@ -75,77 +76,81 @@ export function VoiceMode({ state, level, text, title, status, error, onClose, o
   const streaming = state === "listening" || state === "speaking";
 
   return (
-    <div
-      role="dialog"
-      aria-label="Voice mode"
-      className="absolute inset-0 z-40 flex flex-col items-center justify-between overflow-hidden bg-canvas px-6 pb-8 pt-4"
-      style={{ backgroundImage: "var(--grain-strong)", backgroundSize: "160px 160px" }}
-    >
-      <div aria-hidden className="pointer-events-none absolute inset-0" style={{ backgroundImage: RAYS, maskImage: "linear-gradient(to bottom, black 0, black 40%, transparent 85%)", WebkitMaskImage: "linear-gradient(to bottom, black 0, black 40%, transparent 85%)" }} />
-      <p className="relative z-10 text-sm font-medium text-fg">{title}</p>
+    <div role="dialog" aria-label="Voice mode" data-testid="voice-mode" className="absolute inset-0 z-40 overflow-hidden bg-canvas" style={{ containerType: "size" }}>
+      {/* Light from the top corners, falling in soft angled beams and leaving the middle dark; fading out by mid-height. */}
+      <div aria-hidden className="voice-light pointer-events-none absolute inset-0" />
+      <div aria-hidden className="voice-grain pointer-events-none absolute inset-0 z-30" />
 
-      <div className="relative z-10 flex min-h-0 w-full flex-1 flex-col items-center justify-center gap-10">
-        <motion.div
-          aria-hidden
-          data-testid="voice-sphere"
-          data-state={state}
-          animate={{ scale: speaking ? [1, 1.04, 1] : scale }}
-          transition={speaking ? { duration: 1.6, repeat: Infinity, ease: "easeInOut" } : { type: "spring", stiffness: 160, damping: 18 }}
-          className="relative shrink-0 rounded-full"
-          style={{
-            width: "clamp(170px, 34vmin, 320px)",
-            height: "clamp(170px, 34vmin, 320px)",
-            backgroundColor: "var(--voice-core)",
-            backgroundImage: "var(--grain-strong), radial-gradient(circle at 50% 45%, transparent 56%, color-mix(in srgb, var(--voice-ring) 22%, transparent) 100%)",
-            backgroundSize: "160px 160px, auto",
-            boxShadow:
-              "inset 0 0 0 1.5px color-mix(in srgb, var(--voice-ring) 90%, transparent), inset 0 0 34px color-mix(in srgb, var(--voice-ring) 38%, transparent), 0 0 44px color-mix(in srgb, var(--voice-ring) 22%, transparent)",
-          }}
-        >
-          {thinking && (
-            <motion.span
-              className="absolute inset-0 rounded-full"
-              style={{ border: "2px solid transparent", borderTopColor: "var(--voice-ring)" }}
-              animate={{ rotate: 360 }}
-              transition={{ duration: 1.4, repeat: Infinity, ease: "linear" }}
-            />
-          )}
-        </motion.div>
+      <p className="absolute left-1/2 z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap font-medium text-fg" style={{ top: "3.9cqh", fontSize: "max(13px, 1.3cqw)" }}>
+        {title}
+      </p>
 
-        <div className="flex h-36 w-full max-w-xl items-end justify-center overflow-hidden" style={{ maskImage: "linear-gradient(to bottom, transparent 0, black 22%)", WebkitMaskImage: "linear-gradient(to bottom, transparent 0, black 22%)" }}>
-          <p aria-live="polite" className="text-center text-[1.65rem] font-normal leading-[1.3] tracking-[-0.01em] text-fg">
-            <Words text={text} streaming={streaming} />
-          </p>
-        </div>
+      <motion.div
+        aria-hidden
+        data-testid="voice-sphere"
+        data-state={state}
+        animate={{ scale: speaking ? [1, 1.035, 1] : scale }}
+        transition={speaking ? { duration: 1.6, repeat: Infinity, ease: "easeInOut" } : { type: "spring", stiffness: 160, damping: 18 }}
+        className="absolute z-10 rounded-full"
+        style={{
+          left: "50%",
+          top: "37.2cqh",
+          // 28.1% of the panel's width, but never tiny on a narrow screen.
+          ["--s" as string]: "max(28.1cqw, min(56cqw, 190px))",
+          width: "var(--s)",
+          height: "var(--s)",
+          marginLeft: "calc(var(--s) / -2)",
+          marginTop: "calc(var(--s) / -2)",
+          backgroundImage: SPHERE,
+          boxShadow: "0 0 0.5cqw rgb(255 255 255 / .09), 0 0 1.4cqw rgb(255 255 255 / .03)",
+        }}
+      >
+        {thinking && (
+          <motion.span
+            className="absolute inset-0 rounded-full"
+            style={{ border: "2px solid transparent", borderTopColor: "var(--voice-ring)" }}
+            animate={{ rotate: 360 }}
+            transition={{ duration: 1.4, repeat: Infinity, ease: "linear" }}
+          />
+        )}
+      </motion.div>
+
+      <div className="absolute z-10 flex items-start justify-center overflow-hidden" style={{ ["--tw" as string]: "max(47cqw, min(88cqw, 520px))", left: "50%", marginLeft: "calc(var(--tw) / -2)", width: "var(--tw)", top: "58.2cqh", height: "calc(max(16px, 1.96cqw) * 1.3 * 4 + 1.6cqh)", maskImage: "linear-gradient(to bottom, transparent 0, black 14%)", WebkitMaskImage: "linear-gradient(to bottom, transparent 0, black 14%)" }}>
+        <p aria-live="polite" className="w-full text-center font-normal text-fg" style={{ fontSize: "max(16px, 1.96cqw)", lineHeight: 1.3, letterSpacing: "-0.015em" }}>
+          <Words text={text} streaming={streaming} />
+        </p>
       </div>
 
-      <div className="relative z-10 flex flex-col items-center gap-3">
-        <p role="status" className="text-sm text-fg">
-          {status}
+      <p role="status" className="absolute left-1/2 z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap text-fg" style={{ top: "85.7cqh", fontSize: "max(12px, 1.22cqw)" }}>
+        {status}
+      </p>
+      {error && (
+        <p role="alert" className="absolute left-1/2 z-10 max-w-md -translate-x-1/2 text-center text-sm text-warn" style={{ top: "79cqh" }}>
+          {error}
         </p>
-        {error && (
-          <p role="alert" className="max-w-md text-center text-sm text-warn">
-            {error}
-          </p>
-        )}
-        <div className="flex items-center gap-1 rounded-xl border border-line bg-fg/[0.05] p-1">
-          <button type="button" onClick={onClose} aria-label="End voice mode" className="pressable touch inline-flex h-14 w-16 items-center justify-center rounded-lg text-fg hover:bg-fg/[0.08]">
-            <X aria-hidden size={22} strokeWidth={1.5} />
-          </button>
-          <button
-            ref={mic}
-            type="button"
-            onClick={onMic}
-            disabled={micDisabled}
-            aria-pressed={micOn}
-            aria-label={micLabel}
-            className={cx("pressable inline-flex h-14 w-16 items-center justify-center rounded-lg bg-black/60 text-fg hover:bg-black/80 disabled:opacity-50", micOn && "ring-1 ring-line-control")}
-          >
-            {micOn && state !== "listening" ? <Square aria-hidden size={18} fill="currentColor" /> : <Mic aria-hidden size={22} strokeWidth={1.5} />}
-          </button>
-          <VoiceSettings {...settings} compact />
-        </div>
+      )}
+
+      <div className="voice-pill absolute z-10 flex items-center justify-between" style={{ left: "50%", top: "88.6cqh", width: "max(224px, 19.65cqw)", height: "max(56px, 6.35cqw)", marginLeft: "calc(max(224px, 19.65cqw) / -2)", borderRadius: "1.2cqw", padding: "0.43cqw" }}>
+        <button type="button" onClick={onClose} aria-label="End voice mode" className="pressable inline-flex h-full items-center justify-center rounded-[0.8cqw] text-fg hover:bg-fg/[0.08]" style={{ width: "7.4cqw", minWidth: 62 }}>
+          <X aria-hidden size={22} strokeWidth={1.5} />
+        </button>
+        <button
+          ref={mic}
+          type="button"
+          onClick={onMic}
+          disabled={micDisabled}
+          aria-pressed={micOn}
+          aria-label={micLabel}
+          className={cx("pressable inline-flex h-full items-center justify-center rounded-[0.6cqw] bg-canvas/70 text-fg hover:bg-canvas disabled:opacity-50", micOn && "ring-1 ring-line-control")}
+          style={{ width: "5.2cqw", minWidth: 50 }}
+        >
+          {micOn && state !== "listening" ? <Square aria-hidden size={18} fill="currentColor" /> : <Mic aria-hidden size={22} strokeWidth={1.5} />}
+        </button>
+        <VoiceSettings {...settings} compact />
       </div>
     </div>
   );
 }
+
+/** Marker so the component can be asserted without a text label. */
+export const VOICE_MODE_TEST_ID = "voice-mode";

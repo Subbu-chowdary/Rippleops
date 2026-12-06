@@ -85,13 +85,13 @@
   /* Layered, not flat black (Linear, Vercel, Radix dark scales): each step up the stack is a few percent lighter, so a
      card reads as raised without a shadow. canvas < sidebar and wells < cards and popovers. A touch of cool in the
      neutrals keeps the grey from looking dead next to the indigo accent. Never pure black, never pure white text. */
-  --canvas: #0c0c0d;
-  --surface: #161617;
-  --surface-sunken: #111112;
+  --canvas: #171717; /* measured from the reference: the panel is lum 23, the frame lum 17 */
+  --surface: #1f1f1f;
+  --surface-sunken: #121212;
 
   --fg: #f3f3f4;
   --muted: #bbbbc0;
-  --subtle: #909096; /* at least 4.5:1 on every dark surface, including the warning tint */
+  --subtle: #9c9ca2; /* at least 4.5:1 on every dark surface, including the warning tint */
   --on-accent: #ffffff;
   --primary: #5a60f5; /* white text 4.74:1; the button stands out from the canvas */
   --on-primary: #ffffff;
@@ -128,14 +128,14 @@
 
   --shadow: 0 18px 40px rgba(0, 0, 0, 0.4);
 
-  --frame: #060607;
-  --shell-ring: rgba(255, 255, 255, 0.07);
+  --frame: #111111;
+  --shell-ring: rgba(255, 255, 255, 0.1);
   --voice-ring: #f1f1f3;
   --voice-core: #060606;
   --voice-ray: rgba(255, 255, 255, 0.06);
   --voice-glow: rgba(255, 255, 255, 0.05);
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.06'/%3E%3C/svg%3E");
-  --grain-strong: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.22'/%3E%3C/svg%3E");
+  --grain-strong: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 /* Large controls: bigger touch targets and type for gloved / on-the-move use */
