@@ -121,6 +121,7 @@
   background-color: var(--frame);
 }
 .shell-panel {
+  position: relative;
   margin: var(--shell-gap) var(--shell-gap) var(--shell-gap) 0;
   border-radius: var(--shell-radius);
   background-color: var(--canvas);

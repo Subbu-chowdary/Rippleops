@@ -27,6 +27,8 @@ import { useGraph } from "../lib/graphContext";
 import { ActionCard } from "../components/ask/ActionCard";
 import { AnswerCard, type Feedback } from "../components/ask/AnswerCard";
 import { Composer, type ComposerProps } from "../components/ask/Composer";
+import { createPortal } from "react-dom";
+import { useShellSlots } from "../components/shell/ShellSlots";
 import { VoiceMode } from "../components/ask/VoiceMode";
 import { EvidencePanel, type EvidenceTab } from "../components/ask/EvidencePanel";
 import { EmptyHero, greetingFor } from "../components/ask/EmptyHero";
@@ -92,7 +94,10 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
   const qHandled = useRef(false);
   const micOk = freeVoiceSupported();
 
+  const slots = useShellSlots();
   const showHistoryRail = size === "large" || size === "xl";
+  // With a wide sidebar the conversations live in it, below the navigation; otherwise they are a column of their own.
+  const railColumn = showHistoryRail && !slots.sidebar;
   const dockedEvidence = size === "xl";
   const inlineEvidence = size === "expanded" || size === "large";
   const sheetEvidence = size === "compact" || size === "medium";
@@ -342,6 +347,7 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
           ? (lastItem?.query ?? "")
           : (lastItem?.turn?.spoken_text ?? "");
 
+
   const evidencePanel = (onClose?: () => void) => (
     <EvidencePanel turn={evidenceTurnItem?.turn} tab={evidenceTab} onTab={setEvidenceTab} selected={evidenceSource} onClose={onClose} />
   );
@@ -349,15 +355,21 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
     <HistoryRail conversations={conversations} currentId={conv.id} onSelect={openConversation} onNew={startNew} onDelete={deleteConversation} />
   );
 
-  const cols = showHistoryRail
+  const cols = railColumn
     ? dockedEvidence
       ? "grid-cols-[320px_minmax(0,1fr)_480px]"
       : evidencePanelOpen
         ? "grid-cols-[280px_minmax(0,1fr)_400px]"
         : "grid-cols-[280px_minmax(0,1fr)]"
-    : inlineEvidence && evidencePanelOpen
-      ? "grid-cols-[minmax(0,1fr)_380px]"
-      : "grid-cols-[minmax(0,1fr)]";
+    : showHistoryRail
+      ? dockedEvidence
+        ? "grid-cols-[minmax(0,1fr)_480px]"
+        : evidencePanelOpen
+          ? "grid-cols-[minmax(0,1fr)_400px]"
+          : "grid-cols-[minmax(0,1fr)]"
+      : inlineEvidence && evidencePanelOpen
+        ? "grid-cols-[minmax(0,1fr)_380px]"
+        : "grid-cols-[minmax(0,1fr)]";
 
   // One composer: in the middle of an empty page (the first thing to do is ask), docked at the bottom once a
   // conversation has started.
@@ -395,17 +407,12 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
   };
   const composerEl = <Composer {...composerProps} />;
 
-
-  return (
-    <div className={cx("grid min-h-0", bare ? "shell-fill-bare" : "shell-fill", cols)} data-testid="ask-workspace" data-size={size}>
-      {showHistoryRail && <aside aria-label="History" className="min-h-0 border-r border-line bg-sunken">{historyRail}</aside>}
-
-      <section aria-label="Conversation" className="relative flex min-h-0 min-w-0 flex-col">
-        {voiceOpen && (
-          <VoiceMode
+  const voiceModeEl = voiceOpen ? (
+    <VoiceMode
             state={orbState}
             level={live.level}
             text={voiceText}
+            title={choices.find((a) => a.id === activeAgentId)?.name ?? "Assistant"}
             status={statusText}
             error={micError}
             onClose={closeVoice}
@@ -415,7 +422,17 @@ export function VoiceConsole({ bare = false }: { bare?: boolean } = {}) {
             micDisabled={liveMode ? live.ui === "connecting" : listening || (busy && !speaking)}
             settings={composerProps}
           />
-        )}
+  ) : null;
+
+
+  return (
+    <div className={cx("grid min-h-0", bare ? "shell-fill-bare" : "shell-fill", cols)} data-testid="ask-workspace" data-size={size}>
+      {railColumn && <aside aria-label="History" className="min-h-0 border-r border-line bg-sunken">{historyRail}</aside>}
+      {showHistoryRail && slots.sidebar && createPortal(<aside aria-label="History" className="h-full min-h-0">{historyRail}</aside>, slots.sidebar)}
+
+      {voiceModeEl && (slots.panel ? createPortal(voiceModeEl, slots.panel) : null)}
+      <section aria-label="Conversation" className="relative flex min-h-0 min-w-0 flex-col">
+        {voiceModeEl && !slots.panel ? voiceModeEl : null}
         <div className="flex items-center gap-3 border-b border-line px-4 py-2 md:px-6">
           <span className="hidden sm:inline-flex" title={orbState === "idle" ? "Voice is ready" : orbState}>
             <Suspense fallback={<VoiceOrb state={orbState} level={live.level} size={32} />}>

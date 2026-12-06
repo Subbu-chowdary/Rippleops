@@ -94,12 +94,14 @@ test.describe("ask workspace", () => {
     await expect(scope.getByText("graph.search").first()).toBeVisible();
   });
 
-  test("large screens dock history and the xl screen docks evidence", async ({ page }) => {
+  test("large screens keep history in the sidebar and the xl screen docks evidence", async ({ page }) => {
     const w = page.viewportSize()!.width;
     test.skip(w < 1440, "pane layout is checked at large and xl");
     await openApp(page, "/app/ask");
-    const hist = (await page.getByRole("complementary", { name: "History" }).boundingBox())!;
-    expect(Math.round(hist.width)).toBe(w >= 1920 ? 320 : 280);
+    // The conversations sit in the wide sidebar, under the navigation, not in a column of their own.
+    const side = page.getByRole("complementary", { name: "Primary" });
+    await expect(side.getByRole("complementary", { name: "History" })).toBeVisible();
+    expect(Math.round((await side.boundingBox())!.width)).toBe(248);
     if (w >= 1920) {
       const ev = (await page.getByRole("complementary", { name: "Evidence" }).boundingBox())!;
       expect(Math.round(ev.width)).toBe(480);

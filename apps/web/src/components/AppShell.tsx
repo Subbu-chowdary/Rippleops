@@ -12,6 +12,7 @@ import { CommandPalette } from "./shell/CommandPalette";
 import { PRIMARY, SETTINGS, TABS, allowedTabs, isVisible, sectionOf, targetOf, type NavItem } from "./shell/nav";
 import { useConflictCount } from "./shell/useConflictCount";
 import { SectionTabs } from "./shell/SectionLayout";
+import { ShellSlotsContext } from "./shell/ShellSlots";
 import { PageContainer, Sheet, cx } from "./ui";
 
 const COLLAPSE_KEY = "rippleops.nav.collapsed";
@@ -37,6 +38,15 @@ export function AppShell() {
   const [palette, setPalette] = useState(false);
   const [more, setMore] = useState(false);
   const [status, setStatus] = useState("");
+  const [panelEl, setPanelEl] = useState<HTMLElement | null>(null);
+  const [sideEl, setSideEl] = useState<HTMLElement | null>(null);
+  const [wide, setWide] = useState(() => window.matchMedia("(min-width: 90rem)").matches);
+  useEffect(() => {
+    const m = window.matchMedia("(min-width: 90rem)");
+    const on = () => setWide(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
 
   useEffect(() => {
     Promise.allSettled([getSchema(), healthGateway()]).then(([s, g]) => {
@@ -117,6 +127,7 @@ export function AppShell() {
   };
 
   return (
+    <ShellSlotsContext.Provider value={{ panel: panelEl, sidebar: wide && !collapsed ? sideEl : null }}>
     <div className="shell-root flex min-h-dvh text-fg">
       <a href="#main" className="sr-only z-50 rounded-md bg-surface px-3 py-2 text-sm font-semibold text-fg focus:not-sr-only focus:fixed focus:left-3 focus:top-3">
         Skip to content
@@ -129,22 +140,24 @@ export function AppShell() {
           </span>
           <span className={collapsed ? "sr-only" : "sr-only xl:not-sr-only"}>RippleOps</span>
         </NavLink>
-        <nav aria-label="Main" className="flex-1 space-y-1 overflow-y-auto p-2">
+        <nav aria-label="Main" className="max-h-[62%] flex-none space-y-1 overflow-y-auto p-2">
           {visible(PRIMARY).map(link)}
           {group("Settings", SETTINGS)}
         </nav>
+        {/* A page may draw here (Ask: its conversations) when the sidebar is wide. Empty, it takes no room. */}
+        <div ref={setSideEl} className="min-h-0 flex-1 overflow-hidden border-t border-hairline empty:hidden" />
         <button
           type="button"
           onClick={toggleCollapsed}
           aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
-          className="pressable mx-2 mb-2 hidden min-h-11 items-center justify-center gap-2 rounded-md text-sm text-subtle hover:bg-fg/[0.06] hover:text-fg xl:flex"
+          className="pressable mx-2 mb-2 mt-auto hidden min-h-11 items-center justify-center gap-2 rounded-md text-sm text-subtle hover:bg-fg/[0.06] hover:text-fg xl:flex"
         >
           {collapsed ? <ChevronsRight aria-hidden size={18} /> : <ChevronsLeft aria-hidden size={18} />}
           {!collapsed && <span>Collapse</span>}
         </button>
       </aside>
 
-      <div className="shell-panel flex min-w-0 flex-1 flex-col">
+      <div ref={setPanelEl} className="shell-panel flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-hairline bg-canvas px-4 md:px-6">
           <NavLink to="/app/ask" aria-label="RippleOps home" className="flex items-center gap-2 text-base font-semibold text-fg sm:hidden">
             <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-md bg-blue text-sm font-bold text-on-accent">
@@ -232,5 +245,6 @@ export function AppShell() {
 
       <CommandPalette open={palette} onClose={() => setPalette(false)} />
     </div>
+    </ShellSlotsContext.Provider>
   );
 }

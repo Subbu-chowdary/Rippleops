@@ -1,5 +1,5 @@
 import { ShinyText } from "../../bits/ShinyText";
-import { ChevronDown, Languages, Mic, SendHorizontal, Settings2, Square } from "lucide-react";
+import { ChevronDown, Languages, Mic, SendHorizontal, Settings, Square } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { LOCALES } from "../../lib/askModel";
 import type { FreeVoiceLang } from "../../freeVoice";
@@ -153,10 +153,10 @@ export function VoiceSettings(p: ComposerProps & { compact?: boolean }) {
         aria-controls={open ? panelId : undefined}
         aria-label={`Voice settings: ${current}`}
         onClick={() => setOpen((o) => !o)}
-        className={cx("pressable touch inline-flex items-center justify-center gap-1.5 rounded-full text-sm text-muted hover:bg-sunken hover:text-fg", p.compact ? "w-12" : "px-3")}
+        className={cx("pressable touch inline-flex items-center justify-center gap-1.5 rounded-full text-sm text-muted hover:bg-sunken hover:text-fg", p.compact ? "h-14 w-16 !rounded-lg text-fg hover:!bg-fg/[0.08]" : "px-3")}
       >
         {p.compact ? (
-          <Settings2 aria-hidden size={20} />
+          <Settings aria-hidden size={22} strokeWidth={1.5} />
         ) : (
           <>
             <Languages aria-hidden size={16} />
