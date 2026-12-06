@@ -42,7 +42,7 @@ jobs:
           npm run build
           npm test
           npm run check:bundle
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: "1.24"
       - name: Service tests
